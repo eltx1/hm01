@@ -492,6 +492,7 @@ article h2, article h3 { margin: .1rem 0 .4rem; }
 .hero {
     position: relative;
     display: flex;
+    flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
@@ -506,7 +507,7 @@ article h2, article h3 { margin: .1rem 0 .4rem; }
 }
 .hero::before, .hero::after { content: none; display: none; }
 .hero > * { position: relative; min-width: 0; }
-.hero > div:first-child { flex: 1 1 32rem; }
+.hero > div:first-child { flex: 1 1 20rem; }
 .hero .eyebrow { margin: 0 0 .2rem; }
 .hero h2 { max-width: 60ch; margin: 0 0 .25rem; color: var(--hm-white); font-size: 1rem; font-weight: 600; line-height: 1.4; letter-spacing: -.01em; }
 .hero p { max-width: 75ch; margin: 0 0 .35rem; color: var(--hm-muted); font-size: .875rem; line-height: 1.6; }
