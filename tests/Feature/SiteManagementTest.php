@@ -114,7 +114,8 @@ class SiteManagementTest extends TestCase
     {
         $this->seedIdentity();
         $owner = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
-        $site = $this->makeSiteFor($this->makePublisherFor($owner), $owner);
+        $publisher = $this->makePublisherFor($owner, ['business_domain' => 'publisher-owner.example']);
+        $site = $this->makeSiteFor($publisher, $owner);
         $site->update(['status' => SiteStatus::PendingReview]);
         app(HorusSellerIdentityService::class)->ensureForSite($site, $owner);
         $service = app(SiteAdsTxtInstallationService::class);
