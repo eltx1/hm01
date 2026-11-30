@@ -20,6 +20,7 @@
             if (Array.isArray(navigator.languages)) candidates = navigator.languages.slice();
             if (navigator.language) candidates.push(navigator.language);
         } catch (error) { /* Fall back to the page language when browser preferences are unavailable. */ }
+        if (options.language === 'en' || options.language === 'ar') candidates.unshift(options.language);
         candidates.push(document.documentElement.lang || '', 'en');
         var language = 'en';
         for (var index = 0; index < candidates.length; index++) {
@@ -735,7 +736,7 @@
             window.clearTimeout(timer);
             timer = window.setTimeout(function () { close('expired'); }, 120000);
             previousFocus = document.activeElement;
-            ui = rewardedPromptUi({ reading: true, modal: true, dismiss: function () { close('dismissed'); } });
+            ui = rewardedPromptUi({ language: container.getAttribute('data-hm-reward-language'), reading: true, modal: true, dismiss: function () { close('dismissed'); } });
             prompt = ui.prompt;
             watch = ui.watch;
             container.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:16px;background:rgba(15,23,42,.35);overflow:auto;pointer-events:auto;';

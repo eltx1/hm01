@@ -87,7 +87,8 @@ final class DemandConfigurationBuilder
                         $candidate['tag'] = $this->sanitizePublicTag(
                             $this->connectors
                                 ->for($mapping->account)
-                                ->generateDirectTag($demandPlacement)
+                                ->generateDirectTag($demandPlacement),
+                            $site->reward_prompt_language ?? 'auto',
                         );
                     } catch (Throwable) {
                         // A malformed or unsafe provider recipe is not a page-level failure.
@@ -142,7 +143,7 @@ final class DemandConfigurationBuilder
     }
 
     /** @return array<string, mixed> */
-    private function sanitizePublicTag(array $tag): array
+    private function sanitizePublicTag(array $tag, string $rewardPromptLanguage = 'auto'): array
     {
         $executionMode = strtoupper((string) ($tag['executionMode'] ?? 'STRUCTURED'));
         if (! in_array($executionMode, ['STRUCTURED', 'ISOLATED_IFRAME'], true)) {
@@ -192,6 +193,10 @@ final class DemandConfigurationBuilder
         $containerId = preg_replace('/[^A-Za-z0-9_:-]/', '-', (string) ($container['id'] ?? $tag['containerId'] ?? '')) ?: '';
         $containerClass = preg_replace('/[^A-Za-z0-9_\- ]/', '-', (string) ($container['class'] ?? $tag['containerClass'] ?? 'hm-direct-demand-container')) ?: 'hm-direct-demand-container';
         $containerAttributes = $this->publicAttributes((array) ($container['attributes'] ?? $tag['attributes'] ?? []));
+
+        if (($containerAttributes['data-hm-gpt-rewarded'] ?? '') === '1' || ($containerAttributes['data-hm-video-rewarded'] ?? '') === '1') {
+            $containerAttributes['data-hm-reward-language'] = $rewardPromptLanguage;
+        }
 
         $initialization = (array) ($tag['initialization'] ?? ['type' => 'NONE', 'parameters' => []]);
         $initializationType = strtoupper((string) ($initialization['type'] ?? 'NONE'));

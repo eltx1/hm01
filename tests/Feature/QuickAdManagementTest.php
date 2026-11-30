@@ -65,6 +65,28 @@ final class QuickAdManagementTest extends TestCase
         $this->actingAs($this->admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
     }
 
+    public function test_reward_language_is_published_for_the_selected_site_and_can_return_to_auto(): void
+    {
+        $network = DemandNetwork::query()->where('code', 'CUSTOM_THIRD_PARTY_TAG')->firstOrFail();
+        $placement = app(QuickMonetizeService::class)->activate($this->site, $network, $this->admin, '/12345/reward', null, 'rewarded')['placement'];
+        $route = route('admin.demand.quick.reward-language.update', $this->site);
+        $otherVersions = $this->otherSite->configVersions()->count();
+        $versions = $this->site->configVersions()->count();
+
+        $this->patch($route, ['reward_prompt_language' => 'invalid'])->assertSessionHasErrors('reward_prompt_language');
+        foreach (['ar', 'en', 'auto'] as $language) {
+            $this->patch($route, ['reward_prompt_language' => $language])->assertSessionHasNoErrors();
+            $this->patch($route, ['reward_prompt_language' => $language])->assertSessionHasNoErrors();
+            $this->assertSame(++$versions, $this->site->configVersions()->count());
+            $tag = $this->payload($this->site)['directDemand']['placements'][$placement->code]['candidates'][0]['tag'];
+            $this->assertSame($language, $tag['container']['attributes']['data-hm-reward-language']);
+            $this->get(route('admin.demand.quick.manage', ['site' => $this->site->id]))->assertOk()
+                ->assertSee('value="'.$language.'" selected', false);
+        }
+        $this->assertSame('auto', $this->otherSite->fresh()->reward_prompt_language);
+        $this->assertSame($otherVersions, $this->otherSite->configVersions()->count());
+    }
+
     public function test_manage_page_is_read_only_and_shows_only_selected_website_quick_ads(): void
     {
         $versions = ConfigVersion::count();
