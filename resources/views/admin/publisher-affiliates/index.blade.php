@@ -5,7 +5,7 @@
 <section class="hero">
     <div>
         <h2>Referral commissions tied to finalized Publisher earnings</h2>
-        <p>Commission basis is the referred Publisher's finalized <strong>publisher earnings</strong>, never gross revenue. Historical ledger rows snapshot the basis and rate and are not rewritten by later setting changes.</p>
+        <p>Commission is based on the referred publisher’s finalized <strong>publisher earnings</strong>, never gross revenue. Past rows keep the rate that applied at the time.</p>
     </div>
     <span class="pill">Default {{ number_format($defaultRateBp / 100, 2) }}%</span>
 </section>

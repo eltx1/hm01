@@ -3,7 +3,7 @@
 @section('heading', 'Supply Chain Control Center')
 @section('content')
 <section class="hero">
-    <div><h2>Sellers</h2><p>One reviewed seller identity drives Horus sellers.json, each website’s Ads.txt authorization, and the browser schain object.</p></div>
+    <div><h2>Sellers</h2><p>One seller identity feeds sellers.json, each website’s ads.txt and the schain.</p></div>
     <div class="status-row"><x-status-badge :status="$network['healthy'] ? 'HEALTHY' : 'CONFLICT'" /><a class="hm-button-secondary button-link" href="{{ route('admin.compliance.sellers.artifact') }}" target="_blank" rel="noopener">Open exact sellers.json</a></div>
 </section>
 

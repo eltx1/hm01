@@ -2,7 +2,7 @@
 @section('title', 'Supply Chain Compliance')
 @section('heading', 'Supply Chain Compliance')
 @section('content')
-<section class="hero"><div><h2>One identity across every artifact</h2><p>Your reviewed seller identity connects the exact <code>/ads.txt</code> file to Horus sellers.json and the schain sent by the permanent browser loader. Private demand credentials and other publishers’ identities are never exposed here.</p></div></section>
+<section class="hero"><div><h2>One identity across every artifact</h2><p>Your ads.txt lines, ready to copy. They link your website to Horus sellers.json; other publishers’ details are never shown.</p></div></section>
 
 <article class="workspace-section"><h2>sellers.json &amp; schain health</h2>
 @forelse($sellerIdentities as $identity)

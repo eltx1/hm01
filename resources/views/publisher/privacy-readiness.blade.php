@@ -3,7 +3,7 @@
         <div>
             <p class="eyebrow">{{ $internal ? 'Privacy, CMP & consent evidence' : 'Privacy & consent' }}</p>
             <h2>{{ $internal ? 'Privacy Readiness' : 'Privacy readiness' }}</h2>
-            <p>{{ $internal ? 'Configuration readiness and live browser evidence are shown separately. Horus does not treat either as legal certification.' : 'See whether the website privacy setup is ready for monetization. Horus keeps protocol-level diagnostics in the internal control plane.' }}</p>
+            <p>{{ $internal ? 'Configuration readiness and live browser evidence are shown separately. Horus does not treat either as legal certification.' : 'See whether this website’s privacy setup is ready for ads.' }}</p>
         </div>
         <x-status-badge :status="$privacyReadiness['overall']['status']" />
     </div>

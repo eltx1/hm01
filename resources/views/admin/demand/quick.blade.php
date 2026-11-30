@@ -17,7 +17,7 @@
 <section class="hero workspace-section">
     <div>
         <h2>Paste the tag. Horus handles the wiring.</h2>
-        <p>Horus can create the placement and wire Direct Demand in one transaction. The tag may come from Google Ad Manager / AdX or another reviewed ad provider; the inventory surface is not tied to a demand network.</p>
+        <p>Create a placement and connect its demand in one step. Any reviewed provider tag works, including Google Ad Manager.</p>
         <div class="status-row">
             <span class="pill">MASTER {{ collect($blockingReasons)->contains('Direct Demand master is paused.') ? 'PAUSED' : 'ON' }}</span>
             <span class="pill">{{ $network?->name ?? 'CONNECTOR MISSING' }}</span>

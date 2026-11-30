@@ -3,7 +3,7 @@
 @section('heading', 'Revenue Adjustments')
 @section('content')
 @include('admin.finance._tabs')
-<section class="hero"><div><h2>Explicit Publisher and Horus impact</h2><p>Adjustments use integer minor units, the selected period currency, a documented reason, and a different actor for approval or rejection.</p></div></section>
+<section class="hero"><div><h2>Explicit Publisher and Horus impact</h2><p>Every adjustment needs a reason, and a second person approves or rejects it.</p></div></section>
 @if(auth()->user()->hasPermission('finance.adjustments.create'))
 <article class="workspace-section"><div class="workspace-heading"><div><h2>Create pending adjustment</h2></div></div><form method="post" action="{{ route('admin.finance.adjustments.store') }}" class="form-grid">@csrf
     <label>Financial period<select name="financial_period_id" required>@foreach($periods as $period)<option value="{{ $period->id }}">{{ $period->period_key }} · {{ $period->currency }}</option>@endforeach</select></label>

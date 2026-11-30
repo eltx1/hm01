@@ -5,7 +5,7 @@
 <section class="hero workspace-section">
     <div>
         <h2>Demand accounts</h2>
-        <p>For normal publisher onboarding, use Quick Monetize: choose the website and placement, paste the provider tag, and Horus handles the account, mappings, safety review and production publication automatically. Advanced account controls remain available when needed.</p>
+        <p>For most websites, use Quick Monetize: pick the website and placement, paste the provider tag, and Horus does the rest.</p>
         <div class="status-row">
             <span class="pill">{{ $networks->where('is_enabled', true)->count() }} CONNECTORS</span>
             <span class="pill">{{ $accounts->total() }} ACCOUNTS</span>

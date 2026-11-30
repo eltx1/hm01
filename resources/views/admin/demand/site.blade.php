@@ -6,7 +6,7 @@
     <div>
         <p class="eyebrow">Website-controlled activation</p>
         <h2>{{ $site->primary_domain }}</h2>
-        <p>Horus Loader reads this website’s static configuration. Adding, disabling, or reordering a Direct Demand connector never changes publisher installation code.</p>
+        <p>Changes here never require the publisher to update their code.</p>
     </div>
     <div>
         <div class="status-row">

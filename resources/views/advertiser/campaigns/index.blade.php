@@ -2,7 +2,7 @@
 @section('title', 'Campaigns')
 @section('heading', 'Direct campaigns')
 @section('content')
-<section class="hero"><div><p class="eyebrow">Advertiser workspace</p><h2>{{ $advertiser->display_name }}</h2><p>Create, submit, monitor, and invoice direct campaigns through Horus-managed delivery. You do not need to own or manage the underlying delivery account.</p></div>@if($campaignCreationEnabled)<a class="hm-button-primary" href="{{ route('advertiser.campaigns.create') }}">Create campaign</a>@endif</section>
+<section class="hero"><div><p class="eyebrow">Advertiser workspace</p><h2>{{ $advertiser->display_name }}</h2><p>Create, submit and track your direct campaigns. Horus runs the delivery for you.</p></div>@if($campaignCreationEnabled)<a class="hm-button-primary" href="{{ route('advertiser.campaigns.create') }}">Create campaign</a>@endif</section>
 @if(!$campaignCreationEnabled)<article class="danger-zone" style="margin-top:1rem"><h3>Campaign delivery is currently unavailable</h3><p>Existing campaigns, invoices, and history remain available. New campaign creation is temporarily disabled.</p></article>@endif
 <section class="metric-grid" style="margin-top:1rem">
     <article><p class="eyebrow">Campaigns</p><strong class="metric-small">{{ $campaigns->total() }}</strong></article>

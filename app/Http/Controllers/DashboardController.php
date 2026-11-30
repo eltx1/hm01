@@ -12,6 +12,7 @@ use App\Models\Publisher;
 use App\Models\Site;
 use App\Models\ThothSetting;
 use App\Services\ControlPlane\ActionCenter;
+use App\Services\Reporting\AdminHomeService;
 use App\Services\Reporting\PublisherFinanceService;
 use App\Services\Reporting\PublisherHomeService;
 use App\Services\Reporting\UnifiedReportService;
@@ -48,6 +49,7 @@ class DashboardController extends Controller
                 ? Campaign::withoutGlobalScopes()->whereIn('status', [CampaignStatus::Scheduled->value, CampaignStatus::Active->value, CampaignStatus::Paused->value])->count()
                 : null,
             'reporting' => $user->hasPermission('reporting.admin.view') ? $reports->adminSummary(currency: $canonicalCurrency) : null,
+            'home' => $user->hasPermission('reporting.admin.view') ? app(AdminHomeService::class)->overview() : null,
             'showInternalMargin' => $user->hasPermission('finance.internal_margin.view'),
             'failedJobs' => $user->hasPermission('operations.view') ? DB::table('failed_jobs')->latest('failed_at')->limit(10)->get() : collect(),
             'auditEvents' => $user->hasPermission('audit.view') ? AuditLog::query()->latest()->limit(10)->get() : collect(),

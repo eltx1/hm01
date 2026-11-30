@@ -2,7 +2,7 @@
 @section('title', 'Support Center')
 @section('heading', 'Support Center')
 @section('content')
-<section class="hero"><div><h2>Tickets, ownership, and SLA</h2><p>Work the unassigned queue, prioritize customer impact, and keep public replies separate from confidential Horus notes.</p></div></section>
+<section class="hero"><div><h2>Tickets, ownership, and SLA</h2><p>Unassigned tickets first. Public replies and internal notes stay separate.</p></div></section>
 <article class="workspace-section">
     <form method="get" class="form-grid">
         <label>Search<input class="hm-input" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Ticket number or subject"></label>

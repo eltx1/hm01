@@ -6,7 +6,7 @@
 <section class="hero">
     <div>
         <h2>Set the default share, then override only where needed.</h2>
-        <p>Priority is automatic: Campaign → Publisher + demand → Demand source → Website → Publisher → Global. A more specific rule always wins, and every change keeps immutable history.</p>
+        <p>The most specific rule wins: Campaign → Publisher + demand → Demand source → Website → Publisher → Global. Every change keeps its history.</p>
     </div>
 </section>
 

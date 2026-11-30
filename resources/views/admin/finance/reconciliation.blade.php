@@ -3,7 +3,7 @@
 @section('heading', 'Reconciliation')
 @section('content')
 @include('admin.finance._tabs')
-<section class="hero"><div><h2>Investigate discrepancies without rewriting history</h2><p>Expected source totals, normalized totals, differences, import state, and remediation notes remain traceable. Finalized finance is never silently changed to force a match.</p></div></section>
+<section class="hero"><div><h2>Investigate discrepancies without rewriting history</h2><p>Source totals against the ledger, with differences and notes. Finalized figures are never changed to force a match.</p></div></section>
 <form method="get" class="form-grid workspace-section"><label>Status<select name="status"><option value="">All</option>@foreach($reconciliationStatuses as $status)<option value="{{ $status->value }}" @selected(request('status') === $status->value)>{{ str($status->value)->label() }}</option>@endforeach</select></label><button class="hm-button-secondary">Filter</button></form>
 <article class="workspace-section"><div class="table-wrap"><table><thead><tr><th>Source / Connection</th><th>Period / Import</th><th>Expected</th><th>Imported</th><th>Difference</th><th>Status / Warning</th><th>Remediation</th></tr></thead><tbody>
 @forelse($runs as $run)

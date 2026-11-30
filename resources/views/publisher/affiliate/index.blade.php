@@ -5,7 +5,7 @@
 <section class="hero">
     <div>
         <h2>Refer Publishers and earn from their finalized net Publisher earnings</h2>
-        <p>Your commission is calculated only from each referred Publisher's finalized Publisher earnings. It never reduces their payout and does not earn commission on other affiliate income.</p>
+        <p>You earn commission on the finalized earnings of publishers you refer. It never reduces what they are paid.</p>
     </div>
     <span class="pill">{{ number_format($effectiveRateBp / 100, 2) }}%</span>
 </section>

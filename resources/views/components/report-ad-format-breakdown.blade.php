@@ -80,6 +80,8 @@
         <p class="report-footnote muted">Same reported amounts as this report, split by Google Ad Manager {{ $isFormat ? 'inventory format' : $dim }}.@if($notBrokenDown) “Not broken down” covers amounts without format data from Google.@endif
             @if($fullUrl)<a class="text-link" href="{{ $fullUrl }}">Open full {{ $dim }} breakdown →</a>@endif</p>
         @else
+        <details class="report-data-details">
+        <summary>How this split works</summary>
         <p class="report-footnote muted">
             {{ $isFormat ? "Ad formats come from Google Ad Manager's inventory format" : ucfirst($dimPlural)." come from Google Ad Manager's ".($dim === 'country' ? 'country' : 'device category') }} for this website's reporting ad unit (exact website only).
             {{ $publisher ? 'Your earnings' : 'Gross revenue, publisher earnings and margin' }} are the same reported amounts as the main report, split across formats in proportion to the revenue Google reported for each format, so the formats always add up to the main total.
@@ -89,6 +91,7 @@
             @endif
             Video and mobile apps are reported separately.
         </p>
+        </details>
         @endif
         @if($breakdown['synced_at'])<p class="publisher-report-updated">{{ ucfirst($dimPlural) }} last synchronized: {{ \Carbon\CarbonImmutable::parse($breakdown['synced_at'])->setTimezone(config('app.timezone'))->format('j M Y, H:i') }} ({{ config('app.timezone') }}).</p>@endif
     @endif

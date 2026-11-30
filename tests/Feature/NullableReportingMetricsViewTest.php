@@ -114,7 +114,7 @@ class NullableReportingMetricsViewTest extends TestCase
 
         $dashboard = $this->get('/')->assertOk();
         $this->assertMetric($dashboard, 'Managed impressions', $adminDisplay);
-        $this->assertMetric($dashboard, 'Gross revenue · USD', '123.45 USD');
+        $this->assertMetric($dashboard, 'Gross revenue · USD', '$123.45');
         $this->fixture('admin-dashboard', $dashboard, $counter);
 
         $todayReport = $this->get(route('admin.sites.show', $site))->assertOk();
@@ -153,8 +153,8 @@ class NullableReportingMetricsViewTest extends TestCase
         $dom = new \DOMDocument;
         @$dom->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
         $xpath = new \DOMXPath($dom);
-        $value = $xpath->query('//*[self::p or self::h3 or self::span][normalize-space(.)="'.$label.'"]'
-            .'/following-sibling::*[contains(@class, "metric") or contains(@class, "report-kpi-value") or contains(@class, "stat-value")][1]')->item(0);
+        $value = $xpath->query('//*[self::p or self::h3 or self::span or self::dt][normalize-space(.)="'.$label.'"]'
+            .'/following-sibling::*[contains(@class, "metric") or contains(@class, "report-kpi-value") or contains(@class, "stat-value") or contains(@class, "kv-value")][1]')->item(0);
         $this->assertNotNull($value, 'Missing metric card: '.$label);
         $this->assertSame($expected, trim(preg_replace('/\s+/u', ' ', $value->textContent)), $label);
     }

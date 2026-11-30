@@ -7,7 +7,7 @@
 <section class="hero" aria-labelledby="account-overview-title">
     <div>
         <h2 id="account-overview-title">Your Horus Media account</h2>
-        <p>Manage your personal profile, password, and active sessions. Organization access and permissions are managed separately.</p>
+        <p>Your profile, password and signed-in sessions.</p>
     </div>
 </section>
 

@@ -52,7 +52,7 @@ for (const [name, selector, label, expected, earnings] of cases) {
         await open(page, name);
         const region = page.locator(selector);
         const value = region.getByText(label, { exact: true })
-            .locator('xpath=following-sibling::*[contains(@class,"metric") or contains(@class,"report-kpi-value") or contains(@class,"stat-value")][1]');
+            .locator('xpath=following-sibling::*[contains(@class,"metric") or contains(@class,"report-kpi-value") or contains(@class,"stat-value") or contains(@class,"kv-value")][1]');
         await expect(value).toHaveText(expected);
         await expect(region).toContainText(earnings);
         if (name === 'publisher-dashboard') await expect(region).toContainText('Impressions unavailable');

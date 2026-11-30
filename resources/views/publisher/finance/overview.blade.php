@@ -16,7 +16,7 @@
     <div>
         <p class="eyebrow">{{ $publisher->display_name }}</p>
         <h2>See what you earned. Know what comes next.</h2>
-        <p>Horus standardizes Ad Manager reporting to <strong>{{ $canonicalCurrency }}</strong>. Today is estimated; finalized earnings and statements are the accounting record.</p>
+        <p>Amounts are in <strong>{{ $canonicalCurrency }}</strong>. Today’s figure is an estimate; you are paid on finalized statements.</p>
         <div class="status-row">
             <span class="pill">Reporting currency · {{ $canonicalCurrency }}</span>
             <x-status-badge :status="$profile?->verification_status ?? 'INCOMPLETE'" />
@@ -67,7 +67,7 @@
         <article><p class="eyebrow">Paid to date</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['paid_minor']) }}</strong><span class="muted">Settled payments across all periods</span></article>
         <article><p class="eyebrow">Payment threshold</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['payment_threshold_minor']) }}</strong><span class="muted">Subject to invoice and Finance review</span></article>
     </div>
-    <p class="muted">Reports track ad performance. Monthly statements include approved adjustments, referral earnings and carry-forward. An uploaded invoice must be reviewed before payout; money is only marked paid after settlement.</p>
+    <p class="muted">Reports show ad performance. Monthly statements add adjustments, referral earnings and carry-forward. Your invoice is reviewed before payout, and money is marked paid only once it is sent.</p>
 </section>
 
 <section class="split-grid">

@@ -5,7 +5,7 @@
 <section class="hero">
     <div>
         <h2>Ads.txt, sellers.json and schain in one operational workspace</h2>
-        <p>Every status below is computed from the same canonical supply-chain services used to build static edge artifacts. Operators do not need database access or manual file inspection.</p>
+        <p>Live supply-chain status for every website, from the same records that build the published files.</p>
     </div>
     @if(($data['last_publication'] ?? null))
         <div class="hero-stat"><strong>{{ $data['last_publication']['delivered_at']?->diffForHumans() ?: 'Unknown' }}</strong><span>last supply-chain publication</span></div>

@@ -1,6 +1,6 @@
 <article class="workspace-section" aria-labelledby="installation-check-title">
     <h2 id="installation-check-title">Check a page installation</h2>
-    <p>This checks the HTML of a public page on this website for its assigned Horus Loader tag. It does not execute ads or verify a browser impression. Pages that require sign-in, block the checker or insert the tag only through JavaScript need separate browser evidence.</p>
+    <p>Checks a public page of this website for its Horus Loader tag. It does not load ads. Pages behind a sign-in, or that add the tag with JavaScript, need a browser check instead.</p>
     @if(($result = session('installation_check')) && ($result['site_id'] ?? null) === $site->id)
         <div class="notice" role="status">
             Result: {{ str($result['code'])->replace('_', ' ')->label() }}.

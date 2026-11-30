@@ -3,7 +3,7 @@
 @section('heading', 'Publisher Statements')
 @section('content')
 @include('admin.finance._tabs')
-<section class="hero"><div><h2>Validate, select, and create payouts</h2><p>Eligibility requires a payable statement, accepted invoice when required, verified currency-matched payment destination, and unreserved balance.</p></div></section>
+<section class="hero"><div><h2>Validate, select, and create payouts</h2><p>A statement can be paid once it is payable, has its invoice when required, and a verified payment method in the same currency.</p></div></section>
 <form method="get" class="form-grid workspace-section">
     <label>Status<select name="status"><option value="">All</option>@foreach($statementStatuses as $status)<option value="{{ $status->value }}" @selected(request('status') === $status->value)>{{ str($status->value)->label() }}</option>@endforeach</select></label>
     <label>Invoice<select name="invoice_status"><option value="">All</option>@foreach($invoiceStatuses as $status)<option value="{{ $status->value }}" @selected(request('invoice_status') === $status->value)>{{ str($status->value)->label() }}</option>@endforeach</select></label>

@@ -12,7 +12,7 @@
     <div>
         <p class="eyebrow">What to pay each publisher</p>
         <h2>{{ $monthLabel($summary['month']) }}</h2>
-        <p>Gross revenue, the publisher's net earnings and the Horus commission for this calendar month only ({{ $summary['from'] }} to {{ $summary['to'] }}). Every amount comes from the daily ledger by its own date, the same figures each publisher sees in Reports &amp; earnings. No other month is added.</p>
+        <p>Gross, publisher net and Horus commission for {{ $summary['from'] }} to {{ $summary['to'] }} only. These are the same figures each publisher sees in Reports &amp; earnings.</p>
     </div>
 </section>
 

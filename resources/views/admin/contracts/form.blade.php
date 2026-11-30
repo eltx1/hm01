@@ -2,7 +2,7 @@
 @section('title', $contract->exists ? 'Edit commercial terms' : 'New commercial terms')
 @section('heading', $contract->exists ? 'Edit commercial terms' : 'New commercial terms')
 @section('content')
-<section class="hero"><div><p class="eyebrow">{{ $publisher->display_name }}</p><h2>Commercial terms, not a document workflow.</h2><p>The publisher already accepted the platform terms during registration. This record controls the default commercial share and payment display; demand-specific rules can override it.</p></div></section>
+<section class="hero"><div><p class="eyebrow">{{ $publisher->display_name }}</p><h2>Commercial terms, not a document workflow.</h2><p>The publisher accepted the platform terms at sign-up. This sets the default revenue share; demand-specific rules can override it.</p></div></section>
 <article>
     <form method="POST" action="{{ $contract->exists ? route('admin.publishers.contracts.update', [$publisher, $contract]) : route('admin.publishers.contracts.store', $publisher) }}" class="form-grid">@csrf @if($contract->exists)@method('PUT')@endif
         <label>Terms reference<input class="hm-input" name="contract_reference" value="{{ old('contract_reference', $contract->contract_reference) }}" required></label>

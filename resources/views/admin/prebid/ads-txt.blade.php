@@ -6,7 +6,7 @@
     <div>
         <p class="eyebrow">Authorized seller governance</p>
         <h2>{{ $site->primary_domain }}</h2>
-        <p>Bidder authorized-seller records feed the same canonical ads.txt engine as Demand Accounts and the Horus seller identity.</p>
+        <p>Bidder seller records feed the same ads.txt as demand accounts and the Horus seller identity.</p>
     </div>
     <div class="status-row">
         <span class="pill">{{ $accounts->count() }} mapped bidder accounts</span>

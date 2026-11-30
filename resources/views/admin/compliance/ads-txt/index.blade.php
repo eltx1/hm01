@@ -3,7 +3,7 @@
 @section('heading', 'Ads.txt Compliance Center')
 @section('content')
 <section class="hero">
-    <div><h2>Network ads.txt</h2><p>Computed compliance across every publisher website. Status is derived from the canonical control-plane records and the latest safely fetched public file.</p></div>
+    <div><h2>Network ads.txt</h2><p>Ads.txt status for every publisher website, checked against the live file.</p></div>
 </section>
 
 <x-control-plane.workspace-tabs :items="[

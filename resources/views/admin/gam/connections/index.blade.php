@@ -3,7 +3,7 @@
 @section('heading', 'Google Ad Manager connections')
 @section('content')
 <section class="hero">
-    <div><h2>One platform, multiple networks.</h2><p>HORUS_GAM remains the default. MCM partner and publisher networks can be selected per website without changing the publisher installation code.</p></div>
+    <div><h2>One platform, multiple networks.</h2><p>Horus GAM is the default. Any website can use an MCM partner or the publisher’s own network without changing its code.</p></div>
     <a class="hm-button-primary button-link" href="{{ route('admin.gam.connections.create') }}">Add connection</a>
 </section>
 

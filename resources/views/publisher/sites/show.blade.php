@@ -58,7 +58,7 @@
 <section id="serving" class="detail-grid workspace-section">
     <article>
         <h2>One permanent loader</h2>
-        <p class="muted">Serving mode and demand configuration can change without asking the publisher to replace this code. Install it once in the global/site-wide page template so it loads on every page you want Horus to monetize; a homepage-only or page-builder-only insertion will not cover other URLs.</p>
+        <p class="muted">Install this once in your site-wide template so it loads on every page. It never needs to change when serving or demand settings change.</p>
         <code class="installation-code">{{ $site->installationCode() }}</code>
         <dl><dt>Serving mode</dt><dd>{{ $site->serving_mode->value }}</dd><dt>Revenue share</dt><dd>{{ $site->default_revenue_share_percent }}%</dd><dt>Immediate pause</dt><dd>{{ $site->siteConfig?->immediate_pause ? 'Enabled' : 'Disabled' }}</dd></dl>
     </article>
@@ -77,7 +77,7 @@
     @if($site->gamConnection)
         <div class="compact-row"><div><strong>{{ $site->gamConnection->name }}</strong><p>Network {{ $site->gamConnection->network_code }} · {{ $site->gamConnection->driver }}</p></div><x-status-badge :status="$site->gamConnection->health_status" /></div>
     @else
-        <p class="muted">The resolver will use the eligible primary Horus GAM connection when this site is activated. Resolved connection truth is shown in Monetization diagnostics above.</p>
+        <p class="muted">When the site is activated it uses the primary Horus GAM connection. Monetization diagnostics above show the connection in use.</p>
     @endif
 </article>
 
@@ -198,7 +198,7 @@
         <div><h2>Copy the complete ads.txt block</h2></div>
         <div class="status-row"><span class="status">{{ count($adsTxtInstallation['records']) }} records</span><button class="hm-button-primary" type="button" data-copy-target="site-ads-txt-installation">Copy all</button></div>
     </div>
-    <p>Paste every line below into <code>{{ $adsTxtInstallation['ads_txt_url'] }}</code> in one update. Horus verifies only the two core HMP/HMS DIRECT records; the remaining active master and applicable demand records do not block ownership verification.</p>
+    <p>Add every line below to <code>{{ $adsTxtInstallation['ads_txt_url'] }}</code> in one update. Only the two Horus DIRECT lines (HMP and HMS) are needed to verify ownership.</p>
     @if($adsTxtInstallation['available'])
         <pre id="site-ads-txt-installation" class="compliance-code">{{ $adsTxtInstallation['content'] }}</pre>
         <div class="core-verification-note"><strong>Verification checks these two core records only</strong>@foreach($adsTxtInstallation['core_records'] as $record)<code>{{ $record }}</code>@endforeach</div>
@@ -214,7 +214,7 @@
 @endif
 <section id="site-installation" class="detail-grid workspace-section">
     <article><h2>Account details</h2><dl><dt>Language / country</dt><dd>{{ $site->language }} / {{ $site->country }}</dd><dt>Category</dt><dd>{{ $site->content_category }}</dd><dt>Monthly pageviews / users</dt><dd>{{ number_format($site->estimated_monthly_pageviews) }} / {{ number_format($site->estimated_monthly_users) }}</dd></dl></article>
-    <article><h2>One loader</h2><p class="muted">This code never changes when serving mode or demand configuration changes. Install it once in the global/site-wide page template so it loads on every page you want Horus to monetize; a homepage-only or page-builder-only insertion will not cover other URLs.</p><code class="installation-code">{{ $site->installationCode() }}</code><p>Installation status: <strong>{{ $site->status === \App\Enums\SiteStatus::Active ? 'Active' : 'Configuration pending' }}</strong></p></article>
+    <article><h2>One loader</h2><p class="muted">Install this once in your site-wide template so it loads on every page. It never needs to change when serving or demand settings change.</p><code class="installation-code">{{ $site->installationCode() }}</code><p>Installation status: <strong>{{ $site->status === \App\Enums\SiteStatus::Active ? 'Active' : 'Configuration pending' }}</strong></p></article>
 </section>
 <article id="domain-verification" class="workspace-section"><div class="section-heading"><div><h2>Ownership verification</h2></div></div>
     @foreach($site->domains as $domain)<div class="domain-card"><div class="compact-row"><div><strong>{{ $domain->domain }}</strong><p>{{ $domain->is_primary ? 'Primary authorized domain' : 'Authorized domain' }}</p></div><x-status-badge :status="$domain->verification_status" /></div><p class="muted">Ownership is verified from the two Horus DIRECT records in this domain's live ads.txt file.</p>@if(auth()->user()->hasPermission('sites.manage'))<form method="POST" action="{{ route('publisher.sites.domains.verify', [$site, $domain]) }}" class="inline-form">@csrf<input type="hidden" name="method" value="ADS_TXT"><button class="hm-button-secondary">Verify ads.txt</button></form>@endif</div>@endforeach

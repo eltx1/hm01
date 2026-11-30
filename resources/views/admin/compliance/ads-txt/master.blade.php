@@ -5,7 +5,7 @@
 <section class="hero">
     <div>
         <h2>Platform-wide authorized sellers</h2>
-        <p>Manage the complete Horus master ads.txt file as one reviewed document, while every record remains structured, auditable and reversible.</p>
+        <p>The Horus master ads.txt file. Every line stays structured and reversible.</p>
     </div>
     <div class="hero-stat"><strong>{{ $impactedSiteCount }}</strong><span>currently eligible websites</span></div>
 </section>
