@@ -92,6 +92,24 @@ final class SiteAdsTxtInstallationService
         return $latest?->status === 'VERIFIED' && $latest->verified_at !== null;
     }
 
+    public function primaryVerificationFailure(Site $site, User $actor): ?string
+    {
+        if ($this->hasCurrentCoreVerification($site)) {
+            return null;
+        }
+        $domain = $site->domains()->where('is_primary', true)->where('domain', $site->primary_domain)->first();
+        if (! $domain) {
+            return "The primary domain record for {$site->primary_domain} is missing.";
+        }
+        if (count($this->coreRecords($site)) !== 2) {
+            return "The publisher and website seller IDs for {$domain->domain} must both be assigned.";
+        }
+
+        $result = $this->verify($site, $domain, $actor);
+
+        return $result->status === 'VERIFIED' ? null : $domain->domain.': '.$result->failure_reason;
+    }
+
     public function verify(Site $site, SiteDomain $domain, ?User $actor = null): SiteVerification
     {
         $bundle = $this->bundle($site);
@@ -131,7 +149,8 @@ final class SiteAdsTxtInstallationService
                 && strtoupper((string) $record['relationship']) === 'DIRECT'
             ))->values();
             $verified = $missing->isEmpty();
-            $failure = $verified ? null : 'Publish both required Horus DIRECT records, then check again.';
+            $failure = $verified ? null : 'Missing required DIRECT record(s): '.$missing
+                ->map(fn (array $record): string => $record['system'].', '.$record['seller_id'].', DIRECT')->implode(' | ');
             $evidence += [
                 'final_url' => $fetch['final_url'],
                 'http_status' => $fetch['http_status'],
