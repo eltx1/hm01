@@ -1,6 +1,6 @@
 <section class="workspace-section" aria-labelledby="publication-summary-title" data-publication-state="{{ $publicationSummary['state'] }}">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Configuration delivery</p><h2 id="publication-summary-title">Saved and published configuration</h2></div>
+        <div><h2 id="publication-summary-title">Saved and published configuration</h2></div>
         <strong>{{ $publicationSummary['label'] }}</strong>
     </div>
     <p>{{ $publicationSummary['detail'] }}</p>

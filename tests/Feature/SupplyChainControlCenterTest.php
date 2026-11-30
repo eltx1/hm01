@@ -98,7 +98,7 @@ class SupplyChainControlCenterTest extends TestCase
             ->assertSee('Bidder records')
             ->assertSee('Demand records')
             ->assertSee('sellers.json and schain')
-            ->assertSee('Why is this here?')
+            ->assertSee('Canonical line provenance')
             ->assertSee('PUBLISHER_IDENTITY');
 
         $this->adminRequest()->get(route('admin.compliance.ads-txt.download', $this->site))

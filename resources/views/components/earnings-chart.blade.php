@@ -1,0 +1,59 @@
+@props(['series', 'currency' => 'USD', 'label' => 'Daily earnings'])
+@php
+    // Area chart of daily amounts in minor units. Days without data are gaps, not zeros.
+    $points = collect($series)->values();
+    $count = max(2, $points->count());
+    $peak = max(1, (int) $points->pluck('earnings_minor')->filter(fn ($value) => $value !== null)->max());
+    $magnitude = 10 ** max(0, (int) floor(log10($peak)));
+    $top = (int) (collect([1, 2, 2.5, 5, 10])->map(fn ($step) => $step * $magnitude)->first(fn ($value) => $value >= $peak) ?? $peak);
+    $x = fn (int $index): float => round($index / ($count - 1) * 100, 3);
+    $y = fn (int $value): float => round(100 - min($value, $top) / $top * 96, 3);
+    $segments = [];
+    $current = [];
+    foreach ($points as $index => $point) {
+        if ($point['earnings_minor'] === null) {
+            if ($current) { $segments[] = $current; $current = []; }
+            continue;
+        }
+        $current[] = [$x($index), $y((int) $point['earnings_minor'])];
+    }
+    if ($current) { $segments[] = $current; }
+    $line = collect($segments)->map(fn ($segment) => 'M'.collect($segment)->map(fn ($p) => $p[0].' '.$p[1])->implode(' L'))->implode(' ');
+    $area = collect($segments)->map(fn ($segment) => 'M'.$segment[0][0].' 100 L'.collect($segment)->map(fn ($p) => $p[0].' '.$p[1])->implode(' L').' L'.end($segment)[0].' 100 Z')->implode(' ');
+    $total = (int) $points->sum('earnings_minor');
+    $first = $points->first();
+    $last = $points->last();
+    $payload = $points->map(fn ($point) => [
+        'd' => $point['date'],
+        'v' => $point['earnings_minor'],
+        'e' => (bool) ($point['estimated'] ?? false),
+    ])->all();
+@endphp
+<figure {{ $attributes->merge(['class' => 'earnings-chart']) }} data-earnings-chart data-currency="{{ $currency }}" data-top="{{ $top }}" data-points='@json($payload)'>
+    <div class="earnings-chart-plot">
+        <div class="earnings-chart-ticks" aria-hidden="true">
+            <span style="top: 4%">{{ \App\Support\Money::display($top, $currency) }}</span>
+            <span style="top: 52%">{{ \App\Support\Money::display(intdiv($top, 2), $currency) }}</span>
+            <span style="top: 100%">{{ \App\Support\Money::display(0, $currency) }}</span>
+        </div>
+        <div class="earnings-chart-canvas" data-chart-canvas tabindex="0" role="img" aria-label="{{ $label }} from {{ $first['date'] ?? '' }} to {{ $last['date'] ?? '' }}: {{ \App\Support\Money::display($total, $currency) }} in total. Days without data are left as gaps.">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <line class="earnings-chart-grid" x1="0" x2="100" y1="4" y2="4" />
+                <line class="earnings-chart-grid" x1="0" x2="100" y1="52" y2="52" />
+                <line class="earnings-chart-grid earnings-chart-base" x1="0" x2="100" y1="100" y2="100" />
+                @if($area !== '')
+                    <path class="earnings-chart-area" d="{{ $area }}" />
+                    <path class="earnings-chart-line" d="{{ $line }}" />
+                @endif
+            </svg>
+            <span class="earnings-chart-guide" data-chart-guide hidden></span>
+            <span class="earnings-chart-dot" data-chart-dot hidden></span>
+            <div class="earnings-chart-tip" data-chart-tip hidden></div>
+        </div>
+    </div>
+    <div class="earnings-chart-axis" aria-hidden="true">
+        <span>{{ $first ? \Carbon\CarbonImmutable::parse($first['date'])->format('M j') : '' }}</span>
+        <span>{{ $points->count() > 2 ? \Carbon\CarbonImmutable::parse($points[intdiv($points->count(), 2)]['date'])->format('M j') : '' }}</span>
+        <span>{{ $last ? (\Carbon\CarbonImmutable::parse($last['date'])->isToday() ? 'Today' : \Carbon\CarbonImmutable::parse($last['date'])->format('M j')) : '' }}</span>
+    </div>
+</figure>

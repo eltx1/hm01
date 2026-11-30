@@ -1,7 +1,7 @@
 @props(['periods'])
 @if($periods->isNotEmpty())
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Previous months</p><h2>Earnings awaiting monthly close</h2></div></div>
+    <div class="workspace-heading"><div><h2>Earnings awaiting monthly close</h2></div></div>
     <p class="muted">Publisher earnings after the platform share. Finance must complete reconciliation and monthly close before these amounts become statement balances.</p>
     <div class="table-wrap"><table>
         <thead><tr><th>Period</th><th>Currency</th><th>Finalized source earnings</th><th>Estimates awaiting finalization</th><th>Status</th></tr></thead>

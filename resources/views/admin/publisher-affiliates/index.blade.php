@@ -4,15 +4,13 @@
 @section('content')
 <section class="hero">
     <div>
-        <p class="eyebrow">Publisher growth</p>
         <h2>Referral commissions tied to finalized Publisher earnings</h2>
-        <p>Commission basis is the referred Publisher's finalized <strong>publisher earnings</strong>, never gross revenue. Historical ledger rows snapshot the basis and rate and are not rewritten by later setting changes.</p>
+        <p>Commission is based on the referred publisher’s finalized <strong>publisher earnings</strong>, never gross revenue. Past rows keep the rate that applied at the time.</p>
     </div>
     <span class="pill">Default {{ number_format($defaultRateBp / 100, 2) }}%</span>
 </section>
 
 <article>
-    <p class="eyebrow">Global default</p>
     <h2>Default commission rate</h2>
     <form method="POST" action="{{ route('admin.publisher-affiliates.settings.update') }}" class="form-stack">
         @csrf
@@ -25,7 +23,7 @@
 </article>
 
 <section class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Publisher controls</p><h2>Referral attribution, codes, and rate overrides</h2></div></div>
+    <div class="workspace-heading"><div><h2>Referral attribution, codes, and rate overrides</h2></div></div>
     <div class="table-wrap">
         <table>
             <thead><tr><th>Publisher</th><th>Referral code</th><th>Referrer</th><th>Referrals</th><th>Future rate</th><th>Manage</th></tr></thead>
@@ -70,7 +68,7 @@
 </section>
 
 <section class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Immutable period ledger</p><h2>Affiliate commission records</h2></div></div>
+    <div class="workspace-heading"><div><h2>Affiliate commission records</h2></div></div>
     @if($commissions->count())
         <div class="table-wrap">
             <table>

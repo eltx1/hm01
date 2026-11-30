@@ -7,7 +7,7 @@
 @endphp
 <section id="video-performance" class="video-report" aria-labelledby="video-performance-heading">
     <header class="video-report-heading">
-        <div><p class="eyebrow">VIDEO REPORTING</p><h2 id="video-performance-heading">Video performance</h2><p class="muted">{{ \Carbon\CarbonImmutable::parse($start)->format('j M Y') }} – {{ \Carbon\CarbonImmutable::parse($end)->format('j M Y') }}</p></div>
+        <div><h2 id="video-performance-heading">Video performance</h2><p class="muted">{{ \Carbon\CarbonImmutable::parse($start)->format('j M Y') }} – {{ \Carbon\CarbonImmutable::parse($end)->format('j M Y') }}</p></div>
         <div class="video-report-actions">
             <span class="report-state report-finality-state">{{ $video['has_estimates'] ? 'Includes estimates · Awaiting finalization' : ($video['available'] ? 'Finalized reports' : ($publisher ? 'Awaiting data' : 'No imported data')) }}</span>
             @if($video['available'])<a class="hm-button-secondary" href="{{ request()->fullUrlWithQuery(['export' => 'video_csv']) }}">Export Video CSV</a>@endif

@@ -3,7 +3,9 @@
     'use strict';
     const root = document.documentElement;
     const key = 'hm:dashboard:theme';
-    const normalize = value => value === 'light' ? 'light' : 'dark';
+    // Staff workspaces default to dark; client workspaces render data-hm-theme-default="light".
+    const fallback = root.dataset.hmThemeDefault === 'light' ? 'light' : 'dark';
+    const normalize = value => value === 'light' || value === 'dark' ? value : fallback;
     const paint = value => {
         const theme = normalize(value);
         root.dataset.hmTheme = theme;

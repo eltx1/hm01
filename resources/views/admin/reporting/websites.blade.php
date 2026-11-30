@@ -3,7 +3,7 @@
 @section('heading', 'Website reports')
 @section('content')
 <div class="reports-page admin-website-reports">
-    <header class="report-page-heading"><div><p class="eyebrow">WEBSITE PERFORMANCE</p><h2>Website reports</h2><p class="muted">{{ number_format($sites->total()) }} websites · Finalized reports and estimates · {{ $currency }}</p></div><a class="hm-button-secondary" href="{{ route('admin.reporting.index', ['from' => $from, 'to' => $to, 'metrics' => $metrics]) }}">All reports</a></header>
+    <header class="report-page-heading"><div><h2>Website reports</h2><p class="muted">{{ number_format($sites->total()) }} websites · Finalized reports and estimates · {{ $currency }}</p></div><a class="hm-button-secondary" href="{{ route('admin.reporting.index', ['from' => $from, 'to' => $to, 'metrics' => $metrics]) }}">All reports</a></header>
     <x-report-period :from="$from" :to="$to" :metrics="$metrics" :exportable="false" :context="['q' => $search]" />
     <form method="get" class="admin-website-search" role="search" aria-label="Search website reports">
         <input type="hidden" name="from" value="{{ $from }}"><input type="hidden" name="to" value="{{ $to }}">

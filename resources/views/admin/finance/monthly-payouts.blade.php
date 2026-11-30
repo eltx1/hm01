@@ -12,7 +12,7 @@
     <div>
         <p class="eyebrow">What to pay each publisher</p>
         <h2>{{ $monthLabel($summary['month']) }}</h2>
-        <p>Gross revenue, the publisher's net earnings and the Horus commission for this calendar month only ({{ $summary['from'] }} to {{ $summary['to'] }}). Every amount comes from the daily ledger by its own date, the same figures each publisher sees in Reports &amp; earnings. No other month is added.</p>
+        <p>Gross, publisher net and Horus commission for {{ $summary['from'] }} to {{ $summary['to'] }} only. These are the same figures each publisher sees in Reports &amp; earnings.</p>
     </div>
 </section>
 
@@ -49,7 +49,7 @@
     </section>
 
     <article class="workspace-section">
-        <div class="workspace-heading"><div><p class="eyebrow">One row per publisher</p><h2>Publisher payouts for {{ $monthLabel($summary['month']) }}</h2></div></div>
+        <div class="workspace-heading"><div><h2>Publisher payouts for {{ $monthLabel($summary['month']) }}</h2></div></div>
         <div class="table-wrap" role="region" aria-label="Publisher payouts for {{ $monthLabel($summary['month']) }}" tabindex="0">
             <table>
                 <caption class="sr-only">Gross revenue, publisher net earnings and Horus commission per publisher</caption>

@@ -6,7 +6,7 @@
     <div>
         <p class="eyebrow">Authorized seller governance</p>
         <h2>{{ $site->primary_domain }}</h2>
-        <p>Bidder authorized-seller records feed the same canonical ads.txt engine as Demand Accounts and the Horus seller identity.</p>
+        <p>Bidder seller records feed the same ads.txt as demand accounts and the Horus seller identity.</p>
     </div>
     <div class="status-row">
         <span class="pill">{{ $accounts->count() }} mapped bidder accounts</span>
@@ -39,7 +39,6 @@
     </article>
 
     <article>
-        <p class="eyebrow">Authorized seller</p>
         <h3>Add record</h3>
         <form class="form-stack" method="POST" action="{{ route('admin.prebid.ads-txt.records.store', [$site, $account]) }}">@csrf
             <label>Scope<select class="hm-input" name="scope"><option value="GLOBAL">Account global — mapped Sites only</option><option value="SITE">This Site only</option></select></label>
@@ -88,7 +87,6 @@
 @endforelse
 
 <section style="margin-top:1rem">
-    <p class="eyebrow">Canonical Ads.txt Compliance</p>
     <h3>Current composed lines</h3>
     <pre style="white-space:pre-wrap">{{ $canonical['content'] }}</pre>
     @foreach($canonical['findings'] as $finding)<p class="{{ ($finding['severity'] ?? '') === 'ERROR' ? 'error' : 'muted' }}">{{ $finding['code'] ?? 'FINDING' }} · {{ $finding['message'] ?? '' }}</p>@endforeach

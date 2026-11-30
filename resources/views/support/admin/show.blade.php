@@ -41,7 +41,7 @@
 </article>
 </section>
 
-<article class="workspace-section"><div class="workspace-heading"><div><p class="eyebrow">Public and internal history</p><h2>Ticket thread</h2></div></div><div class="support-thread">
+<article class="workspace-section"><div class="workspace-heading"><div><h2>Ticket thread</h2></div></div><div class="support-thread">
 @foreach($ticket->messages as $message)
     <section class="support-message {{ $message->type === \App\Enums\SupportTicketMessageType::Internal ? 'support-message-internal' : ($message->author?->organization_id === $ticket->organization_id ? 'support-message-customer' : 'support-message-horus') }}">
         <header><strong>{{ $message->author?->name ?: 'Former user' }}
@@ -77,5 +77,5 @@
         </article>
     @endif
 @endforeach
-<article class="workspace-section"><div class="workspace-heading"><div><p class="eyebrow">Immutable ticket history</p><h2>Events</h2></div></div>@foreach($ticket->events as $event)<div class="event"><div><strong>{{ str($event->event->value)->replace('_', ' ')->title() }}</strong><br><span>{{ $event->actor?->name ?: 'System' }} · {{ $event->created_at->toDayDateTimeString() }}</span></div><span>{{ $event->from_value }} @if($event->to_value)→ {{ $event->to_value }}@endif</span></div>@endforeach</article>
+<article class="workspace-section"><div class="workspace-heading"><div><h2>Events</h2></div></div>@foreach($ticket->events as $event)<div class="event"><div><strong>{{ str($event->event->value)->replace('_', ' ')->title() }}</strong><br><span>{{ $event->actor?->name ?: 'System' }} · {{ $event->created_at->toDayDateTimeString() }}</span></div><span>{{ $event->from_value }} @if($event->to_value)→ {{ $event->to_value }}@endif</span></div>@endforeach</article>
 @endsection

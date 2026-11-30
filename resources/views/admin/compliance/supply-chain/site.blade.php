@@ -19,12 +19,12 @@
 </div>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Public canonical file</p><h2>Canonical ads.txt</h2><p>{{ $detail['action'] }}</p></div><div class="button-row"><a class="hm-button-secondary" href="{{ route('admin.compliance.ads-txt.download', $site) }}">Download canonical file</a>@if(auth()->user()->hasPermission('supply_chain.ads_txt.verify'))<form method="POST" action="{{ route('admin.compliance.ads-txt.verify', $site) }}">@csrf<button class="hm-button-primary">Run live verification</button></form>@endif</div></div>
+    <div class="workspace-heading"><div><h2>Canonical ads.txt</h2><p>{{ $detail['action'] }}</p></div><div class="button-row"><a class="hm-button-secondary" href="{{ route('admin.compliance.ads-txt.download', $site) }}">Download canonical file</a>@if(auth()->user()->hasPermission('supply_chain.ads_txt.verify'))<form method="POST" action="{{ route('admin.compliance.ads-txt.verify', $site) }}">@csrf<button class="hm-button-primary">Run live verification</button></form>@endif</div></div>
     <pre class="compliance-code">{{ $detail['canonical']['content'] }}</pre>
 </article>
 
 <article class="workspace-section">
-    <p class="eyebrow">Why is this here?</p><h2>Canonical line provenance</h2>
+    <h2>Canonical line provenance</h2>
     <p class="muted">Every line in the generated public file is mapped back to its internal source and scope.</p>
     <div class="table-wrap"><table><thead><tr><th>Public line</th><th>Source</th><th>Scope</th><th>Why</th><th>Source ID</th></tr></thead><tbody>
     @foreach($detail['provenance'] as $source)
@@ -34,7 +34,7 @@
 </article>
 
 <article class="workspace-section">
-    <p class="eyebrow">Latest public fetch</p><h2>Live ads.txt</h2>
+    <h2>Live ads.txt</h2>
     @if($detail['live_content'] !== null)<pre class="compliance-code">{{ $detail['live_content'] }}</pre>@else<p class="muted">No live ads.txt body has been verified yet.</p>@endif
     <div class="compliance-diff-grid">
         <div><h3>Missing lines</h3>@forelse($detail['missing'] as $item)<code class="record-line record-missing">{{ $item['canonical'] ?? $item['content'] ?? $item['message'] ?? json_encode($item) }}</code>@empty<p class="muted">None.</p>@endforelse</div>
@@ -44,7 +44,7 @@
 </article>
 
 <article class="workspace-section">
-    <p class="eyebrow">Authorization sources</p><h2>Records composing this website</h2>
+    <h2>Records composing this website</h2>
     <div class="compliance-diff-grid">
         <div><h3>Master records</h3>@forelse($detail['master_records'] as $record)<code class="record-line">{{ $record['canonical'] }}</code>@empty<p class="muted">None.</p>@endforelse</div>
         <div><h3>Bidder records</h3>@forelse($detail['bidder_records'] as $record)<code class="record-line">{{ $record['canonical'] }}</code>@empty<p class="muted">None.</p>@endforelse</div>
@@ -53,7 +53,7 @@
 </article>
 
 <article class="workspace-section">
-    <p class="eyebrow">Cross-artifact identity</p><h2>sellers.json and schain</h2>
+    <h2>sellers.json and schain</h2>
     <div class="status-row"><span>Consistency</span><x-status-badge :status="$detail['sellers_json_consistency']['status']" /><span>Seller ID</span><code>{{ $detail['seller_id'] ?: '—' }}</code></div>
     <h3>SChain</h3><pre class="compliance-code">{{ json_encode($detail['schain'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre>
     @if($detail['findings'])<h3>Consistency findings</h3>@foreach($detail['findings'] as $finding)<div class="finding {{ ($finding['severity'] ?? '') === 'ERROR' ? 'finding-danger' : '' }}"><strong>{{ $finding['code'] ?? 'Finding' }}</strong> — {{ $finding['message'] ?? '' }}</div>@endforeach @endif

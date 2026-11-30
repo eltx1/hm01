@@ -32,7 +32,7 @@ class WhatsAppContactTest extends TestCase
                     ->assertSee('href="https://wa.me/18058318277"', false)
                     ->assertSee('Chat with Horus Media on WhatsApp (opens in a new tab)')
                     ->assertSee('rel="noopener noreferrer"', false)
-                    ->assertSee('class="hm-whatsapp-enabled"', false);
+                    ->assertSee('class="hm-whatsapp-enabled has-bottom-nav"', false);
             }
         }
     }

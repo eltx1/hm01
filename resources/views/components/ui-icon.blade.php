@@ -39,6 +39,11 @@
         @case('chevron-right')<path d="m9 6 6 6-6 6"/>@break
         @case('arrow-right')<path d="M5 12h14m-6-6 6 6-6 6"/>@break
         @case('logout')<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>@break
+        @case('info')<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>@break
+        @case('check-circle')<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16.2 9.5"/>@break
+        @case('more')<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>@break
+        @case('download')<path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5"/><path d="M5 19h14"/>@break
+        @case('palette')<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2Z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="8" r="1"/>@break
         @case('dot')<circle cx="12" cy="12" r="2.5"/>@break
         @default<path d="m3 8 9-5 9 5H3Zm0 13h18M5 11v6m7-6v6m7-6v6"/>
     @endswitch

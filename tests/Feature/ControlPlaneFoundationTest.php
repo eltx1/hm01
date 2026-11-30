@@ -87,7 +87,8 @@ class ControlPlaneFoundationTest extends TestCase
         $this->actingAs($publisherUser)->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Publisher workspace')
-            ->assertSee('What do you want to do?')
+            ->assertSee('Daily earnings')
+            ->assertSee('Balance due')
             ->assertSee('Reports &amp; earnings', false);
     }
 

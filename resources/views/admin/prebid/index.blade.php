@@ -17,7 +17,6 @@
 
 <section class="detail-grid" style="margin-top:1rem">
 <article>
-    <p class="eyebrow">Selected GAM network</p>
     <h3>Browser auction settings</h3>
     <form class="form-stack" method="POST" action="{{ route('admin.sites.prebid.settings', $site) }}">@csrf @method('PUT')
         <label>Delivery mode
@@ -51,7 +50,6 @@
 </article>
 
 <article>
-    <p class="eyebrow">Bidder registry</p>
     <h3>Add bidder account</h3>
     <form class="form-stack" method="POST" action="{{ route('admin.prebid.accounts.store') }}">@csrf
         <label>Bidder<select class="hm-input" name="prebid_bidder_id">@foreach($bidders as $bidder)<option value="{{ $bidder->id }}">{{ $bidder->display_name }} · {{ $bidder->code }}</option>@endforeach</select></label>
@@ -82,7 +80,7 @@
 </section>
 
 <article>
-    <div class="section-heading"><div><p class="eyebrow">Website assignment</p><h2>Assign accounts centrally</h2></div></div>
+    <div class="section-heading"><div><h2>Assign accounts centrally</h2></div></div>
     @forelse($accounts as $account)
     @php($financial = data_get($financialStatuses, $account->id))
     @php($binding = data_get($financial, 'binding'))
@@ -124,7 +122,7 @@
 </article>
 
 <article>
-    <div class="section-heading"><div><p class="eyebrow">Placement mapping</p><h2>Publisher and placement IDs</h2></div></div>
+    <div class="section-heading"><div><h2>Publisher and placement IDs</h2></div></div>
     @forelse($siteMappings as $mapping)
     <div class="domain-card">
         <div>
@@ -153,7 +151,6 @@
 @if($connection && $engineState->prebidDeliveryMode->value === 'GAM_BRIDGE')
 <section class="detail-grid">
 <article>
-    <p class="eyebrow">Centralized GAM automation</p>
     <h3>Dry-run and object estimate</h3>
     @foreach($setupPreview['issues'] ?? [] as $issue)<p class="error">{{ $issue }}</p>@endforeach
     <div class="status-row">
@@ -170,7 +167,6 @@
     </form>
 </article>
 <article>
-    <p class="eyebrow">Setup history</p>
     <h3>Resume safely</h3>
     @forelse($setupRuns as $run)
         <div class="event">
@@ -183,6 +179,6 @@
 </article>
 </section>
 @else
-<article><p class="eyebrow">Standalone delivery</p><h3>No GAM automation required</h3><p class="muted">This resolved mode uses the pinned Horus Prebid build and direct isolated banner rendering. GAM setup objects are not created or modified.</p></article>
+<article><h3>No GAM automation required</h3><p class="muted">This resolved mode uses the pinned Horus Prebid build and direct isolated banner rendering. GAM setup objects are not created or modified.</p></article>
 @endif
 @endsection

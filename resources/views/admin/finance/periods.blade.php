@@ -3,7 +3,7 @@
 @section('heading', 'Financial Periods')
 @section('content')
 @include('admin.finance._tabs')
-<section class="hero"><div><p class="eyebrow">Readiness-gated close</p><h2>Close only complete, reconciled periods</h2><p>Finalized data, import health, reconciliation, and adjustment decisions are checked under a database lock before monthly snapshots and statements are produced.</p></div></section>
+<section class="hero"><div><h2>Close only complete, reconciled periods</h2><p>Closing a month checks imports, reconciliation and adjustments before statements are created.</p></div></section>
 <article class="workspace-section"><div class="table-wrap"><table>
     <thead><tr><th>Period</th><th>Status</th><th>Readiness</th><th>Evidence</th><th>Close action</th></tr></thead>
     <tbody>

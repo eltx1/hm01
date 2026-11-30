@@ -2,7 +2,7 @@
 @section('title', 'Support Tickets')
 @section('heading', 'Support')
 @section('content')
-<section class="hero"><div><p class="eyebrow">Horus Media Support</p><h2>Your support workspace</h2><p>Create secure organization-aware tickets, follow the public conversation, and see exactly what Horus Support is waiting for.</p></div>@if(auth()->user()->hasPermission('support.tickets.create'))<a class="hm-button-primary button-link" href="{{ route('support.tickets.create') }}">Create ticket</a>@endif</section>
+<section class="hero"><div><h2>Your support workspace</h2><p>Ask for help and follow every reply in one place.</p></div>@if(auth()->user()->hasPermission('support.tickets.create'))<a class="hm-button-primary button-link" href="{{ route('support.tickets.create') }}">Create ticket</a>@endif</section>
 
 <article class="workspace-section">
     <form method="get" class="form-grid">

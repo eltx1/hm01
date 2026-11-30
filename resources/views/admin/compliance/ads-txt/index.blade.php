@@ -3,7 +3,7 @@
 @section('heading', 'Ads.txt Compliance Center')
 @section('content')
 <section class="hero">
-    <div><p class="eyebrow">Supply Chain & Compliance</p><h2>Network ads.txt</h2><p>Computed compliance across every publisher website. Status is derived from the canonical control-plane records and the latest safely fetched public file.</p></div>
+    <div><h2>Network ads.txt</h2><p>Ads.txt status for every publisher website, checked against the live file.</p></div>
 </section>
 
 <x-control-plane.workspace-tabs :items="[
@@ -16,7 +16,7 @@
 
 @if(auth()->user()->hasPermission('supply_chain.ads_txt.manage'))
 <article class="workspace-section import-panel">
-    <div class="workspace-heading"><div><p class="eyebrow">Demand bulk import</p><h2>Import all records from a demand partner</h2><p class="muted">Paste or upload the partner's full ads.txt file once. Valid records become active for the selected demand-account scope; duplicates are skipped.</p></div><span class="status-badge status-badge-success">UP TO 5,000 LINES</span></div>
+    <div class="workspace-heading"><div><h2>Import all records from a demand partner</h2><p class="muted">Paste or upload the partner's full ads.txt file once. Valid records become active for the selected demand-account scope; duplicates are skipped.</p></div><span class="status-badge status-badge-success">UP TO 5,000 LINES</span></div>
     <form method="POST" enctype="multipart/form-data" action="{{ route('admin.compliance.ads-txt.bulk-import') }}" class="form-stack">@csrf
         <div class="form-grid">
             <label>Demand account<select class="hm-input" name="demand_account_id" required><option value="">Select account</option>@foreach($accounts as $account)<option value="{{ $account->id }}">{{ $account->network?->name }} · {{ $account->name }}</option>@endforeach</select></label>
@@ -44,7 +44,7 @@
 
 @if(auth()->user()->hasPermission('supply_chain.ads_txt.manage'))
 <article class="workspace-section secondary-workflow">
-    <p class="eyebrow">Safe bulk management</p><h2>Assign one managed record to mapped websites</h2>
+    <h2>Assign one managed record to mapped websites</h2>
     <p class="muted">The operation is atomic. Every selected website must already have an explicit mapping to the selected demand account; duplicates are skipped.</p>
     <form method="POST" action="{{ route('admin.compliance.ads-txt.bulk-assign') }}" class="form-stack">@csrf
         <div class="form-grid">

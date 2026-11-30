@@ -85,6 +85,8 @@ class NullableReportingMetricsViewTest extends TestCase
                 'impressions' => $counter, 'metric_basis_incomplete' => $counter === null,
                 'primary' => array_replace($reporting['primary'], $today),
             ]));
+            $home = $view->getData()['home'];
+            $view->with('home', $home === null ? null : array_replace($home, ['impressions' => $counter, 'impressions_change' => null]));
         });
         View::composer('publisher.finance.overview', function (ViewInstance $view) use ($today): void {
             $view->with('currencies', $view->getData()['currencies']->map(
@@ -112,7 +114,7 @@ class NullableReportingMetricsViewTest extends TestCase
 
         $dashboard = $this->get('/')->assertOk();
         $this->assertMetric($dashboard, 'Managed impressions', $adminDisplay);
-        $this->assertMetric($dashboard, 'Gross revenue · USD', '123.45 USD');
+        $this->assertMetric($dashboard, 'Gross revenue · USD', '$123.45');
         $this->fixture('admin-dashboard', $dashboard, $counter);
 
         $todayReport = $this->get(route('admin.sites.show', $site))->assertOk();
@@ -124,8 +126,9 @@ class NullableReportingMetricsViewTest extends TestCase
 
         $this->actingAs($user);
         $publisherDashboard = $this->get('/')->assertOk();
-        $this->assertMetric($publisherDashboard, 'Impressions this month', $publisherDisplay);
-        $this->assertMetric($publisherDashboard, 'Today · estimated', 'USD 86.42');
+        // The home page shows a compact 30-day figure; a missing counter stays a dash, never a zero.
+        $this->assertMetric($publisherDashboard, 'Impressions', $counter === null ? '—' : \App\Support\Money::compactCount($counter));
+        $this->assertMetric($publisherDashboard, 'Today so far', '$86.42');
         $publisherDashboard->assertSee($counter === null ? 'Impressions unavailable' : $publisherDisplay.' impressions so far')
             ->assertDontSee('legacy website GAM counters');
         $this->fixture('publisher-dashboard', $publisherDashboard, $counter);
@@ -150,8 +153,8 @@ class NullableReportingMetricsViewTest extends TestCase
         $dom = new \DOMDocument;
         @$dom->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
         $xpath = new \DOMXPath($dom);
-        $value = $xpath->query('//*[self::p or self::h3 or self::span][normalize-space(.)="'.$label.'"]'
-            .'/following-sibling::*[contains(@class, "metric") or contains(@class, "report-kpi-value")][1]')->item(0);
+        $value = $xpath->query('//*[self::p or self::h3 or self::span or self::dt][normalize-space(.)="'.$label.'"]'
+            .'/following-sibling::*[contains(@class, "metric") or contains(@class, "report-kpi-value") or contains(@class, "stat-value") or contains(@class, "kv-value")][1]')->item(0);
         $this->assertNotNull($value, 'Missing metric card: '.$label);
         $this->assertSame($expected, trim(preg_replace('/\s+/u', ' ', $value->textContent)), $label);
     }

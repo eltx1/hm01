@@ -2,9 +2,9 @@
 @section('title', 'Supply Chain Compliance')
 @section('heading', 'Supply Chain Compliance')
 @section('content')
-<section class="hero"><div><p class="eyebrow">Publisher compliance · Ads.txt &amp; Compliance</p><h2>One identity across every artifact</h2><p>Your reviewed seller identity connects the exact <code>/ads.txt</code> file to Horus sellers.json and the schain sent by the permanent browser loader. Private demand credentials and other publishers’ identities are never exposed here.</p></div></section>
+<section class="hero"><div><h2>One identity across every artifact</h2><p>Your ads.txt lines, ready to copy. They link your website to Horus sellers.json; other publishers’ details are never shown.</p></div></section>
 
-<article class="workspace-section"><p class="eyebrow">Your public seller identity</p><h2>sellers.json &amp; schain health</h2>
+<article class="workspace-section"><h2>sellers.json &amp; schain health</h2>
 @forelse($sellerIdentities as $identity)
     <div class="publisher-compliance-card managed-record">
         <div class="workspace-heading"><div><strong><code>{{ $identity['seller_id'] }}</code></strong><p>{{ $identity['seller_type'] }} · {{ $identity['is_confidential'] ? 'Confidential public declaration' : ($identity['public_name'].' · '.$identity['public_domain']) }}</p></div><div class="status-row"><x-status-badge :status="$identity['status']" /><x-status-badge :status="$identity['review_status']" /></div></div>

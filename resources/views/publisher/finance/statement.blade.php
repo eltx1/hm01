@@ -22,7 +22,7 @@
 </section>
 
 <article>
-    <p class="eyebrow">Publisher-visible detail</p><h2>Earnings lines</h2>
+    <h2>Earnings lines</h2>
     @forelse($statement['line_items'] as $line)
         @php($isAffiliate = ($line['kind'] ?? '') === 'AFFILIATE')
         <div class="event">
@@ -48,7 +48,7 @@
 </article>
 
 <article id="publisher-invoice">
-    <p class="eyebrow">Private document</p><h2>Publisher invoice</h2>
+    <h2>Publisher invoice</h2>
     <div class="summary-grid">
         <div><strong>Required</strong><span>{{ $statement['publisher_invoice_status'] !== 'NOT_REQUIRED' ? 'Yes' : 'No' }}</span></div>
         <div><strong>Validation status</strong><span>{{ $statement['publisher_invoice_status'] }}</span></div>
@@ -74,7 +74,7 @@
 </article>
 
 <article>
-    <p class="eyebrow">Payout relationship</p><h2>Payments for this statement</h2>
+    <h2>Payments for this statement</h2>
     @forelse($statement['payments'] as $payment)
         <div class="event"><div><strong>{{ $payment['payment_number'] }}</strong><br><span>{{ $payment['payment_method'] ?: 'Method pending' }} · {{ $payment['scheduled_on']?->toDateString() ?: 'Not scheduled' }} · {{ $payment['horus_payment_reference'] ?: 'No settlement reference' }}</span></div><span>{{ $payment['currency'] }} {{ \App\Support\Money::formatMinor((int) $payment['settled_amount_minor']) }} settled of {{ \App\Support\Money::formatMinor((int) $payment['amount_minor']) }} · {{ $payment['status'] }}</span></div>
     @empty<p class="muted">No payout has been created for this statement.</p>@endforelse

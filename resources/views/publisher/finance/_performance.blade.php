@@ -15,7 +15,7 @@
         <div><dt>Main earnings</dt><dd>{{ $performance['available'] ? \App\Support\Money::formatMinor($performance['earnings_minor']) : 'Unavailable' }} @if($performance['available']){{ $performance['currency'] }}@endif</dd></div>
         <div><dt>Video earnings</dt><dd>{{ $performance['video']['available'] ? \App\Support\Money::formatMinor($performance['video']['revenue_minor']) : 'Unavailable' }} @if($performance['video']['available']){{ $performance['currency'] }}@endif</dd></div>
         <div><dt>Total reported earnings</dt><dd>{{ \App\Support\Money::formatMinor($performance['earnings_minor'] + $performance['video']['revenue_minor']) }} {{ $performance['currency'] }}</dd></div>
-    </dl><p>Totals reflect imported data only.@if($performance['has_estimates'] || $performance['video']['has_estimates']) Includes estimates awaiting finalization.@endif Missing data does not mean zero earnings. These totals are not payout balances.</p></aside>
+    </dl><p>Imported data only, not your payout balance.@if($performance['has_estimates'] || $performance['video']['has_estimates']) Includes estimates.@endif Missing data does not mean zero earnings.</p></aside>
     @endif
     <header id="main-performance" class="report-main-heading"><h2>Main performance</h2></header>
     @endif
@@ -35,7 +35,7 @@
     </article>
     <x-publisher-report-metrics :totals="$performance" :currency="$performance['currency']" :previous="$previous ?? null" :period="$previousPeriod ?? null" />
     </div>
-    <x-report-unmatched-help :totals="$performance" />
+    @if($performance['has_site_ad_exchange'] ?? false)<details class="report-data-details"><summary>About unfilled impressions</summary><x-report-unmatched-help :totals="$performance" /></details>@endif
     <article class="report-chart-card">
         <div class="report-card-heading"><h3>{{ $hasVideo ? 'Main earnings over time' : 'Earnings over time' }}</h3><span class="report-state">{{ $performance['currency'] }} · Your earnings</span></div>
         <x-report-chart :rows="$performance['days']" date-key="label" value-key="earnings_minor" :currency="$performance['currency']" :from="$performance['from']" :to="$performance['to']" label="Daily publisher earnings" :responsive="true" />

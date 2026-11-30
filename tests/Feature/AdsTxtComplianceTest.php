@@ -91,7 +91,7 @@ class AdsTxtComplianceTest extends TestCase
         $admin->get(route('admin.compliance.ads-txt.show', $this->site))->assertOk()->assertSee('seller-100')->assertSee('Canonical required file');
 
         $this->actingAs($this->publisherUser)->get(route('publisher.ads-txt.index'))
-            ->assertOk()->assertSee('Ads.txt &amp; Compliance', false)->assertSee('exchange.example, seller-100, DIRECT, abc123');
+            ->assertOk()->assertSee('One identity across every artifact')->assertSee('exchange.example, seller-100, DIRECT, abc123');
         $this->actingAs($this->publisherUser)->post(route('admin.compliance.ads-txt.records.store'), [
             'demand_account_id' => $this->account->id,
         ])->assertForbidden();

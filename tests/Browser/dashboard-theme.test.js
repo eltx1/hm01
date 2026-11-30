@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 const script = readFileSync(new URL('../../public/assets/dashboard-theme.js', import.meta.url), 'utf8');
-function setup(saved, denied = false) {
+function setup(saved, denied = false, fallback) {
     const handlers = {}, windowHandlers = {}, clicks = {};
     const button = { hidden: true, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(k, v) { clicks[k] = v; } };
-    const document = { documentElement: { dataset: {} }, querySelectorAll: () => [button], addEventListener(k, v) { handlers[k] = v; } };
+    const document = { documentElement: { dataset: fallback ? { hmThemeDefault: fallback } : {} }, querySelectorAll: () => [button], addEventListener(k, v) { handlers[k] = v; } };
     const window = { addEventListener(k, v) { windowHandlers[k] = v; } };
     Object.defineProperty(window, 'localStorage', { get() { if (denied) throw Error('denied'); return { getItem: () => saved, setItem(k, v) { saved = v; } }; } });
     vm.runInNewContext(script, { document, window });
@@ -33,4 +33,12 @@ test('denied localStorage never blocks theme switching and storage events synchr
 });
 test('saved light choice applies before DOMContentLoaded', () => {
     assert.equal(setup('light').document.documentElement.dataset.hmTheme, 'light');
+});
+test('client workspaces default to light until the user picks a theme', () => {
+    assert.equal(setup(null, false, 'light').document.documentElement.dataset.hmTheme, 'light');
+    assert.equal(setup('invalid', false, 'light').document.documentElement.dataset.hmTheme, 'light');
+    assert.equal(setup('dark', false, 'light').document.documentElement.dataset.hmTheme, 'dark');
+    const s = setup(null, true, 'light');
+    s.windowHandlers.storage({ key: null, newValue: null });
+    assert.equal(s.document.documentElement.dataset.hmTheme, 'light');
 });

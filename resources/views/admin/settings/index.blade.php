@@ -8,7 +8,6 @@
     <p class="muted">Only registered safe business/product settings are editable here. Credentials, deployment configuration, emergency controls, publisher commercial terms, and payment destinations remain in their dedicated systems.</p>
 </section>
 <section>
-    <p class="eyebrow">Client Traffic Gate</p>
     <h2>Fixed gate origin</h2>
     <p><code>{{ $trafficGateOrigin }}</code></p>
     <p class="muted">This HTTPS Horus-controlled origin comes from constrained server configuration and is read-only here. The Client Traffic Gate is a client-only soft traffic filter; it is not described as human verification, valid-traffic verification, bot verification, or IVT clearance.</p>

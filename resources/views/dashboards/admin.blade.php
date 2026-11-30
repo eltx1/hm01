@@ -1,108 +1,151 @@
 @extends('layouts.admin')
 @section('title', 'Dashboard')
-@section('heading', 'Admin dashboard')
-@section('content')
-<section class="hero">
-    <div>
-        <p class="eyebrow">Admin home</p>
-        <h2>Run Horus Media from one starting point.</h2>
-        <p>Open the workflow you need, then use Action Center for anything that requires attention.</p>
-    </div>
-</section>
-
-<section class="workspace-section" aria-labelledby="admin-start-heading">
-    <div class="workspace-heading"><div><p class="eyebrow">Common tasks</p><h2 id="admin-start-heading">Where do you want to go?</h2></div></div>
-    <div class="task-launcher">
-        @if(auth()->user()->hasPermission('publishers.view'))
-        <a class="task-card" href="{{ route('admin.publishers.index') }}"><strong>Publishers</strong><span>Review accounts, onboarding and commercial relationships.</span><b>Open publishers →</b></a>
-        @endif
-        @if(auth()->user()->hasPermission('sites.view'))
-        <a class="task-card" href="{{ route('admin.sites.index') }}"><strong>Websites</strong><span>Manage sites, serving, reports and installation.</span><b>Open websites →</b></a>
-        @endif
-        @if(auth()->user()->hasPermission('reporting.admin.view'))
-        <a class="task-card" href="{{ route('admin.reporting.index') }}"><strong>Reports</strong><span>Review unified USD reporting and source health.</span><b>Open reports →</b></a>
-        @endif
-        @if(auth()->user()->hasPermission('finance.operations.view'))
-        <a class="task-card" href="{{ route('admin.finance.overview') }}"><strong>Finance</strong><span>Statements, payouts, close readiness and reconciliation.</span><b>Open finance →</b></a>
-        @endif
-        @if(auth()->user()->hasPermission('operations.view'))
-        <a class="task-card" href="{{ route('admin.operations.index') }}"><strong>Production</strong><span>Delivery, runtime health and operational controls.</span><b>Open production →</b></a>
-        @endif
-    </div>
-</section>
-
-<section class="action-center" aria-labelledby="action-center-heading">
-    <div class="workspace-heading">
-        <div><p class="eyebrow">Needs attention</p><h2 id="action-center-heading">Action Center</h2></div>
-        <x-status-badge :status="$actionItems === [] ? 'HEALTHY' : 'PENDING'" />
-    </div>
-    @if($actionItems === [])
-        <article class="calm-state"><h3>No current action items</h3><p class="muted">The workflows available to your role have no unresolved conditions.</p></article>
-    @else
-        <div class="action-center-grid">
-            @foreach($actionItems as $item)
-                <a href="{{ route($item['route'], $item['parameters']) }}" class="action-card action-card-{{ $item['severity'] }}">
-                    <span class="action-count">{{ $item['count'] }}</span>
-                    <div><h3>{{ $item['label'] }}</h3><p>{{ $item['description'] }}</p><span class="section-anchor">Review →</span></div>
-                </a>
-            @endforeach
-        </div>
-    @endif
-</section>
-
+@section('heading', 'Dashboard')
 @php
-    $metrics = collect([
-        ['Total publishers', $totalPublishers],
-        ['Total websites', $totalWebsites],
-        ['Managed impressions', $reporting ? \App\Services\Reporting\PerformanceMetrics::display('impressions', $reporting['managed_impressions']) : null],
-        ['Gross revenue · '.($reporting['currency'] ?? 'USD'), $reporting ? \App\Support\Money::formatMinor((int) $reporting['gross_revenue_minor']).' '.$reporting['currency'] : null],
-        ['Horus margin · '.($reporting['currency'] ?? 'USD'), $reporting && $showInternalMargin ? \App\Support\Money::formatMinor((int) $reporting['horus_margin_minor']).' '.$reporting['currency'] : null],
-        ['Publisher payable · '.($reporting['currency'] ?? 'USD'), $reporting ? \App\Support\Money::formatMinor((int) $reporting['outstanding_publisher_payments_minor']).' '.$reporting['currency'] : null],
-        ['Total advertisers', $totalAdvertisers],
-        ['Active campaigns', $activeCampaigns],
-    ])->filter(fn ($metric) => $metric[1] !== null);
+    $currency = $home['currency'] ?? ($reporting['currency'] ?? 'USD');
+    $money = fn (int $minor): string => \App\Support\Money::display($minor, $currency);
+    $canFinance = auth()->user()->hasPermission('finance.operations.view');
 @endphp
-@if($metrics->isNotEmpty())
-<section class="metric-grid" aria-label="Platform summary">
-    @foreach($metrics as [$label, $value])
-        <article><p class="eyebrow">{{ $label }}</p><strong class="metric">{{ $value }}</strong></article>
-    @endforeach
-</section>
+@section('heading-actions')
+    @if($home)<span class="muted">Last 30 days</span>@endif
+    @if(auth()->user()->hasPermission('reporting.admin.view'))<a class="hm-button-secondary" href="{{ route('admin.reporting.index') }}"><x-ui-icon name="chart" />Reports</a>@endif
+    @if($canFinance)<a class="hm-button-secondary" href="{{ route('admin.finance.monthly-payouts') }}"><x-ui-icon name="wallet" />Monthly payouts</a>@endif
+@endsection
+@section('content')
+
+@if($actionItems === [])
+    <p class="overview-clear"><x-ui-icon name="check-circle" /> Action Center: nothing needs your attention.</p>
+@else
+    <section class="overview-alerts" aria-label="Action Center">
+        @foreach($actionItems as $item)
+            <a @class(['overview-alert', 'is-danger' => $item['severity'] === 'danger']) href="{{ route($item['route'], $item['parameters']) }}">
+                <x-ui-icon name="info" />
+                <span><strong>{{ $item['count'] }} · {{ $item['label'] }}</strong> · {{ $item['description'] }}</span>
+                <b>Review</b>
+            </a>
+        @endforeach
+    </section>
 @endif
 
-<section class="split-grid">
-    @if($reporting)
-    <article>
-        <p class="eyebrow">Reporting</p><h2>Unified USD ledger</h2>
-        <p class="muted">Google Ad Manager and approved sources feed one financial reporting workflow. GAM reporting is standardized to USD.</p>
-        <a class="hm-button-primary button-link" href="{{ route('admin.reporting.index') }}">Open reports</a>
-    </article>
-    @endif
-    @if(auth()->user()->hasPermission('audit.view'))
-    <article>
-        <p class="eyebrow">Governance</p><h2>Recent audit events</h2>
-        @forelse($auditEvents as $event)
-            <div class="event"><strong>{{ str($event->event)->replace('.', ' ')->label() }}</strong><span>{{ $event->created_at }}</span></div>
-        @empty
-            <p class="muted">No audit events yet.</p>
-        @endforelse
-    </article>
-    @endif
-</section>
+@if($home)
+    <section class="stat-strip" aria-label="Last 30 days">
+        <div class="stat">
+            <span class="stat-label">Gross revenue · 30 days</span>
+            <strong class="stat-value">{{ $money($home['gross_minor']) }}</strong>
+            <span class="stat-foot"><x-delta :change="$home['gross_change']" />@if($home['gross_change'] !== null) vs previous 30 days @elseif($home['has_estimates']) Includes estimates @endif</span>
+        </div>
+        @if($showInternalMargin)
+            <div class="stat">
+                <span class="stat-label">Horus commission</span>
+                <strong class="stat-value is-money">{{ $money($home['horus_minor']) }}</strong>
+                <span class="stat-foot"><x-delta :change="$home['horus_change']" />@if($home['gross_minor'] > 0) {{ number_format($home['horus_minor'] * 100 / $home['gross_minor'], 1) }}% of gross @endif</span>
+            </div>
+        @endif
+        <div class="stat">
+            <span class="stat-label">Publisher earnings</span>
+            <strong class="stat-value">{{ $money($home['publisher_minor']) }}</strong>
+            <span class="stat-foot"><x-delta :change="$home['publisher_change']" /></span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Impressions</span>
+            <strong class="stat-value">{{ $home['impressions'] === null ? '—' : \App\Support\Money::compactCount($home['impressions']) }}</strong>
+            <span class="stat-foot"><x-delta :change="$home['impressions_change']" />@if($home['ecpm_minor'] !== null) {{ $money($home['ecpm_minor']) }} eCPM @elseif($home['impressions'] === null) Not reported by every source @endif</span>
+        </div>
+    </section>
+@endif
 
-@if($aiSettings)
-@php($aiConnection = $aiConnections->get($aiSettings->active_provider))
-<section class="ai-dashboard-card" aria-labelledby="ai-control-center-heading">
-    <div>
-        <p class="eyebrow">AI &amp; Automation</p>
-        <h2 id="ai-control-center-heading">THOTH AI Control Center</h2>
-        <p>AI quality advisories are a supporting workflow, not the starting point for day-to-day operations.</p>
+<div class="overview-grid">
+    @if($home)
+        <article class="overview-card" aria-labelledby="revenue-chart-heading">
+            <div class="overview-card-header">
+                <h2 id="revenue-chart-heading">Daily revenue</h2>
+                <p>Gross · {{ \Carbon\CarbonImmutable::parse($home['from'])->format('M j') }} – today · {{ $currency }}@if($home['has_estimates']) · includes estimates @endif</p>
+            </div>
+            @if($home['available'])
+                <x-earnings-chart :series="$home['series']" :currency="$currency" label="Daily gross revenue" />
+                <p class="chart-note">From the daily ledger. Approved adjustments are applied in Reports and statements.</p>
+            @else
+                <x-empty-state title="No revenue yet" description="Daily revenue appears here once report imports complete." />
+            @endif
+        </article>
+    @endif
+
+    <article class="overview-card" aria-label="Platform summary">
+        <div class="overview-card-header"><h2>This month</h2><p>Finalized</p></div>
+        <dl class="kv-list">
+            @if($reporting)
+                <div><dt>Gross revenue · {{ $reporting['currency'] }}</dt><dd class="kv-value">{{ \App\Support\Money::display((int) $reporting['gross_revenue_minor'], $reporting['currency']) }}</dd></div>
+                @if($showInternalMargin)<div><dt>Horus margin · {{ $reporting['currency'] }}</dt><dd class="kv-value is-money">{{ \App\Support\Money::display((int) $reporting['horus_margin_minor'], $reporting['currency']) }}</dd></div>@endif
+                <div><dt>Publisher payable · {{ $reporting['currency'] }}</dt><dd class="kv-value">{{ \App\Support\Money::display((int) $reporting['outstanding_publisher_payments_minor'], $reporting['currency']) }}</dd></div>
+                <div><dt>Managed impressions</dt><dd class="kv-value">{{ \App\Services\Reporting\PerformanceMetrics::display('impressions', $reporting['managed_impressions']) }}</dd></div>
+            @endif
+            @if($totalPublishers !== null)<div><dt>Total publishers</dt><dd class="kv-value"><a href="{{ route('admin.publishers.index') }}">{{ number_format($totalPublishers) }}</a></dd></div>@endif
+            @if($totalWebsites !== null)<div><dt>Total websites</dt><dd class="kv-value"><a href="{{ route('admin.sites.index') }}">{{ number_format($totalWebsites) }}</a></dd></div>@endif
+            @if($totalAdvertisers !== null)<div><dt>Total advertisers</dt><dd class="kv-value">{{ number_format($totalAdvertisers) }}</dd></div>@endif
+            @if($activeCampaigns !== null)<div><dt>Active campaigns</dt><dd class="kv-value">{{ number_format($activeCampaigns) }}</dd></div>@endif
+        </dl>
+        @if($aiSettings)
+            @php($aiConnection = $aiConnections->get($aiSettings->active_provider))
+            <a class="kv-row-link" href="{{ route('admin.thoth.settings') }}"><span>THOTH AI Control Center</span><x-status-badge :status="$aiSettings->enabled && $aiConnection?->isReady() ? 'READY' : 'SETUP REQUIRED'" /></a>
+        @endif
+    </article>
+</div>
+
+@if($home && $home['publishers'] !== [])
+    <article class="overview-card workspace-section" aria-labelledby="top-publishers-heading">
+        <div class="overview-card-header">
+            <h2 id="top-publishers-heading">Top publishers</h2>
+            <p>Last 30 days · <a class="section-anchor" href="{{ route('admin.publishers.index') }}">All publishers</a></p>
+        </div>
+        <div class="table-wrap" role="region" aria-label="Top publishers" tabindex="0">
+            <table class="overview-table">
+                <thead><tr>
+                    <th scope="col">Publisher</th>
+                    <th scope="col" class="numeric">Gross</th>
+                    @if($showInternalMargin)<th scope="col" class="numeric hide-phone">Commission</th>@endif
+                    <th scope="col" class="numeric hide-phone">Publisher</th>
+                    <th scope="col" class="numeric">Change</th>
+                </tr></thead>
+                <tbody>
+                @foreach($home['publishers'] as $row)
+                    <tr>
+                        <th scope="row">@if(auth()->user()->hasPermission('publishers.view'))<a href="{{ route('admin.publishers.show', $row['publisher_id']) }}">{{ $row['name'] }}</a>@else{{ $row['name'] }}@endif</th>
+                        <td class="money">{{ $money($row['gross_minor']) }}</td>
+                        @if($showInternalMargin)<td class="money hide-phone">{{ $money($row['horus_minor']) }}</td>@endif
+                        <td class="money hide-phone">{{ $money($row['publisher_minor']) }}</td>
+                        <td class="money">@if($row['change'] !== null)<x-delta :change="$row['change']" />@else<span class="muted">New</span>@endif</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    </article>
+@endif
+
+@if(auth()->user()->hasPermission('audit.view') || $failedJobs->isNotEmpty())
+    <div class="overview-grid overview-grid-even">
+        @if(auth()->user()->hasPermission('audit.view'))
+            <article class="overview-card" aria-labelledby="recent-activity-heading">
+                <div class="overview-card-header"><h2 id="recent-activity-heading">Recent audit events</h2>@if(\Illuminate\Support\Facades\Route::has('admin.audit.index'))<a class="section-anchor" href="{{ route('admin.audit.index') }}">Audit log</a>@endif</div>
+                <ul class="overview-list">
+                    @forelse($auditEvents as $event)
+                        <li><div class="overview-list-row"><span><strong>{{ str($event->event)->replace('.', ' ')->label() }}</strong></span><small>{{ $event->created_at?->diffForHumans() }}</small></div></li>
+                    @empty
+                        <li><p class="muted">No audit events yet.</p></li>
+                    @endforelse
+                </ul>
+            </article>
+        @endif
+        @if($failedJobs->isNotEmpty())
+            <article class="overview-card" aria-labelledby="failed-jobs-heading">
+                <div class="overview-card-header"><h2 id="failed-jobs-heading">Failed background jobs</h2><a class="section-anchor" href="{{ route('admin.operations.index') }}">Operations</a></div>
+                <ul class="overview-list">
+                    @foreach($failedJobs as $job)
+                        <li><div class="overview-list-row"><span><strong>{{ \Illuminate\Support\Str::afterLast((string) (json_decode($job->payload, true)['displayName'] ?? 'Job'), '\\') }}</strong><small>{{ \Illuminate\Support\Str::limit((string) strtok((string) $job->exception, "\n"), 110) }}</small></span><small>{{ \Carbon\CarbonImmutable::parse($job->failed_at)->diffForHumans() }}</small></div></li>
+                    @endforeach
+                </ul>
+            </article>
+        @endif
     </div>
-    <div class="ai-dashboard-status">
-        <x-status-badge :status="$aiSettings->enabled && $aiConnection?->isReady() ? 'READY' : 'SETUP REQUIRED'" />
-        <span>{{ $aiSettings->active_provider }} · {{ $aiConnection?->readiness() ?? 'CREDENTIAL_MISSING' }}</span>
-        <a class="hm-button-secondary button-link" href="{{ route('admin.thoth.settings') }}">AI settings</a>
-    </div>
-</section>
 @endif
 @endsection

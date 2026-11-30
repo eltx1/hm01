@@ -1,3 +1,5 @@
+import '@fontsource-variable/inter/wght.css';
+import '../css/fonts.css';
 import './bootstrap';
 import './site-gam-reporting';
 import './payment-profile';
@@ -11,9 +13,15 @@ import '../css/reporting-experience.css';
 import '../css/form-experience.css';
 import '../css/workspace-navigation.css';
 import '../css/design-system.css';
+import './command-palette';
+import './toasts';
+import './earnings-chart';
 
 const navigation = document.querySelector('#control-navigation');
+// The topbar menu button and the phone tab bar's "More" button both open the sidebar.
 const navigationToggle = document.querySelector('[data-nav-toggle]');
+const navigationToggles = [...document.querySelectorAll('[data-nav-toggle], [data-nav-more]')];
+let lastNavigationToggle = navigationToggle;
 const navigationScrim = document.querySelector('.sidebar-scrim');
 const mobileNavigation = window.matchMedia('(max-width: 1100px)');
 const navigationBackground = [...document.querySelectorAll('#main-content, .hm-whatsapp-contact')];
@@ -38,7 +46,7 @@ const setNavigation = (requested, { restoreFocus = false } = {}) => {
     const open = requested && mobile;
     navigation.classList.toggle('is-open', open);
     navigationScrim.classList.toggle('is-open', open);
-    navigationToggle.setAttribute('aria-expanded', String(open));
+    navigationToggles.forEach(toggle => toggle.setAttribute('aria-expanded', String(open)));
     navigation.inert = mobile && !open;
     navigation.toggleAttribute('aria-hidden', mobile && !open);
     if (mobile && !open) navigation.setAttribute('aria-hidden', 'true');
@@ -53,11 +61,15 @@ const setNavigation = (requested, { restoreFocus = false } = {}) => {
         navigation.querySelector('.sidebar-close')?.focus({ preventScroll: true });
     } else if (restoreFocus && returnFocusToNavigationToggle && mobile) {
         returnFocusToNavigationToggle = false;
-        navigationToggle.focus();
+        if (lastNavigationToggle !== navigationToggle && lastNavigationToggle?.getClientRects().length) lastNavigationToggle.focus();
+        else navigationToggle.focus();
     }
 };
 
-navigationToggle?.addEventListener('click', () => setNavigation(!navigation?.classList.contains('is-open')));
+navigationToggles.forEach(toggle => toggle.addEventListener('click', () => {
+    lastNavigationToggle = toggle;
+    setNavigation(!navigation?.classList.contains('is-open'));
+}));
 document.querySelectorAll('[data-nav-close]').forEach(button => button.addEventListener('click', () => setNavigation(false, { restoreFocus: true })));
 navigation?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => setNavigation(false)));
 mobileNavigation.addEventListener('change', () => setNavigation(false));

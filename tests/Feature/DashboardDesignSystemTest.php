@@ -62,8 +62,12 @@ final class DashboardDesignSystemTest extends TestCase
         foreach (['--ds-surface', '--ds-border', ':root[data-hm-theme="light"]', '.navigation-links a.active', '.topbar', '.notification-bell .notification-popover', '.status-badge::before', '@media (max-width: 760px)', '@media (max-width: 1100px)'] as $contract) {
             $this->assertStringContainsString($contract, $css);
         }
-        // Brand rule: one theme layer built on brand tokens, no hard-coded off-brand primaries.
-        $this->assertStringContainsString('var(--hm-bg-gold)', $css);
+        // Brand rule: gold is reserved for money and the primary action; one blue drives interaction.
+        $this->assertStringContainsString('--ds-money', $css);
+        $this->assertStringContainsString('--ds-accent', $css);
+        $this->assertStringContainsString('.hm-button-primary { border: 1px solid transparent; background: var(--ds-primary-bg)', $css);
         $this->assertStringNotContainsString('#3b82f6', $css);
+        // No glows or decorative grids on page intros.
+        $this->assertStringContainsString('.hero::before, .hero::after { content: none; display: none; }', $css);
     }
 }

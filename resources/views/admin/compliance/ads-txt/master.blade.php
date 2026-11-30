@@ -4,9 +4,8 @@
 @section('content')
 <section class="hero">
     <div>
-        <p class="eyebrow">Supply Chain & Compliance</p>
         <h2>Platform-wide authorized sellers</h2>
-        <p>Manage the complete Horus master ads.txt file as one reviewed document, while every record remains structured, auditable and reversible.</p>
+        <p>The Horus master ads.txt file. Every line stays structured and reversible.</p>
     </div>
     <div class="hero-stat"><strong>{{ $impactedSiteCount }}</strong><span>currently eligible websites</span></div>
 </section>
@@ -22,7 +21,7 @@
 
 @if(auth()->user()->hasPermission('supply_chain.ads_txt.manage') && auth()->user()->hasPermission('supply_chain.sellers.review'))
 <article class="workspace-section import-panel">
-    <div class="workspace-heading"><div><p class="eyebrow">Quick add</p><h2>Add and publish records immediately</h2><p class="muted">Paste the new partner records and submit once. New lines are published immediately, exact duplicates are ignored, and an existing seller identity is updated from its latest pasted line. Invalid lines are skipped without blocking valid additions.</p></div><span class="status-badge status-badge-success">ADMIN DIRECT</span></div>
+    <div class="workspace-heading"><div><h2>Add and publish records immediately</h2><p class="muted">Paste the new partner records and submit once. New lines are published immediately, exact duplicates are ignored, and an existing seller identity is updated from its latest pasted line. Invalid lines are skipped without blocking valid additions.</p></div><span class="status-badge status-badge-success">ADMIN DIRECT</span></div>
     <form method="POST" enctype="multipart/form-data" action="{{ route('admin.compliance.ads-txt.master.import') }}" class="form-stack">@csrf
         <label>Paste the records to add<textarea class="hm-input import-textarea" name="ads_txt_records" rows="8" placeholder="exchange.example, seller-123, RESELLER, abcdef123456"></textarea></label>
         <label>Or upload the network file<input class="hm-input" type="file" name="ads_txt_file" accept=".txt,.csv,text/plain,text/csv"></label>
@@ -35,7 +34,7 @@
 @if(auth()->user()->hasPermission('supply_chain.ads_txt.manage'))
 <article class="workspace-section import-panel">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Master file editor</p><h2>View, edit or replace the complete file</h2><p class="muted">Edit up to 5,000 seller records in one place. Removing a line disables that record instead of deleting history. Preview shows the exact diff before anything changes.</p></div>
+        <div><h2>View, edit or replace the complete file</h2><p class="muted">Edit up to 5,000 seller records in one place. Removing a line disables that record instead of deleting history. Preview shows the exact diff before anything changes.</p></div>
         <div class="button-row"><button class="hm-button-secondary" type="button" data-copy-target="master-ads-editor">Copy all</button><a class="hm-button-secondary button-link" href="{{ route('admin.compliance.ads-txt.master.export') }}">Download</a></div>
     </div>
 
@@ -85,7 +84,7 @@
 
 @if(auth()->user()->hasPermission('supply_chain.ads_txt.manage'))
 <article class="workspace-section secondary-workflow">
-    <p class="eyebrow">Single record</p><h2>Add one platform authorization</h2><p class="muted">New single records start disabled and awaiting review.</p>
+    <h2>Add one platform authorization</h2><p class="muted">New single records start disabled and awaiting review.</p>
     <form method="POST" action="{{ route('admin.compliance.ads-txt.master.store') }}" class="form-stack">@csrf
         <div class="form-grid"><label>Advertising system domain<input class="hm-input" name="advertising_system_domain" required placeholder="exchange.example"></label><label>Publisher / seller account ID<input class="hm-input" name="publisher_account_id" required></label><label>Relationship<select class="hm-input" name="relationship" required><option>DIRECT</option><option>RESELLER</option></select></label><label>Certification authority ID<input class="hm-input" name="certification_authority_id"></label><label>Effective from<input class="hm-input" type="datetime-local" name="effective_from"></label><label>Effective to<input class="hm-input" type="datetime-local" name="effective_to"></label></div>
         <label>Internal notes<textarea class="hm-input" name="internal_notes" maxlength="2000"></textarea></label><button class="hm-button-secondary">Add disabled record</button>
@@ -94,7 +93,7 @@
 @endif
 
 <article class="workspace-section">
-    <p class="eyebrow">Structured registry</p><h2>All master records and history</h2><div class="notice"><strong>Exact current impact:</strong> Active reviewed records are eligible on {{ $impactedSiteCount }} websites, subject to canonical conflict handling.</div>
+    <h2>All master records and history</h2><div class="notice"><strong>Exact current impact:</strong> Active reviewed records are eligible on {{ $impactedSiteCount }} websites, subject to canonical conflict handling.</div>
     <div class="table-wrap"><table><thead><tr><th>Authorization</th><th>Status</th><th>Review</th><th>Effective window</th><th>Remote verification</th><th>Actions</th></tr></thead><tbody>
     @forelse($records as $record)
         <tr><td><code>{{ $record->raw_record }}</code><small class="table-note">Created {{ $record->created_at?->diffForHumans() }} · updated {{ $record->updated_at?->diffForHumans() }}</small></td><td><x-status-badge :status="$record->status" /></td><td><x-status-badge :status="$record->review_status?->value ?? (string) $record->review_status" /><small class="table-note">{{ $record->reviewed_at?->diffForHumans() ?: 'Not reviewed' }}</small></td><td>{{ $record->effective_from?->toDateTimeString() ?: 'Immediate' }}<br>→ {{ $record->effective_to?->toDateTimeString() ?: 'No expiry' }}</td><td><x-status-badge :status="$record->remote_verification_status" /><small class="table-note">{{ $record->remote_error_code ?: ($record->last_verified_at?->diffForHumans() ?: 'Never checked') }}</small></td>
@@ -123,7 +122,7 @@
     </tbody></table></div>
 </article>
 
-<article class="workspace-section"><p class="eyebrow">Preview</p><h2>Canonical impact preview</h2><p class="muted">Only the first ten websites are shown.</p>@foreach($previewSites as $site)@php($preview = $previews[$site->id])<details><summary>{{ $site->publisher?->display_name }} · {{ $site->primary_domain }} · {{ $preview['record_count'] }} public lines</summary><pre>{{ $preview['content'] }}</pre>@if(!empty($preview['findings']))<ul>@foreach($preview['findings'] as $finding)<li><strong>{{ $finding['severity'] ?? 'INFO' }}</strong> {{ $finding['code'] ?? '' }} — {{ $finding['message'] ?? '' }}</li>@endforeach</ul>@endif</details>@endforeach</article>
+<article class="workspace-section"><h2>Canonical impact preview</h2><p class="muted">Only the first ten websites are shown.</p>@foreach($previewSites as $site)@php($preview = $previews[$site->id])<details><summary>{{ $site->publisher?->display_name }} · {{ $site->primary_domain }} · {{ $preview['record_count'] }} public lines</summary><pre>{{ $preview['content'] }}</pre>@if(!empty($preview['findings']))<ul>@foreach($preview['findings'] as $finding)<li><strong>{{ $finding['severity'] ?? 'INFO' }}</strong> {{ $finding['code'] ?? '' }} — {{ $finding['message'] ?? '' }}</li>@endforeach</ul>@endif</details>@endforeach</article>
 
-<article class="workspace-section"><p class="eyebrow">Audit history</p><h2>Platform master changes</h2><div class="table-wrap"><table><thead><tr><th>When</th><th>Event</th><th>Actor</th><th>Record</th></tr></thead><tbody>@forelse($auditEvents as $event)<tr><td>{{ $event->created_at?->toDateTimeString() }}</td><td>{{ $event->event }}</td><td>{{ $event->actor_id }}</td><td>{{ $event->auditable_id }}</td></tr>@empty<tr><td colspan="4">No master-record audit events yet.</td></tr>@endforelse</tbody></table></div></article>
+<article class="workspace-section"><h2>Platform master changes</h2><div class="table-wrap"><table><thead><tr><th>When</th><th>Event</th><th>Actor</th><th>Record</th></tr></thead><tbody>@forelse($auditEvents as $event)<tr><td>{{ $event->created_at?->toDateTimeString() }}</td><td>{{ $event->event }}</td><td>{{ $event->actor_id }}</td><td>{{ $event->auditable_id }}</td></tr>@empty<tr><td colspan="4">No master-record audit events yet.</td></tr>@endforelse</tbody></table></div></article>
 @endsection

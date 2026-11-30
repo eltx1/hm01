@@ -13,7 +13,7 @@
 
 <section class="workspace-section" id="password" aria-labelledby="password-heading">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Password</p><h2 id="password-heading">Change password</h2><p class="muted">Changing your password keeps this browser signed in and invalidates other active sessions and remembered authentication.</p></div>
+        <div><h2 id="password-heading">Change password</h2><p class="muted">Changing your password keeps this browser signed in and invalidates other active sessions and remembered authentication.</p></div>
     </div>
     <article>
         <form method="POST" action="{{ route('account.security.password.update') }}" class="form-stack">
@@ -31,7 +31,7 @@
 @if(config('security.authentication.administrator_2fa_required'))
 <section class="workspace-section" id="two-factor" aria-labelledby="two-factor-heading">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Two-factor authentication</p><h2 id="two-factor-heading">Authenticator protection</h2><p class="muted">Horus uses the existing TOTP authenticator and single-use recovery-code system.</p></div>
+        <div><h2 id="two-factor-heading">Authenticator protection</h2><p class="muted">Horus uses the existing TOTP authenticator and single-use recovery-code system.</p></div>
         <span class="status-badge {{ $twoFactorEnabled ? 'status-badge-success' : 'status-badge-warning' }}">{{ $twoFactorEnabled ? 'Enabled' : 'Disabled' }}</span>
     </div>
 
@@ -75,7 +75,7 @@
 
 <section class="workspace-section" id="sessions" aria-labelledby="sessions-heading">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Sessions</p><h2 id="sessions-heading">Active sessions</h2><p class="muted">Only safe device and activity metadata is shown. Session payloads and tokens are never displayed.</p></div>
+        <div><h2 id="sessions-heading">Active sessions</h2><p class="muted">Only safe device and activity metadata is shown. Session payloads and tokens are never displayed.</p></div>
         @if($sessionManagementAvailable && $otherSessionCount > 0)
             <form method="POST" action="{{ route('account.security.sessions.revoke-others') }}">@csrf @method('DELETE')<button class="hm-button-secondary" type="submit">Sign out all other sessions</button></form>
         @endif
@@ -103,7 +103,7 @@
 </section>
 
 <section class="workspace-section" id="security-events" aria-labelledby="security-events-heading">
-    <div class="workspace-heading"><div><p class="eyebrow">Recent activity</p><h2 id="security-events-heading">Security events</h2><p class="muted">Only events retained by the existing audit system are shown. This is not an invented login-history feed.</p></div></div>
+    <div class="workspace-heading"><div><h2 id="security-events-heading">Security events</h2><p class="muted">Only events retained by the existing audit system are shown. This is not an invented login-history feed.</p></div></div>
     <article>
         <div class="compact-list">
             @forelse($securityEvents as $event)

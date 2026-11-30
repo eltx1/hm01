@@ -43,7 +43,7 @@ class PublisherFinanceExperienceTest extends TestCase
             foreach (['publisher.reporting.index', 'publisher.finance.overview', 'publisher.finance.statements.index',
                 'publisher.finance.payment-method.edit', 'publisher.finance.payouts.index'] as $route) {
                 $this->get(route($route))->assertOk()->assertSee('data-theme-toggle', false)
-                    ->assertSee('data-hm-theme="dark"', false)->assertSee('assets/dashboard-theme.js', false);
+                    ->assertSee('data-hm-theme="light"', false)->assertSee('data-hm-theme-default="light"', false)->assertSee('assets/dashboard-theme.js', false);
             }
             $page = $this->get(route('publisher.finance.statements.show', $statement))->assertOk();
             if ($user->is($admin)) {
@@ -259,10 +259,10 @@ class PublisherFinanceExperienceTest extends TestCase
         $page = $this->actingAs($publisherAdmin)->get(route('dashboard'));
         $page->assertOk()
             ->assertSee('Reports &amp; earnings', false)
-            ->assertSee('This month · finalized')
-            ->assertSee('USD 70.00')
-            ->assertSee('standard reporting currency')
-            ->assertDontSee('EUR 35.00');
+            ->assertSee('Earnings · last 30 days')
+            ->assertSee('$70.00')
+            ->assertSee('Older records in other currencies')
+            ->assertDontSee('35.00');
     }
 
     public function test_publisher_finance_always_exposes_canonical_usd_even_with_only_legacy_currency_context(): void

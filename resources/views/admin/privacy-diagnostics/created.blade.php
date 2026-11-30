@@ -4,7 +4,6 @@
 @section('content')
 <section class="hero">
     <div>
-        <p class="eyebrow">Explicit one-shot diagnostic</p>
         <h2>Diagnostic link created</h2>
         <p>Open the publisher website using the link below before <strong>{{ $diagnostic['expires_at'] }}</strong>. The token is single-use and is stored by Horus only as a one-way hash.</p>
     </div>

@@ -187,7 +187,7 @@ class SupplyChainComplianceTest extends TestCase
         $admin->get(route('admin.compliance.sellers.index'))->assertOk()
             ->assertSee('Supply Chain Control Center')->assertSee('admin-ui')->assertSee('sellers.json preview');
         $admin->get(route('admin.compliance.sellers.show', $seller))->assertOk()
-            ->assertSee('Generated fragment')->assertSee('Seller history')->assertSee('news.publisher-one.example');
+            ->assertSee('Exact sellers.json object')->assertSee('Seller history')->assertSee('news.publisher-one.example');
         $admin->get(route('admin.compliance.sellers.artifact'))->assertOk()
             ->assertHeader('Content-Type', 'application/json; charset=UTF-8')->assertSee('admin-ui');
 

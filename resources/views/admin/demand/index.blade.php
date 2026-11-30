@@ -4,9 +4,8 @@
 @section('content')
 <section class="hero workspace-section">
     <div>
-        <p class="eyebrow">Independent direct monetization engine</p>
         <h2>Demand accounts</h2>
-        <p>For normal publisher onboarding, use Quick Monetize: choose the website and placement, paste the provider tag, and Horus handles the account, mappings, safety review and production publication automatically. Advanced account controls remain available when needed.</p>
+        <p>For most websites, use Quick Monetize: pick the website and placement, paste the provider tag, and Horus does the rest.</p>
         <div class="status-row">
             <span class="pill">{{ $networks->where('is_enabled', true)->count() }} CONNECTORS</span>
             <span class="pill">{{ $accounts->total() }} ACCOUNTS</span>
@@ -29,7 +28,7 @@
 
 <article id="accounts" class="workspace-section">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Account registry</p><h2>Configured demand accounts</h2></div>
+        <div><h2>Configured demand accounts</h2></div>
         <div class="status-row">
             <a class="hm-button-primary button-link" href="{{ route('admin.demand.quick.create') }}">Quick Monetize</a>
             <a class="hm-button-secondary button-link" href="{{ route('admin.demand.accounts.create') }}">Advanced setup</a>
@@ -80,7 +79,7 @@
 
 <article id="networks" class="workspace-section">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Connector registry</p><h2>Networks and runtime health</h2></div>
+        <div><h2>Networks and runtime health</h2></div>
     </div>
     <p class="muted">Network-level controls are secondary infrastructure settings. Account editing lives inside each account workspace.</p>
 

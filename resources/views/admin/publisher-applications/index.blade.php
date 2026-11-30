@@ -3,7 +3,7 @@
 @section('heading', 'Publisher Applications')
 @section('content')
 <article class="workspace-section" aria-label="Publisher application operational readiness">
-    <div class="workspace-heading"><div><p class="eyebrow">Operational readiness</p><h2>Publisher Application — {{ $publisherApplicationReadiness['status'] }}</h2><p class="muted">Fail-closed readiness for new public Publisher applications. Existing accounts and invitations are unaffected.</p></div></div>
+    <div class="workspace-heading"><div><h2>Publisher Application — {{ $publisherApplicationReadiness['status'] }}</h2><p class="muted">Fail-closed readiness for new public Publisher applications. Existing accounts and invitations are unaffected.</p></div></div>
     @if($publisherApplicationReadiness['status'] === 'BLOCKED')
         <div class="notice error"><strong>Public application readiness is blocked.</strong> Resolve the safe configuration reasons below before enabling or accepting new applications.</div>
         <ul>
@@ -21,7 +21,7 @@
     @endforeach
 </section>
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Review queue</p><h2>Find applications</h2><p class="muted">Filter the queue without changing application state.</p></div></div>
+    <div class="workspace-heading"><div><h2>Find applications</h2><p class="muted">Filter the queue without changing application state.</p></div></div>
     <form method="GET" class="form-grid">
         <label for="application-status">Status<select id="application-status" class="hm-input" name="status"><option value="">All</option><option value="NEW" @selected($status === 'NEW')>New</option>@foreach(\App\Enums\PublisherApplicationStatus::cases() as $state)<option value="{{ $state->value }}" @selected($status === $state->value)>{{ str($state->value)->replace('_', ' ')->label() }}</option>@endforeach</select></label>
         <label for="application-age">At least this many days old<input id="application-age" class="hm-input" type="number" name="age" min="0" max="3650" value="{{ $age ?: '' }}"></label>

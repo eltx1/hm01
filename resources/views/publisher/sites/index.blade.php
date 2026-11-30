@@ -4,9 +4,8 @@
 @section('content')
 <section class="hero">
     <div>
-        <p class="eyebrow">Monetization</p>
         <h2>Your websites</h2>
-        <p>Open a website to see its setup, ads.txt status, monetization health and ad codes. You do not need to navigate through separate technical areas.</p>
+        <p>Open a website to see its setup, ads.txt, health and ad codes.</p>
     </div>
     @if(auth()->user()->hasPermission('sites.manage'))
         <a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">Add website</a>

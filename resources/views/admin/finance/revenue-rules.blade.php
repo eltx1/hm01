@@ -5,9 +5,8 @@
 @include('admin.finance._tabs')
 <section class="hero">
     <div>
-        <p class="eyebrow">Commercial revenue control</p>
         <h2>Set the default share, then override only where needed.</h2>
-        <p>Priority is automatic: Campaign → Publisher + demand → Demand source → Website → Publisher → Global. A more specific rule always wins, and every change keeps immutable history.</p>
+        <p>The most specific rule wins: Campaign → Publisher + demand → Demand source → Website → Publisher → Global. Every change keeps its history.</p>
     </div>
 </section>
 
@@ -58,7 +57,7 @@
 
 <article class="workspace-section">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Share preview</p><h2>Which revenue share will actually apply?</h2><p>Use the same resolver as financial reporting before you activate traffic or change a commercial rule. This preview is read-only and changes nothing.</p></div>
+        <div><h2>Which revenue share will actually apply?</h2><p>Use the same resolver as financial reporting before you activate traffic or change a commercial rule. This preview is read-only and changes nothing.</p></div>
     </div>
     <form method="GET" action="{{ route('admin.finance.revenue-rules.index') }}" class="form-grid">
         <input type="hidden" name="preview" value="1"><label>Mobile app<select class="hm-input" name="preview_mobile_app_id"><option value="">Any app</option>@foreach($mobileApps as $mobileApp)<option value="{{ $mobileApp->id }}" @selected(request('preview_mobile_app_id') === $mobileApp->id)>{{ $mobileApp->name }}</option>@endforeach</select></label>
@@ -102,7 +101,7 @@
 
 @if(auth()->user()->hasPermission('finance.revenue_rules.manage'))
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">New rule</p><h2>Create a revenue-share rule</h2><p>Choose the scope and its matching named target. You never need to copy database IDs.</p></div></div>
+    <div class="workspace-heading"><div><h2>Create a revenue-share rule</h2><p>Choose the scope and its matching named target. You never need to copy database IDs.</p></div></div>
     <form method="post" action="{{ route('admin.finance.revenue-rules.store') }}" class="form-grid">@csrf
         <label>Rule name<input class="hm-input" name="name" required maxlength="255" placeholder="Example: Lordai · AdX share"></label>
         <label>Applies to

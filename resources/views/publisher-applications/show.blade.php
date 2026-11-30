@@ -38,16 +38,16 @@
 <section class="application-meta" aria-label="Application information"><div><span>Application status</span><strong>{{ str($status->value)->replace('_', ' ')->label() }}</strong></div><div><span>Website verification</span><strong>{{ $application->domainClaim?->verification_status ?? 'NOT STARTED' }}</strong></div><div><span>Submitted revision</span><strong>{{ $application->current_revision ?: 'Not submitted' }}</strong></div></section>
 
 @if($status === \App\Enums\PublisherApplicationStatus::MoreInfoRequired && $requestEvent)
-<article class="workspace-section"><p class="eyebrow">Additional information requested</p><h2>Horus Media needs an update</h2><p>{{ $requestEvent->reason }}</p><p class="muted">Update the requested information and resubmit. Your earlier submitted revisions and evidence remain immutable.</p></article>
+<article class="workspace-section"><h2>Horus Media needs an update</h2><p>{{ $requestEvent->reason }}</p><p class="muted">Update the requested information and resubmit. Your earlier submitted revisions and evidence remain immutable.</p></article>
 @endif
 
 @if($step === 1)
-<article class="workspace-section wizard-card"><p class="eyebrow">Step 1 of 5</p><h2>Verify your account</h2><p>Your application is saved, but it cannot be submitted until your business email is verified.</p><p><strong>{{ auth()->user()->email }}</strong></p><form method="POST" action="{{ route('verification.send') }}">@csrf<button class="hm-button-primary">Send another verification link</button></form></article>
+<article class="workspace-section wizard-card"><h2>Verify your account</h2><p>Your application is saved, but it cannot be submitted until your business email is verified.</p><p><strong>{{ auth()->user()->email }}</strong></p><form method="POST" action="{{ route('verification.send') }}">@csrf<button class="hm-button-primary">Send another verification link</button></form></article>
 @endif
 
 @if($editable && $step === 2)
 <article class="workspace-section wizard-card">
-    <p class="eyebrow">Step 2 of 5</p><h2>Website and Publisher</h2>
+    <h2>Website and Publisher</h2>
     <p class="muted">Confirm who operates the property. Saving this step reserves the permanent Horus Publisher and Website seller IDs used for ads.txt verification. This does not approve the Publisher or activate monetization.</p>
     <form method="POST" action="{{ route('publisher-application.update') }}" class="form-grid">@csrf @method('PUT')<input type="hidden" name="step" value="2">
         <label>Contact name<input class="hm-input" name="contact_name" value="{{ old('contact_name', auth()->user()->name) }}" required maxlength="255"></label>
@@ -84,7 +84,7 @@
 @endif
 
 @if($editable && $step === 3)
-<article class="workspace-section wizard-card"><p class="eyebrow">Step 3 of 5</p><h2>Quality and traffic information</h2><p class="muted">This populates the canonical Publisher Quality Profile used by Horus review and THOTH advisory. It does not create a second traffic profile.</p><form method="POST" action="{{ route('publisher-application.update') }}" class="form-grid">@csrf @method('PUT')<input type="hidden" name="step" value="3">
+<article class="workspace-section wizard-card"><h2>Quality and traffic information</h2><p class="muted">This populates the canonical Publisher Quality Profile used by Horus review and THOTH advisory. It does not create a second traffic profile.</p><form method="POST" action="{{ route('publisher-application.update') }}" class="form-grid">@csrf @method('PUT')<input type="hidden" name="step" value="3">
 <label>Content categories<select class="hm-input" name="content_categories[]" multiple required>@foreach(['NEWS','ENTERTAINMENT','SPORTS','TECHNOLOGY','LIFESTYLE','BUSINESS','OTHER'] as $category)<option @selected(in_array($category, old('content_categories', $profile?->content_categories ?? [])))>{{ $category }}</option>@endforeach</select></label>
 <label>Content description<textarea class="hm-input" name="content_description" required maxlength="10000">{{ old('content_description', $profile?->content_description) }}</textarea></label>
 <label>Estimated monthly pageviews<input class="hm-input" type="number" name="monthly_pageviews" min="0" value="{{ old('monthly_pageviews', data_get($profile?->traffic_profile, 'monthly_pageviews')) }}"></label>
@@ -98,7 +98,7 @@
 @endif
 
 @if($editable && $step === 4)
-<article class="workspace-section wizard-card"><p class="eyebrow">Step 4 of 5</p><h2>Agreements</h2><p class="muted">Required application documents are versioned and configured by Horus Media. Accepting a new version never overwrites evidence of a version you accepted earlier.</p><form method="POST" action="{{ route('publisher-application.update') }}" class="form-stack">@csrf @method('PUT')<input type="hidden" name="step" value="4">
+<article class="workspace-section wizard-card"><h2>Agreements</h2><p class="muted">Required application documents are versioned and configured by Horus Media. Accepting a new version never overwrites evidence of a version you accepted earlier.</p><form method="POST" action="{{ route('publisher-application.update') }}" class="form-stack">@csrf @method('PUT')<input type="hidden" name="step" value="4">
 @forelse($legalDocuments as $type => $document)
     @php($accepted = $acceptedLegal->has($type.'@'.$document['version']))
     <label class="agreement-row"><input type="checkbox" name="legal[{{ $type }}]" value="1" @checked(old('legal.'.$type, $accepted)) @required($document['required'])><span><strong>{{ $document['label'] }}</strong> · version {{ $document['version'] }} @if($document['required'])<em>Required</em>@else<em>Optional</em>@endif<br><a class="text-link" href="{{ $document['url'] }}" target="_blank" rel="noopener noreferrer">Read current document</a>@if($accepted)<small class="muted"> · already accepted</small>@endif</span></label>
@@ -111,21 +111,21 @@
 @endif
 
 @if($step === 5)
-<article class="workspace-section wizard-card"><p class="eyebrow">Step 5 of 5</p><h2>Review and submit</h2>
+<article class="workspace-section wizard-card"><h2>Review and submit</h2>
 <div class="summary-grid"><div><span>Applicant</span><strong>{{ auth()->user()->name }}</strong><small>{{ auth()->user()->email }}</small></div><div><span>Publisher</span><strong>{{ $application->publisher->display_name }}</strong><small>{{ $application->primary_domain }}</small></div><div><span>Website verification</span><strong>{{ $application->domainClaim?->verification_status ?? 'NOT STARTED' }}</strong><small>{{ $application->domainClaim?->verified_at ?: 'Verification required before submission.' }}</small></div><div><span>Quality profile</span><strong>{{ $profile ? 'Version '.$profile->version : 'Not completed' }}</strong><small>{{ $profile?->content_description ?: 'Complete Step 3 before submission.' }}</small></div><div><span>Required agreements</span><strong>{{ $agreementsComplete ? 'Current versions accepted' : 'Action required' }}</strong><small>{{ $requiredDocuments->count() }} current required document(s)</small></div></div>
 @if($editable)<form method="POST" action="{{ route('publisher-application.submit') }}" class="form-stack application-submit">@csrf<label class="check"><input type="checkbox" name="confirm" value="1" required> I confirm the submitted application information is complete and accurate.</label><p class="muted">Submission creates an immutable application revision. Website verification is supply-chain evidence only. Horus staff remain the final decision-maker; THOTH advisory cannot approve or reject the application.</p><div class="wizard-actions"><a class="text-link" href="{{ route('publisher-application.show', ['step' => 4]) }}">Back</a><button class="hm-button-primary">{{ $status === \App\Enums\PublisherApplicationStatus::MoreInfoRequired ? 'Resubmit for review' : 'Submit for review' }}</button></div></form>@else<p class="muted">Submitted evidence is read-only unless Horus Media requests additional information.</p>@endif
 </article>
 @endif
 
 @if($status === \App\Enums\PublisherApplicationStatus::Approved)
-<article class="workspace-section"><p class="eyebrow">Approved application</p><h2>Continue to Publisher onboarding</h2><p>Publisher approval does not approve a website or activate ad serving. Your reserved HMP and HMS seller IDs remain the same.</p><a class="hm-button-primary button-link" href="{{ route('publisher.onboarding.show', 1) }}">Continue onboarding</a></article>
+<article class="workspace-section"><h2>Continue to Publisher onboarding</h2><p>Publisher approval does not approve a website or activate ad serving. Your reserved HMP and HMS seller IDs remain the same.</p><a class="hm-button-primary button-link" href="{{ route('publisher.onboarding.show', 1) }}">Continue onboarding</a></article>
 @elseif($status === \App\Enums\PublisherApplicationStatus::Rejected)
 <article class="workspace-section"><h2>Application not approved</h2><p>This application was not approved. Your account remains limited to this status experience and cannot create serving configuration. Reserved Horus seller IDs are retained permanently and remain disabled; remove their records from your ads.txt.</p>@if($rejectionEvent?->reason)<p>{{ $rejectionEvent->reason }}</p>@endif</article>
 @elseif($status === \App\Enums\PublisherApplicationStatus::Withdrawn)
 <article class="workspace-section"><h2>Application withdrawn</h2><p>No operational access was granted. Security, audit, legal, seller identity, and website verification evidence has been retained. Remove the Horus records from your ads.txt if they are no longer needed.</p></article>
 @endif
 
-@if($profile)<article class="workspace-section saved-quality-evidence"><p class="eyebrow">Saved quality profile</p><h2>Current application evidence</h2><p>{{ $profile->content_description }}</p><span class="status">Profile v{{ $profile->version }}</span></article>@endif
+@if($profile)<article class="workspace-section saved-quality-evidence"><h2>Current application evidence</h2><p>{{ $profile->content_description }}</p><span class="status">Profile v{{ $profile->version }}</span></article>@endif
 <article class="workspace-section"><h2>Submitted revisions</h2>@forelse($application->revisions as $revision)<div class="compact-row"><div><strong>Revision {{ $revision->version }}</strong><p>Evidence hash {{ $revision->snapshot_hash }}</p></div><span class="muted">{{ $revision->submitted_at }}</span></div>@empty<p class="muted">No application revision has been submitted.</p>@endforelse</article>
 
 @if($status->canTransitionTo(\App\Enums\PublisherApplicationStatus::Withdrawn))

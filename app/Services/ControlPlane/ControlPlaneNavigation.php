@@ -28,6 +28,7 @@ final class ControlPlaneNavigation
         'admin.operations.index' => 'server',
         'admin.thoth.settings' => 'sparkles',
         'admin.settings.index' => 'sliders',
+        'admin.design-system' => 'palette',
         'admin.support.tickets.index' => 'help',
         'admin.advertisers.index' => 'briefcase',
         'admin.audit.index' => 'history',
@@ -70,6 +71,39 @@ final class ControlPlaneNavigation
         }, $groups), fn (array $group): bool => $group['items'] !== []));
     }
 
+    /**
+     * Up to four primary destinations for the phone tab bar. Client workspaces
+     * only: staff keep the full sidebar, which is reached from the menu button.
+     *
+     * @return list<array{label: string, route: string, active: list<string>, icon: string}>
+     */
+    public function mobileTabs(User $user): array
+    {
+        $user->loadMissing('roles.permissions');
+        $permissions = $user->roles->flatMap->permissions->pluck('name')->unique();
+        $reports = $permissions->contains('reporting.publisher.view');
+
+        $tabs = match ($user->organization?->type) {
+            OrganizationType::Publisher => [
+                ['Home', 'dashboard', 'dashboard.publisher.view', ['dashboard'], 'dashboard'],
+                ['Reports', $reports ? 'publisher.reporting.index' : 'publisher.finance.overview', $reports ? 'reporting.publisher.view' : 'finance.publisher.view_own', $reports ? ['publisher.reporting.*'] : ['publisher.finance.overview'], 'chart'],
+                ['Websites', 'publisher.sites.index', 'sites.view', ['publisher.sites.*', 'publisher.monetization.*'], 'globe'],
+                ['Payments', 'publisher.finance.payouts.index', 'finance.publisher.view_own', $reports ? ['publisher.finance.*'] : ['publisher.finance.payouts.*', 'publisher.finance.statements.*', 'publisher.finance.payment-method.*'], 'wallet'],
+            ],
+            OrganizationType::Advertiser => [
+                ['Home', 'dashboard', 'dashboard.advertiser.view', ['dashboard'], 'dashboard'],
+                ['Campaigns', 'advertiser.campaigns.index', 'campaigns.view', ['advertiser.campaigns.*'], 'megaphone'],
+                ['Reports', 'advertiser.reporting.index', 'reporting.advertiser.view', ['advertiser.reporting.*'], 'chart'],
+            ],
+            default => [],
+        };
+
+        return array_values(array_map(
+            fn (array $tab): array => ['label' => $tab[0], 'route' => $tab[1], 'active' => $tab[3], 'icon' => $tab[4]],
+            array_filter($tabs, fn (array $tab): bool => $permissions->contains($tab[2]) && \Illuminate\Support\Facades\Route::has($tab[1])),
+        ));
+    }
+
     private function administrator(Collection $permissions): array
     {
         return [
@@ -102,6 +136,7 @@ final class ControlPlaneNavigation
                 $this->item('Production', 'admin.operations.index', 'operations.view', ['admin.operations.index', 'admin.operations.controls', 'admin.operations.static-delivery.*', 'admin.operations.loader.*']),
                 $this->item('AI Control Center', 'admin.thoth.settings', 'thoth.settings.view', ['admin.thoth.*']),
                 $this->item('Settings', 'admin.settings.index', 'settings.view', ['admin.settings.*']),
+                $this->item('Design system', 'admin.design-system', 'settings.view', ['admin.design-system']),
             ]),
             $this->group('Support & Access', [
                 $this->item('Support tickets', 'admin.support.tickets.index', 'support.admin.view', ['admin.support.*']),

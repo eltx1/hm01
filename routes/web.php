@@ -28,6 +28,7 @@ use App\Http\Controllers\Auth\PublicPublisherRegistrationController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\WorkspaceSearchController;
 use App\Http\Controllers\Publisher\ContractController as PublisherContractController;
 use App\Http\Controllers\Publisher\OnboardingController;
 use App\Http\Controllers\Publisher\SiteController as PublisherSiteController;
@@ -76,6 +77,8 @@ Route::middleware(['auth', 'active'])->group(function (): void {
 
     Route::middleware(['verified', 'admin.2fa'])->group(function (): void {
         Route::get('/', DashboardController::class)->middleware('dashboard.access')->name('dashboard');
+        Route::get('/search', WorkspaceSearchController::class)->middleware('throttle:60,1')->name('workspace.search');
+        Route::view('/admin/design-system', 'admin.design-system')->middleware('horus')->name('admin.design-system');
         Route::get('/account/publishers/{publisher}', [AccountController::class, 'publisher'])->name('account.publisher');
         Route::get('/account/advertisers/{advertiser}', [AccountController::class, 'advertiser'])->name('account.advertiser');
 

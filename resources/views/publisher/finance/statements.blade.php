@@ -3,7 +3,7 @@
 @section('heading', 'Statements & invoices')
 @section('content')
 @include('publisher.finance._tabs')
-<section class="hero"><div><p class="eyebrow">Your monthly accounting</p><h2>Statements &amp; invoices</h2><p>Open a month to see its earnings, adjustments and carry-forward, upload your invoice, or follow its payment. Each statement keeps its original currency.</p></div></section>
+<section class="hero"><div><h2>Statements &amp; invoices</h2><p>Open a month to see its earnings, upload your invoice or follow its payment.</p></div></section>
 <div class="table-wrap">
     <table>
         <caption class="sr-only">Monthly statements and invoice progress</caption>

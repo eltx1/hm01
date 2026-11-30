@@ -34,7 +34,7 @@ class AdminDashboardTest extends TestCase
 
         $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp])->get('/')
             ->assertOk()
-            ->assertSee('Where do you want to go?')
+            ->assertSee('This month')
             ->assertSee('Publishers')
             ->assertSee('Websites')
             ->assertSee('Reports')

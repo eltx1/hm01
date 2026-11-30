@@ -12,7 +12,6 @@
 
 @if($activationPhase)
 <article class="workspace-section">
-    <p class="eyebrow">Website activation</p>
     <h2>Horus activation ads.txt</h2>
     <p class="muted">This website is not in production yet. The two Horus HMP/HMS DIRECT records are the activation-critical records. <strong>Canonical required file</strong> for activation is limited to those two records; master and demand records included in the complete copy block are supporting records and do not block website approval or activation.</p>
     <div class="status-row"><x-status-badge :status="$summary['core_verified'] ? 'VERIFIED' : 'PENDING'" /><span>{{ $summary['core_verified'] ? 'Both Horus records are currently verified.' : 'Verification may complete while human website review continues.' }}</span></div>
@@ -35,7 +34,7 @@
 
 <section class="detail-grid">
     <article><p class="eyebrow">Authoritative output</p><h2>{{ $activationPhase ? 'Complete Horus installation file' : 'Production Canonical required file' }}</h2><pre id="canonical-ads-txt" class="compliance-code">{{ $summary['canonical']['content'] }}</pre></article>
-    <article><p class="eyebrow">Latest public response</p><h2>Live fetched file</h2>@if($summary['live_content'] !== null)<pre class="compliance-code">{{ $summary['live_content'] }}</pre>@else<p class="muted">No safe live response has been stored.</p>@endif</article>
+    <article><h2>Live fetched file</h2>@if($summary['live_content'] !== null)<pre class="compliance-code">{{ $summary['live_content'] }}</pre>@else<p class="muted">No safe live response has been stored.</p>@endif</article>
 </section>
 
 <section class="detail-grid">
@@ -44,7 +43,7 @@
         <h3>Missing</h3>@forelse($summary['comparison']['missing'] ?? [] as $item)<code class="record-line record-missing">{{ $item['canonical'] }}</code>@empty<p class="muted">No missing seller records.</p>@endforelse
         @foreach($summary['comparison']['missing_directives'] ?? [] as $item)<code class="record-line record-missing">{{ $item['canonical'] }}</code>@endforeach
     </article>
-    <article><p class="eyebrow">Diagnostics</p><h2>Invalid, conflicting and additional</h2>
+    <article><h2>Invalid, conflicting and additional</h2>
         @forelse($summary['comparison']['invalid'] ?? [] as $item)<div class="finding finding-danger"><strong>Line {{ $item['line'] }} · {{ $item['code'] }}</strong><code>{{ $item['content'] }}</code><span>{{ $item['message'] }}</span></div>@empty<p class="muted">No invalid lines.</p>@endforelse
         @foreach($summary['comparison']['conflicts'] ?? [] as $item)<div class="finding finding-danger"><strong>Conflict</strong><span>{{ $item['message'] }}</span>@foreach($item['records'] as $line)<code>{{ $line }}</code>@endforeach</div>@endforeach
         <h3>{{ $activationPhase ? 'Additional live records (not required for Horus activation)' : 'Additional unmanaged live records' }}</h3>@forelse($summary['comparison']['additional'] ?? [] as $item)<code class="record-line">{{ $item['canonical'] }}</code>@empty<p class="muted">No additional live seller records.</p>@endforelse
@@ -56,7 +55,7 @@
 </article>
 
 @if(auth()->user()->hasPermission('supply_chain.ads_txt.manage'))
-<article class="workspace-section"><p class="eyebrow">Structured management only</p><h2>Create managed record</h2><p class="muted">Raw scripts and arbitrary code are never accepted. Choose an account already mapped to this website.</p>
+<article class="workspace-section"><h2>Create managed record</h2><p class="muted">Raw scripts and arbitrary code are never accepted. Choose an account already mapped to this website.</p>
     <form method="POST" action="{{ route('admin.compliance.ads-txt.records.store') }}" class="form-grid">@csrf
         <label>Demand account<select class="hm-input" name="demand_account_id" required>@foreach($accounts as $account)<option value="{{ $account->id }}">{{ $account->network?->name }} · {{ $account->name }}</option>@endforeach</select></label>
         <label>Scope<select class="hm-input" name="site_id"><option value="{{ $site->id }}">This website</option><option value="">Every website mapped to this account</option></select></label>
@@ -67,7 +66,7 @@
 </article>
 @endif
 
-<article class="workspace-section"><p class="eyebrow">Managed inventory</p><h2>Applicable records</h2>
+<article class="workspace-section"><h2>Applicable records</h2>
 @forelse($records as $record)
     <div class="managed-record"><div class="compact-row"><div><code>{{ $record->raw_record }}</code><p>{{ $record->account?->network?->name }} · {{ $record->site_id ? 'Website' : 'Account global' }} · source {{ $record->source }}</p></div><div class="status-row"><x-status-badge :status="$record->status" /><x-status-badge :status="$record->review_status" /></div></div>
     @if($record->source === 'MANUAL' && auth()->user()->hasPermission('supply_chain.ads_txt.manage'))
@@ -83,7 +82,7 @@
 </article>
 
 <section class="detail-grid">
-    <article><p class="eyebrow">Verification snapshots</p><h2>History</h2>@forelse($history as $check)<div class="event"><div><x-status-badge :status="$check->status" /> <strong>{{ $check->trigger }}</strong><p>{{ $check->http_status ? 'HTTP '.$check->http_status : data_get($check->findings, 'fetch.error_code') }} · {{ $check->occurrence_count }} occurrence(s)</p></div><span>{{ $check->first_checked_at }} → {{ $check->checked_at }}</span></div>@empty<p class="muted">No verification history.</p>@endforelse</article>
-    <article><p class="eyebrow">Immutable evidence</p><h2>Ads.txt audit history</h2>@forelse($auditEvents as $event)<div class="event"><strong>{{ str($event->event)->replace('.', ' ')->label() }}</strong><span>{{ $event->created_at }}</span></div>@empty<p class="muted">No manual ads.txt audit events.</p>@endforelse</article>
+    <article><h2>History</h2>@forelse($history as $check)<div class="event"><div><x-status-badge :status="$check->status" /> <strong>{{ $check->trigger }}</strong><p>{{ $check->http_status ? 'HTTP '.$check->http_status : data_get($check->findings, 'fetch.error_code') }} · {{ $check->occurrence_count }} occurrence(s)</p></div><span>{{ $check->first_checked_at }} → {{ $check->checked_at }}</span></div>@empty<p class="muted">No verification history.</p>@endforelse</article>
+    <article><h2>Ads.txt audit history</h2>@forelse($auditEvents as $event)<div class="event"><strong>{{ str($event->event)->replace('.', ' ')->label() }}</strong><span>{{ $event->created_at }}</span></div>@empty<p class="muted">No manual ads.txt audit events.</p>@endforelse</article>
 </section>
 @endsection

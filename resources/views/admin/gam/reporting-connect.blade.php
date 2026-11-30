@@ -6,7 +6,7 @@
 
 @if($accountEmail && count($networks))
 <article class="workspace-section">
-    <p class="eyebrow">Google account verified</p><h3>Choose your Ad Manager networks</h3><p>{{ $accountEmail }}</p>
+    <h3>Choose your Ad Manager networks</h3><p>{{ $accountEmail }}</p>
     @if($adUnit !== '')<p>Choose the network containing <strong>{{ $adUnit }}</strong>. We will verify the unit and connect reports automatically.</p>@endif
     <form method="POST" action="{{ route('admin.sites.reporting.accounts.connect', $site) }}" class="form-stack">
         @csrf<input type="hidden" name="flow" value="{{ $flow }}">

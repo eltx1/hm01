@@ -3,7 +3,7 @@
 @section('heading', 'Publisher Statements')
 @section('content')
 @include('admin.finance._tabs')
-<section class="hero"><div><p class="eyebrow">Eligible statements</p><h2>Validate, select, and create payouts</h2><p>Eligibility requires a payable statement, accepted invoice when required, verified currency-matched payment destination, and unreserved balance.</p></div></section>
+<section class="hero"><div><h2>Validate, select, and create payouts</h2><p>A statement can be paid once it is payable, has its invoice when required, and a verified payment method in the same currency.</p></div></section>
 <form method="get" class="form-grid workspace-section">
     <label>Status<select name="status"><option value="">All</option>@foreach($statementStatuses as $status)<option value="{{ $status->value }}" @selected(request('status') === $status->value)>{{ str($status->value)->label() }}</option>@endforeach</select></label>
     <label>Invoice<select name="invoice_status"><option value="">All</option>@foreach($invoiceStatuses as $status)<option value="{{ $status->value }}" @selected(request('invoice_status') === $status->value)>{{ str($status->value)->label() }}</option>@endforeach</select></label>
@@ -11,7 +11,7 @@
 </form>
 <form method="post" action="{{ route('admin.finance.payouts.create-selected') }}" class="workspace-section">@csrf
     <input type="hidden" name="batch_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-    <article><div class="workspace-heading"><div><p class="eyebrow">Payout selection</p><h2>Statement workbench</h2></div>@if(auth()->user()->hasPermission('finance.payments.create'))<button class="hm-button-primary">Create payouts for selected eligible statements</button>@endif</div>
+    <article><div class="workspace-heading"><div><h2>Statement workbench</h2></div>@if(auth()->user()->hasPermission('finance.payments.create'))<button class="hm-button-primary">Create payouts for selected eligible statements</button>@endif</div>
     <div class="table-wrap"><table><thead><tr><th>Select</th><th>Statement / Publisher</th><th>Period</th><th>Balance</th><th>Invoice</th><th>Payment profile</th><th>Eligibility</th><th>Actions</th></tr></thead><tbody>
     @forelse($statements as $statement)
         @php($eligible = $finance->isEligible($statement))
