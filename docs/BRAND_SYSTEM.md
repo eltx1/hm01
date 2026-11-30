@@ -112,8 +112,8 @@ deliberately quieter:
 
 - Sticky sidebar (248px) with one icon per destination; the active item uses
   the blue tint, never gold.
-- Sticky top bar: breadcrumb, global search (`Ctrl+K` / `⌘K` / `/`), theme
-  toggle and notifications.
+- Sticky top bar: breadcrumb, global search (`Ctrl+K` / `⌘K` / `/`), language
+  switch for client workspaces, theme toggle and notifications.
 - Page heading with optional actions on the same row; no hero banners.
 - Confirmations appear as toasts; errors stay inline.
 
@@ -198,6 +198,7 @@ All components live in `resources/css/design-system.css` and are shown on
 
 - `<x-earnings-chart>`: area chart with hover and keyboard read-out; days
   without data are gaps, never zeros; money series in gold.
+- Charts stay left-to-right in Arabic pages.
 
 ## Required platform pages using this system
 
@@ -268,10 +269,15 @@ inherit the same palette.
 
 Every future UI task must read this file before implementation.
 
-## Themes
+## Themes and language
 
 - Staff workspaces open in dark; publisher, advertiser and partner workspaces
   open in light (`data-hm-theme-default`). A saved choice always wins and
   storage failures never block navigation.
+- Client workspaces can switch the console to Arabic (`users.locale`). Arabic
+  pages render `dir="rtl"`; layout uses logical properties; numbers, money and
+  codes stay left-to-right. Staff workspaces always stay in English.
+- Translations live in `lang/ar.json`. A test fails if a translatable literal
+  on a publisher page has no Arabic entry.
 - Public marketing pages, ad creatives and embedded ad runtimes do not load
   the dashboard theme or language layer.

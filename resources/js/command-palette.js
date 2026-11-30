@@ -20,7 +20,7 @@ if (palette && typeof palette.showModal === 'function') {
         if (seen.has(link.href)) return;
         seen.add(link.href);
         pages.push({
-            group: 'Pages',
+            group: palette.dataset.labelPages || 'Pages',
             label: (link.querySelector('.navigation-text')?.textContent || link.textContent).trim(),
             hint: link.closest('[data-nav-group]')?.querySelector('.navigation-label span')?.textContent.trim() || '',
             url: link.href,
@@ -58,7 +58,9 @@ if (palette && typeof palette.showModal === 'function') {
             const empty = document.createElement('li');
             empty.className = 'command-palette-empty';
             empty.setAttribute('role', 'presentation');
-            empty.textContent = query.length >= 2 ? 'No matching page, publisher or website.' : 'Type to search.';
+            empty.textContent = query.length >= 2
+                ? (palette.dataset.labelEmpty || 'No matching page, publisher or website.')
+                : (palette.dataset.labelHint || 'Type to search.');
             list.append(empty);
             input.removeAttribute('aria-activedescendant');
             return;

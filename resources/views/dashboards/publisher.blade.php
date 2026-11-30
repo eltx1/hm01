@@ -18,44 +18,44 @@
         ->values()->take(6);
 @endphp
 @section('heading-actions')
-    @if($home)<span class="muted">Last 30 days</span>@endif
-    @if($canMoney || auth()->user()->hasPermission('reporting.publisher.view'))<a class="hm-button-secondary" href="{{ route($reportsRoute) }}"><x-ui-icon name="chart" />Reports &amp; earnings</a>@endif
+    @if($home)<span class="muted">{{ __('Last 30 days') }}</span>@endif
+    @if($canMoney || auth()->user()->hasPermission('reporting.publisher.view'))<a class="hm-button-secondary" href="{{ route($reportsRoute) }}"><x-ui-icon name="chart" />{{ __('Reports & earnings') }}</a>@endif
 @endsection
 @section('content')
 
 @if($actionItems !== [])
-    <section class="overview-alerts" aria-label="Needs your attention">
+    <section class="overview-alerts" aria-label="{{ __('Needs your attention') }}">
         @foreach($actionItems as $item)
             <a @class(['overview-alert', 'is-danger' => $item['severity'] === 'danger']) href="{{ route($item['route'], $item['parameters']) }}">
                 <x-ui-icon name="info" />
-                <span><strong>{{ $item['label'] }}</strong> · {{ $item['description'] }}</span>
-                <b>Fix this</b>
+                <span><strong>{{ __($item['label']) }}</strong> · {{ __($item['description']) }}</span>
+                <b>{{ __('Fix this') }}</b>
             </a>
         @endforeach
     </section>
 @endif
 
 @if($home)
-    <section class="stat-strip" aria-label="Key figures">
+    <section class="stat-strip" aria-label="{{ __('Key figures') }}">
         <div class="stat">
-            <span class="stat-label">Earnings · last 30 days</span>
+            <span class="stat-label">{{ __('Earnings · last 30 days') }}</span>
             <strong class="stat-value is-money">{{ $money($home['earnings_minor']) }}</strong>
-            <span class="stat-foot"><x-delta :change="$home['earnings_change']" />@if($home['earnings_change'] !== null) vs previous 30 days @elseif($home['has_estimates']) Includes estimates @endif</span>
+            <span class="stat-foot"><x-delta :change="$home['earnings_change']" />@if($home['earnings_change'] !== null) {{ __('vs previous 30 days') }} @elseif($home['has_estimates']) {{ __('Includes estimates') }} @endif</span>
         </div>
         <div class="stat">
-            <span class="stat-label">Today so far</span>
+            <span class="stat-label">{{ __('Today so far') }}</span>
             <strong class="stat-value">{{ $money((int) $primary['today_estimated_earnings_minor']) }}</strong>
-            <span class="stat-foot">@if($primary['today_available']){{ $primary['today_impressions'] === null ? 'Impressions unavailable' : \App\Services\Reporting\PerformanceMetrics::display('impressions', $primary['today_impressions']).' impressions so far' }} · estimated @else Waiting for today’s report @endif</span>
+            <span class="stat-foot">@if($primary['today_available']){{ $primary['today_impressions'] === null ? __('Impressions unavailable') : \App\Services\Reporting\PerformanceMetrics::display('impressions', $primary['today_impressions']).' '.__('impressions so far') }} · {{ __('estimated') }} @else {{ __('Waiting for today’s report') }} @endif</span>
         </div>
         <div class="stat">
-            <span class="stat-label">eCPM</span>
+            <span class="stat-label">{{ __('eCPM') }}</span>
             <strong class="stat-value">{{ $home['ecpm_minor'] === null ? '—' : $money($home['ecpm_minor']) }}</strong>
-            <span class="stat-foot"><x-delta :change="$home['ecpm_change']" />@if($home['ecpm_minor'] !== null) Earnings per 1,000 impressions @endif</span>
+            <span class="stat-foot"><x-delta :change="$home['ecpm_change']" />@if($home['ecpm_minor'] !== null) {{ __('Earnings per 1,000 impressions') }} @endif</span>
         </div>
         <div class="stat">
-            <span class="stat-label">Impressions</span>
+            <span class="stat-label">{{ __('Impressions') }}</span>
             <strong class="stat-value">{{ $home['impressions'] === null ? '—' : \App\Support\Money::compactCount($home['impressions']) }}</strong>
-            <span class="stat-foot"><x-delta :change="$home['impressions_change']" />@if($home['impressions'] === null) Not reported by every source @endif</span>
+            <span class="stat-foot"><x-delta :change="$home['impressions_change']" />@if($home['impressions'] === null) {{ __('Not reported by every source') }} @endif</span>
         </div>
     </section>
 @endif
@@ -64,8 +64,8 @@
     @if($home)
         <article class="overview-card" aria-labelledby="earnings-chart-heading">
             <div class="overview-card-header">
-                <h2 id="earnings-chart-heading">Daily earnings</h2>
-                <p>{{ \Carbon\CarbonImmutable::parse($home['from'])->format('M j') }} – today · {{ $currency }}@if($home['has_estimates']) · includes estimates @endif</p>
+                <h2 id="earnings-chart-heading">{{ __('Daily earnings') }}</h2>
+                <p>{{ \Carbon\CarbonImmutable::parse($home['from'])->translatedFormat('j M') }} – {{ __('today') }} · {{ $currency }}@if($home['has_estimates']) · {{ __('includes estimates') }} @endif</p>
             </div>
             @if($home['available'])
                 <x-earnings-chart :series="$home['series']" :currency="$currency" />
@@ -75,56 +75,56 @@
         </article>
     @else
         <article class="overview-card">
-            <div class="overview-card-header"><h2>Websites</h2><p>{{ $activeSites }} active · {{ $pendingSites }} pending</p></div>
-            <p class="muted">Earnings are not available to your role. Ask your account owner for access.</p>
+            <div class="overview-card-header"><h2>{{ __('Websites') }}</h2><p>{{ $activeSites }} active · {{ $pendingSites }} pending</p></div>
+            <p class="muted">{{ __('Earnings are not available to your role. Ask your account owner for access.') }}</p>
         </article>
     @endif
 
     <article class="overview-card" aria-labelledby="payments-heading">
         <div class="overview-card-header">
-            <h2 id="payments-heading">Payments</h2>
-            @if($canMoney)<a class="section-anchor" href="{{ route('publisher.finance.statements.index') }}">Statements</a>@endif
+            <h2 id="payments-heading">{{ __('Payments') }}</h2>
+            @if($canMoney)<a class="section-anchor" href="{{ route('publisher.finance.statements.index') }}">{{ __('Statements') }}</a>@endif
         </div>
         @if($canMoney)
             <div class="stat payments-balance">
-                <span class="stat-label">Balance due</span>
+                <span class="stat-label">{{ __('Balance due') }}</span>
                 <strong class="stat-value is-money">{{ $money((int) $primary['statement_balance_due_minor']) }}</strong>
-                <span class="stat-foot">From your latest finalized statement</span>
+                <span class="stat-foot">{{ __('From your latest finalized statement') }}</span>
             </div>
         @endif
         <ul class="overview-list">
             @if($canMoney)
-                <li><a href="{{ route('publisher.finance.payment-method.edit') }}"><span><strong>Payment method</strong><small>{{ $publisher->paymentProfile ? \App\Support\DisplayLabel::from((string) $publisher->paymentProfile->payment_method).' · '.$publisher->paymentProfile->currency : 'Add your payout details' }}</small></span><x-status-badge :status="$publisher->paymentProfile?->verification_status?->value ?? 'INCOMPLETE'" /></a></li>
+                <li><a href="{{ route('publisher.finance.payment-method.edit') }}"><span><strong>{{ __('Payment method') }}</strong><small>{{ $publisher->paymentProfile ? __(\App\Support\DisplayLabel::from((string) $publisher->paymentProfile->payment_method)).' · '.$publisher->paymentProfile->currency : __('Add your payout details') }}</small></span><x-status-badge :status="$publisher->paymentProfile?->verification_status?->value ?? 'INCOMPLETE'" /></a></li>
                 @foreach($reporting['statements']->take(2) as $statement)
-                    <li><a href="{{ route('publisher.finance.statements.show', $statement['id']) }}"><span><strong>{{ preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $statement['period_key']) ? \Carbon\CarbonImmutable::createFromFormat('!Y-m', $statement['period_key'])->format('F Y') : $statement['period_key'] }}</strong><small>{{ $statement['statement_number'] }} · {{ $money((int) $statement['balance_due_minor']) }} due</small></span><x-status-badge :status="$statement['status']" /></a></li>
+                    <li><a href="{{ route('publisher.finance.statements.show', $statement['id']) }}"><span><strong>{{ preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $statement['period_key']) ? \Carbon\CarbonImmutable::createFromFormat('!Y-m', $statement['period_key'])->translatedFormat('F Y') : $statement['period_key'] }}</strong><small>{{ $statement['statement_number'] }} · {{ $money((int) $statement['balance_due_minor']) }} {{ __('due') }}</small></span><x-status-badge :status="$statement['status']" /></a></li>
                 @endforeach
             @endif
             @if(auth()->user()->hasPermission('contracts.view'))
-                <li><a href="{{ route('publisher.contracts.index') }}"><span><strong>Commercial terms</strong><small>{{ $activeContract?->contract_reference ?: 'No active terms yet' }}</small></span><x-status-badge :status="$activeContract?->status?->value ?: 'PENDING'" /></a></li>
+                <li><a href="{{ route('publisher.contracts.index') }}"><span><strong>{{ __('Commercial terms') }}</strong><small>{{ $activeContract?->contract_reference ?: __('No active terms yet') }}</small></span><x-status-badge :status="$activeContract?->status?->value ?: 'PENDING'" /></a></li>
             @endif
         </ul>
         @if(($reporting['legacy_currency_count'] ?? 0) > 0)
-            <p class="muted table-note">Figures are in {{ $currency }}. Older records in other currencies stay in Statements.</p>
+            <p class="muted table-note">{{ __('Figures are in') }} {{ $currency }}. {{ __('Older records in other currencies stay in Statements.') }}</p>
         @endif
     </article>
 </div>
 
 <article class="overview-card workspace-section" aria-labelledby="websites-heading">
     <div class="overview-card-header">
-        <h2 id="websites-heading">Websites</h2>
-        <p>{{ $activeSites }} active · {{ $pendingSites }} pending @if($canSites)· <a class="section-anchor" href="{{ route('publisher.sites.index') }}">All websites</a>@endif</p>
+        <h2 id="websites-heading">{{ __('Websites') }}</h2>
+        <p>{{ $activeSites }} {{ __('active') }} · {{ $pendingSites }} {{ __('pending') }} @if($canSites)· <a class="section-anchor" href="{{ route('publisher.sites.index') }}">{{ __('All websites') }}</a>@endif</p>
     </div>
     @if($siteRows->isEmpty())
         <x-empty-state title="No websites yet" description="Add your first website to start earning.">
-            @if(auth()->user()->hasPermission('sites.manage'))<a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">Add website</a>@endif
+            @if(auth()->user()->hasPermission('sites.manage'))<a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">{{ __('Add website') }}</a>@endif
         </x-empty-state>
     @else
-        <div class="table-wrap" role="region" aria-label="Your websites" tabindex="0">
+        <div class="table-wrap" role="region" aria-label="{{ __('Your websites') }}" tabindex="0">
             <table class="overview-table">
                 <thead><tr>
-                    <th scope="col">Website</th>
-                    @if($home)<th scope="col" class="numeric">Earnings · 30 days</th><th scope="col" class="numeric hide-phone">Change</th>@endif
-                    <th scope="col">Status</th>
+                    <th scope="col">{{ __('Website') }}</th>
+                    @if($home)<th scope="col" class="numeric">{{ __('Earnings · 30 days') }}</th><th scope="col" class="numeric hide-phone">{{ __('Change') }}</th>@endif
+                    <th scope="col">{{ __('Status') }}</th>
                 </tr></thead>
                 <tbody>
                 @foreach($siteRows as $site)

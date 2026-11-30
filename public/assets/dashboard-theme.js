@@ -11,8 +11,9 @@
         root.dataset.hmTheme = theme;
         document.querySelectorAll('[data-theme-toggle]').forEach(button => {
             button.setAttribute('aria-pressed', String(theme === 'light'));
-            const action = theme === 'light' ? 'Switch to Dark Mode' : 'Switch to White Mode';
-            const label = theme === 'light' ? 'Dark Mode' : 'White Mode';
+            const labelOf = (name, fallback) => (button.dataset && button.dataset[name]) || fallback;
+            const action = theme === 'light' ? labelOf('labelToDark', 'Switch to Dark Mode') : labelOf('labelToLight', 'Switch to White Mode');
+            const label = theme === 'light' ? labelOf('labelDark', 'Dark Mode') : labelOf('labelLight', 'White Mode');
             button.setAttribute('aria-label', action);
             // Icon buttons keep their SVGs and update only their text label.
             const text = typeof button.querySelector === 'function' ? button.querySelector('[data-theme-label]') : null;

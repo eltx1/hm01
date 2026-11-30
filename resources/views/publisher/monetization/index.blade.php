@@ -4,9 +4,9 @@
 @section('content')
 <section class="hero">
     <div>
-        <h2>Can my ads serve?</h2>
-        <p>Each website shows one overall answer first, followed by the exact item to fix when action is needed.</p>
-        <p class="muted">Open a website to see its setup details or ad codes.</p>
+        <h2>{{ __('Can my ads serve?') }}</h2>
+        <p>{{ __('Each website shows one overall answer first, followed by the exact item to fix when action is needed.') }}</p>
+        <p class="muted">{{ __('Open a website to see its setup details or ad codes.') }}</p>
     </div>
 </section>
 
@@ -21,7 +21,7 @@
             </div>
             <div>
                 <x-status-badge :status="$state['overall']['status']" />
-                <a class="hm-button-secondary button-link" href="{{ route('publisher.sites.show', $site) }}">Open website</a>
+                <a class="hm-button-secondary button-link" href="{{ route('publisher.sites.show', $site) }}">{{ __('Open website') }}</a>
             </div>
         </div>
         <div class="health-grid">
@@ -31,14 +31,14 @@
                     <x-status-badge :status="$module['status']" />
                     <small>{{ $module['reason'] }}</small>
                     @if($module['action_required'])
-                        <small><strong>Next action:</strong> {{ $module['action_required'] }}</small>
+                        <small><strong>{{ __('Next action:') }}</strong> {{ $module['action_required'] }}</small>
                     @endif
                 </div>
             @endforeach
         </div>
     </article>
 @empty
-    <section><p>No websites are available yet. Add a website to begin monetization readiness.</p></section>
+    <section><p>{{ __('No websites are available yet. Add a website to begin monetization readiness.') }}</p></section>
 @endforelse
 
 {{ $sites->links() }}

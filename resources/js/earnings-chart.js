@@ -13,7 +13,8 @@ document.querySelectorAll('[data-earnings-chart]').forEach((chart) => {
     if (!canvas || points.length < 2) return;
 
     const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: chart.dataset.currency || 'USD' });
-    const day = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const arabic = chart.dataset.locale === 'ar';
+    const day = new Intl.DateTimeFormat(arabic ? 'ar-EG-u-nu-latn' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
     let index = points.length - 1;
 
     const show = (next) => {
@@ -26,11 +27,11 @@ document.querySelectorAll('[data-earnings-chart]').forEach((chart) => {
         const date = document.createElement('span');
         date.textContent = day.format(new Date(`${point.d}T00:00:00Z`));
         const value = document.createElement('strong');
-        value.textContent = point.v === null ? 'No data' : money.format(point.v / 100);
+        value.textContent = point.v === null ? (chart.dataset.labelNone || 'No data') : money.format(point.v / 100);
         tip.replaceChildren(date, value);
         if (point.e && point.v !== null) {
             const note = document.createElement('small');
-            note.textContent = 'Estimated';
+            note.textContent = chart.dataset.labelEstimated || 'Estimated';
             tip.append(note);
         }
         tip.style.left = `${x}%`;

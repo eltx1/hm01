@@ -22,7 +22,7 @@
             <span class="muted">{{ $label }}</span>
             <x-status-badge :status="data_get($privacyReadiness, 'sections.'.$key.'.status', 'UNKNOWN')" />
             @if($internal)
-            <details><summary>Evidence details</summary><dl>
+            <details><summary>{{ __('Evidence details') }}</summary><dl>
                 @foreach(data_get($privacyReadiness, 'sections.'.$key.'.details', []) as $detailKey => $detailValue)
                     <dt>{{ str($detailKey)->replace('_', ' ')->label() }}</dt>
                     <dd>{{ is_array($detailValue) ? json_encode($detailValue, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : ($detailValue === null ? '—' : (is_bool($detailValue) ? ($detailValue ? 'Yes' : 'No') : $detailValue)) }}</dd>
@@ -40,24 +40,24 @@
         @if(auth()->user()->hasPermission('configs.manage'))
         <section class="detail-grid">
             <form class="form-stack" method="POST" action="{{ route('admin.sites.privacy-diagnostics.run', $site) }}">@csrf
-                <h3>Run Live Privacy Test</h3>
+                <h3>{{ __('Run Live Privacy Test') }}</h3>
                 <input type="hidden" name="environment" value="PRODUCTION">
                 <p class="muted">Creates a single-use link valid for approximately {{ config('privacy.diagnostic_ttl_minutes', 10) }} minutes.</p>
-                <button class="hm-button-primary">Run Live Privacy Test</button>
+                <button class="hm-button-primary">{{ __('Run Live Privacy Test') }}</button>
             </form>
             <form class="form-stack" method="POST" action="{{ route('admin.sites.google-cmp-evidence.update', $site) }}">@csrf @method('PUT')
-                <h3>Google CMP operator evidence</h3>
+                <h3>{{ __('Google CMP operator evidence') }}</h3>
                 <input type="hidden" name="environment" value="PRODUCTION">
-                <label>CMP name<input class="hm-input" name="cmp_name" value="{{ data_get($privacyReadiness, 'sections.google.details.cmp_name') }}" required></label>
-                <label>TCF CMP ID<input class="hm-input" type="number" min="0" name="tcf_cmp_id" value="{{ data_get($privacyReadiness, 'sections.google.details.tcf_cmp_id') }}" required></label>
-                <label>Platform<select class="hm-input" name="platform">@foreach(['WEB','APP','CTV','WEB_AND_APP','WEB_APP_CTV'] as $platform)<option @selected(data_get($privacyReadiness, 'sections.google.details.platform') === $platform)>{{ $platform }}</option>@endforeach</select></label>
-                <label>Last verification date<input class="hm-input" type="date" name="last_verification_date" value="{{ data_get($privacyReadiness, 'sections.google.details.last_verification_date') }}" required></label>
-                <label>Operator status<select class="hm-input" name="operator_verification_status"><option>NOT_VERIFIED</option><option @selected(data_get($privacyReadiness, 'sections.google.details.evidence_status') === 'VERIFIED')>VERIFIED</option></select></label>
-                <button class="hm-button-secondary">Record evidence</button>
+                <label>{{ __('CMP name') }}<input class="hm-input" name="cmp_name" value="{{ data_get($privacyReadiness, 'sections.google.details.cmp_name') }}" required></label>
+                <label>{{ __('TCF CMP ID') }}<input class="hm-input" type="number" min="0" name="tcf_cmp_id" value="{{ data_get($privacyReadiness, 'sections.google.details.tcf_cmp_id') }}" required></label>
+                <label>{{ __('Platform') }}<select class="hm-input" name="platform">@foreach(['WEB','APP','CTV','WEB_AND_APP','WEB_APP_CTV'] as $platform)<option @selected(data_get($privacyReadiness, 'sections.google.details.platform') === $platform)>{{ $platform }}</option>@endforeach</select></label>
+                <label>{{ __('Last verification date') }}<input class="hm-input" type="date" name="last_verification_date" value="{{ data_get($privacyReadiness, 'sections.google.details.last_verification_date') }}" required></label>
+                <label>{{ __('Operator status') }}<select class="hm-input" name="operator_verification_status"><option>{{ __('NOT_VERIFIED') }}</option><option @selected(data_get($privacyReadiness, 'sections.google.details.evidence_status') === 'VERIFIED')>{{ __('VERIFIED') }}</option></select></label>
+                <button class="hm-button-secondary">{{ __('Record evidence') }}</button>
             </form>
         </section>
         @endif
     @else
-        <p class="muted">Horus Media manages provider-internal privacy configuration and verification details.</p>
+        <p class="muted">{{ __('Horus Media manages provider-internal privacy configuration and verification details.') }}</p>
     @endif
 </article>
