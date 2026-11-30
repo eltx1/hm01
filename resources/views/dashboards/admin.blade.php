@@ -4,14 +4,13 @@
 @section('content')
 <section class="hero">
     <div>
-        <p class="eyebrow">Admin home</p>
         <h2>Run Horus Media from one starting point.</h2>
         <p>Open the workflow you need, then use Action Center for anything that requires attention.</p>
     </div>
 </section>
 
 <section class="workspace-section" aria-labelledby="admin-start-heading">
-    <div class="workspace-heading"><div><p class="eyebrow">Common tasks</p><h2 id="admin-start-heading">Where do you want to go?</h2></div></div>
+    <div class="workspace-heading"><div><h2 id="admin-start-heading">Where do you want to go?</h2></div></div>
     <div class="task-launcher">
         @if(auth()->user()->hasPermission('publishers.view'))
         <a class="task-card" href="{{ route('admin.publishers.index') }}"><strong>Publishers</strong><span>Review accounts, onboarding and commercial relationships.</span><b>Open publishers →</b></a>
@@ -33,7 +32,7 @@
 
 <section class="action-center" aria-labelledby="action-center-heading">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Needs attention</p><h2 id="action-center-heading">Action Center</h2></div>
+        <div><h2 id="action-center-heading">Action Center</h2></div>
         <x-status-badge :status="$actionItems === [] ? 'HEALTHY' : 'PENDING'" />
     </div>
     @if($actionItems === [])
@@ -73,14 +72,14 @@
 <section class="split-grid">
     @if($reporting)
     <article>
-        <p class="eyebrow">Reporting</p><h2>Unified USD ledger</h2>
+        <h2>Unified USD ledger</h2>
         <p class="muted">Google Ad Manager and approved sources feed one financial reporting workflow. GAM reporting is standardized to USD.</p>
         <a class="hm-button-primary button-link" href="{{ route('admin.reporting.index') }}">Open reports</a>
     </article>
     @endif
     @if(auth()->user()->hasPermission('audit.view'))
     <article>
-        <p class="eyebrow">Governance</p><h2>Recent audit events</h2>
+        <h2>Recent audit events</h2>
         @forelse($auditEvents as $event)
             <div class="event"><strong>{{ str($event->event)->replace('.', ' ')->label() }}</strong><span>{{ $event->created_at }}</span></div>
         @empty
@@ -94,7 +93,6 @@
 @php($aiConnection = $aiConnections->get($aiSettings->active_provider))
 <section class="ai-dashboard-card" aria-labelledby="ai-control-center-heading">
     <div>
-        <p class="eyebrow">AI &amp; Automation</p>
         <h2 id="ai-control-center-heading">THOTH AI Control Center</h2>
         <p>AI quality advisories are a supporting workflow, not the starting point for day-to-day operations.</p>
     </div>

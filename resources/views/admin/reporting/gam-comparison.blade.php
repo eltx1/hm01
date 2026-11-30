@@ -3,7 +3,7 @@
 @section('heading', 'Historical GAM preview')
 @section('content')
 <div class="reports-page">
-    <header class="report-page-heading"><div><p class="eyebrow">PRIVATE ADMIN REVIEW</p><h2>Historical revenue comparison</h2><p class="muted">Fresh Google Ad Exchange revenue for the selected ad unit and exact registered hostname, compared with stored daily facts and their original revenue-rule versions. Preview only: balances, imports, adjustments and payouts remain unchanged.</p></div></header>
+    <header class="report-page-heading"><div><h2>Historical revenue comparison</h2><p class="muted">Fresh Google Ad Exchange revenue for the selected ad unit and exact registered hostname, compared with stored daily facts and their original revenue-rule versions. Preview only: balances, imports, adjustments and payouts remain unchanged.</p></div></header>
     <p><a class="text-link" href="{{ route('admin.reporting.index') }}">Back to reports</a></p>
     @if(auth()->user()->isHorusAdministrator() && auth()->user()->hasPermission('reporting.admin.view') && auth()->user()->hasPermission('reporting.import') && auth()->user()->hasPermission('finance.adjustments.approve'))
         <p><a class="text-link" href="{{ route('admin.reporting.gam-corrections') }}">Review a historical correction</a> · Request separate evidence and review every proposed change before applying.</p>

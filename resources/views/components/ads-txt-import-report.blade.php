@@ -3,7 +3,6 @@
 <section class="import-report" aria-labelledby="ads-txt-import-report-heading">
     <div class="section-heading">
         <div>
-            <p class="eyebrow">Import result</p>
             <h3 id="ads-txt-import-report-heading">{{ $report['created'] ?? 0 }} created · {{ $report['skipped'] ?? 0 }} existing · {{ $report['invalid_total'] ?? count($report['invalid'] ?? []) }} invalid</h3>
         </div>
         <span class="status-badge {{ empty($report['invalid_total']) ? 'status-badge-success' : 'status-badge-warning' }}">{{ empty($report['invalid_total']) ? 'COMPLETE' : 'REVIEW NEEDED' }}</span>

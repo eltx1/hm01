@@ -29,6 +29,8 @@ async function open(page, name) {
         }
         return route.fulfill({ status: 204 });
     });
+    // Both themes are checked starting from dark; client workspaces otherwise open in light.
+    await page.addInitScript(() => { try { if (!localStorage.getItem('hm:dashboard:theme')) localStorage.setItem('hm:dashboard:theme', 'dark'); } catch { /* storage may be blocked */ } });
     await page.goto('http://localhost/preview');
     await expect(page.locator('#main-content')).toBeVisible();
 }
@@ -39,7 +41,7 @@ const cases = [
     ['admin-publisher', '#reporting', 'Impressions', '—', '86.42'],
     ['admin-dashboard', '[aria-label="Platform summary"]', 'Managed impressions', '—', '123.45'],
     ['admin-site', '#today-report', 'Impressions', '—', '123.45'],
-    ['publisher-dashboard', '.publisher-key-metrics', 'Impressions this month', 'Unavailable', '86.42'],
+    ['publisher-dashboard', '.stat-strip', 'Impressions', '—', '86.42'],
     ['publisher-finance', '.publisher-reporting-primary', 'Impressions', 'Unavailable', '86.42'],
 ];
 
@@ -50,7 +52,7 @@ for (const [name, selector, label, expected, earnings] of cases) {
         await open(page, name);
         const region = page.locator(selector);
         const value = region.getByText(label, { exact: true })
-            .locator('xpath=following-sibling::*[contains(@class,"metric") or contains(@class,"report-kpi-value")][1]');
+            .locator('xpath=following-sibling::*[contains(@class,"metric") or contains(@class,"report-kpi-value") or contains(@class,"stat-value")][1]');
         await expect(value).toHaveText(expected);
         await expect(region).toContainText(earnings);
         if (name === 'publisher-dashboard') await expect(region).toContainText('Impressions unavailable');

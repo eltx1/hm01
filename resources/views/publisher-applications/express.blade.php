@@ -17,7 +17,7 @@
 @if($editable)
 <article class="workspace-section wizard-card express-application-card">
     <div class="express-heading">
-        <div><p class="eyebrow">Final step</p><h2>Company details and submit</h2></div>
+        <div><h2>Company details and submit</h2></div>
         <span class="status">About 2 minutes</span>
     </div>
     <p class="muted">No website, ads.txt, traffic data, or technical setup is required here.</p>
@@ -59,16 +59,16 @@
 @else
 <article class="workspace-section wizard-card express-status-card">
     @if(in_array($status, [\App\Enums\PublisherApplicationStatus::Submitted, \App\Enums\PublisherApplicationStatus::UnderReview], true))
-        <p class="eyebrow">Application received</p><h2>We are reviewing your Publisher account</h2>
+        <h2>We are reviewing your Publisher account</h2>
         <p>Your account application is complete. No website is approved or rejected as part of this decision.</p>
     @elseif($status === \App\Enums\PublisherApplicationStatus::Approved)
-        <p class="eyebrow">Approved</p><h2>Your Publisher account is ready</h2>
+        <h2>Your Publisher account is ready</h2>
         <p>Add your first website from the dashboard. Each website gets its own review and one complete ads.txt installation block.</p>
         <a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">Add first website</a>
     @elseif($status === \App\Enums\PublisherApplicationStatus::Rejected)
-        <p class="eyebrow">Decision complete</p><h2>Application not approved</h2><p>{{ $rejectionEvent?->reason ?: 'Contact Horus Media if you need clarification.' }}</p>
+        <h2>Application not approved</h2><p>{{ $rejectionEvent?->reason ?: 'Contact Horus Media if you need clarification.' }}</p>
     @elseif($status === \App\Enums\PublisherApplicationStatus::Withdrawn)
-        <p class="eyebrow">Withdrawn</p><h2>Application withdrawn</h2>
+        <h2>Application withdrawn</h2>
     @endif
 </article>
 @endif

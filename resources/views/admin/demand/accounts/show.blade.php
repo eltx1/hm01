@@ -39,7 +39,7 @@
 </section>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Ownership</p><h2>Account identity</h2></div></div>
+    <div class="workspace-heading"><div><h2>Account identity</h2></div></div>
     <div class="detail-grid">
         <div class="domain-card">
             <p class="eyebrow">Horus scope</p>
@@ -60,7 +60,6 @@
             @endif
         </div>
         <div class="domain-card">
-            <p class="eyebrow">External provider</p>
             <h3>Provider account identifier</h3>
             <p><strong>{{ $account->account_identifier ?: 'Not supplied' }}</strong></p>
             <p class="muted">Optional ID issued by the demand provider. This is not the Horus Publisher ID. A manual Google tag can leave this blank unless a provider identifier is specifically needed.</p>
@@ -69,7 +68,7 @@
 </article>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Delivery configuration</p><h2>Account settings</h2></div></div>
+    <div class="workspace-heading"><div><h2>Account settings</h2></div></div>
     <p class="muted">Scope ownership is intentionally read-only after creation to protect reporting and mappings.</p>
     <form class="form-grid" method="POST" action="{{ route('admin.demand.accounts.update', $account) }}">
         @csrf @method('PUT')
@@ -90,7 +89,7 @@
 </article>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Publisher inventory</p><h2>Website mappings</h2></div></div>
+    <div class="workspace-heading"><div><h2>Website mappings</h2></div></div>
     <div class="compact-list">
         @forelse($account->sites as $mapping)
             @if($mapping->site)
@@ -106,7 +105,7 @@
 </article>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Safe public-tag inspection</p><h2>Parse and review tag</h2></div></div>
+    <div class="workspace-heading"><div><h2>Parse and review tag</h2></div></div>
     <p class="muted">Preview parses provider-issued markup without executing it in Admin. Use this before saving a production widget/tag on a placement.</p>
     <form class="form-stack" method="POST" action="{{ route('admin.demand.tags.preview', $account) }}" target="_blank">
         @csrf
@@ -141,7 +140,6 @@
     </article>
 
     <article class="workspace-section">
-        <p class="eyebrow">Secret separation</p>
         <h2>Credential references</h2>
         <p class="muted">Credentials stay server-side. The UI stores references such as <code>env:</code> or <code>file:</code>, never raw secrets.</p>
         <div class="compact-list">
@@ -162,7 +160,7 @@
 
 <section class="detail-grid">
     <article class="workspace-section">
-        <p class="eyebrow">Connection and governance</p><h2>Test / review</h2>
+        <h2>Test / review</h2>
         <form class="form-stack" method="POST" action="{{ route('admin.demand.accounts.test', $account) }}">@csrf<input type="hidden" name="dry_run" value="0"><button class="hm-button-secondary">Test account</button></form>
         <form class="form-stack" method="POST" action="{{ route('admin.demand.accounts.review', $account) }}">@csrf
             <label>Approval status<select class="hm-input" name="approval_status">@foreach($statuses as $status)<option value="{{ $status->value }}" @selected($account->approval_status === $status)>{{ $status->value }}</option>@endforeach</select></label>
@@ -172,7 +170,7 @@
     </article>
 
     <article class="workspace-section">
-        <p class="eyebrow">Aggregated reporting</p><h2>Import reports</h2>
+        <h2>Import reports</h2>
         <form class="form-stack" method="POST" action="{{ route('admin.demand.reports.api', $account) }}">@csrf
             <h3>API report</h3><label>From<input class="hm-input" type="date" name="from" required></label><label>To<input class="hm-input" type="date" name="to" required></label><button class="hm-button-secondary">Run approved report API</button>
         </form>

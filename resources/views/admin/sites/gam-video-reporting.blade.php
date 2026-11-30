@@ -1,6 +1,6 @@
 @php($videoBinding = $site->currentGamVideoReportBinding)
 <article id="video-reporting" class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Independent reporting</p><h2>Video reporting</h2><p class="muted">Optional, off by default. Connect a separate account and Video ad unit independently of the main website report. This does not change ad delivery.</p></div><span class="pill">{{ $videoBinding && $videoBinding->connection?->is_enabled ? 'Enabled' : 'Disabled' }}</span></div>
+    <div class="workspace-heading"><div><h2>Video reporting</h2><p class="muted">Optional, off by default. Connect a separate account and Video ad unit independently of the main website report. This does not change ad delivery.</p></div><span class="pill">{{ $videoBinding && $videoBinding->connection?->is_enabled ? 'Enabled' : 'Disabled' }}</span></div>
     @if($videoTodayReport ?? null)
         <section id="video-today-report" aria-labelledby="video-today-report-heading">
             <div class="workspace-heading"><div><p class="eyebrow">{{ $site->primary_domain }} · Estimated Video performance</p><h3 id="video-today-report-heading">Video Today so far</h3><p class="muted">{{ $videoTodayReport['date'] }} · {{ $videoTodayReport['timezone'] }} · {{ $videoTodayReport['currency'] }}</p></div><span class="pill">Estimated</span></div>

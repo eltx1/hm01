@@ -146,7 +146,7 @@ class ReportPerformanceMetricsTest extends TestCase
                 ->assertDontSee('Gross revenue')->assertDontSee('Horus margin')->assertDontSee('gross_revenue_minor');
             if ($route === 'publisher.reporting.index') {
                 $response->assertDontSee('Your revenue share is already applied.')->assertDontSee('About these numbers')->assertDontSee('Paid to date')
-                    ->assertDontSee('Live estimate')->assertDontSee('USD 100.00');
+                    ->assertDontSee('Today so far')->assertDontSee('USD 100.00');
                 $this->fixture('reports-publisher', $response);
                 $selected = $this->get(route($route, ['customize' => 1, 'metrics' => ['clicks', 'viewability_bp']]))
                     ->assertOk()->assertSee('60.00%')->assertDontSee('Gross revenue')->assertDontSee('PRIVATE OTHER PUBLISHER');

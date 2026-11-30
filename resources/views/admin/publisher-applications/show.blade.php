@@ -52,7 +52,7 @@
 </section>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Domain / authorization</p><h2>Website verification &amp; Horus seller identities</h2></div>@if($claim)<span class="status">{{ $claim->verification_status }}</span>@endif</div>
+    <div class="workspace-heading"><div><h2>Website verification &amp; Horus seller identities</h2></div>@if($claim)<span class="status">{{ $claim->verification_status }}</span>@endif</div>
     @if($claim)
         <div class="detail-grid">
             <div><span>Website domain</span><strong>{{ $claim->normalized_domain }}</strong></div>
@@ -75,7 +75,7 @@
 
 @if ($canReview)
     <article class="workspace-section">
-        <div class="workspace-heading"><div><p class="eyebrow">Human decision</p><h2>Application review actions</h2></div><span class="status">Admin only</span></div>
+        <div class="workspace-heading"><div><h2>Application review actions</h2></div><span class="status">Admin only</span></div>
         <p class="muted">These are the authoritative application actions. THOTH cannot call or trigger them.</p>
         <div class="status-row">
             @if ($application->status === \App\Enums\PublisherApplicationStatus::Submitted)
@@ -97,7 +97,7 @@
 
 <article class="workspace-section">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Canonical Task 24 profile</p><h2>Publisher quality evidence</h2></div>
+        <div><h2>Publisher quality evidence</h2></div>
         @if ($profile)<span class="status">Version {{ $profile->version }}</span>@endif
     </div>
     <p class="muted">THOTH may append advisory evidence but can never approve or reject this application.</p>
@@ -126,7 +126,7 @@
 </article>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Public website evidence</p><h2>Bounded live evidence snapshot</h2></div><span class="status">{{ count($websiteEvidence) }} page(s)</span></div>
+    <div class="workspace-heading"><div><h2>Bounded live evidence snapshot</h2></div><span class="status">{{ count($websiteEvidence) }} page(s)</span></div>
     @if($applicationRun)
         <div class="detail-grid">
             <div><span>Review context</span><strong>{{ $applicationEvidence['review_context'] ?? '—' }}</strong></div>
@@ -149,7 +149,7 @@
 </article>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">THOTH AI advisory</p><h2>Advisory result</h2></div>@if($applicationRun)<x-status-badge :status="$applicationRun->status" />@endif</div>
+    <div class="workspace-heading"><div><h2>Advisory result</h2></div>@if($applicationRun)<x-status-badge :status="$applicationRun->status" />@endif</div>
     @if($applicationRun)
         <div class="detail-grid">
             <div><span>Recommendation</span><strong>{{ $advisory['recommended_decision'] ?? $applicationRun->error_code ?? 'Unavailable' }}</strong></div>
@@ -174,7 +174,7 @@
 </article>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Application acceptance evidence</p><h2>Legal documents &amp; consent</h2></div><span class="status">{{ $application->legalAcceptances->count() }} acceptance record(s)</span></div>
+    <div class="workspace-heading"><div><h2>Legal documents &amp; consent</h2></div><span class="status">{{ $application->legalAcceptances->count() }} acceptance record(s)</span></div>
 
     @forelse ($application->legalAcceptances as $acceptance)
         <div class="compact-row"><div><strong>{{ str($acceptance->document_type)->replace('_', ' ')->label() }} · {{ $acceptance->document_version }}</strong><p><a class="text-link" href="{{ $acceptance->canonical_url }}" target="_blank" rel="noopener noreferrer">Canonical document</a> · Evidence {{ $acceptance->evidence_hash }}</p></div><span class="muted">Accepted {{ $acceptance->accepted_at }}</span></div>

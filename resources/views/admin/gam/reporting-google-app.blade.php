@@ -2,7 +2,7 @@
 @section('title', 'Set up Google connection')
 @section('heading', 'Set up Google connection')
 @section('content')
-<section class="hero"><div><p class="eyebrow">Platform setup</p><h2>Activate Google account connection</h2><p>Complete this once for Horus Media. Website administrators can then connect their Google accounts from each website’s Reports section.</p></div></section>
+<section class="hero"><div><h2>Activate Google account connection</h2><p>Complete this once for Horus Media. Website administrators can then connect their Google accounts from each website’s Reports section.</p></div></section>
 <article class="workspace-section">
     @if($ready)
         <div role="status"><h3>Google application configured</h3><p>Choose a website, open Reports, and select Connect with Google. Account authorization and ad unit verification are still required before reports can sync.</p></div>

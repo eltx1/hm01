@@ -4,7 +4,6 @@
 @section('content')
 <section class="hero">
     <div>
-        <p class="eyebrow">Publisher affiliate program</p>
         <h2>Refer Publishers and earn from their finalized net Publisher earnings</h2>
         <p>Your commission is calculated only from each referred Publisher's finalized Publisher earnings. It never reduces their payout and does not earn commission on other affiliate income.</p>
     </div>
@@ -26,7 +25,6 @@
 </section>
 
 <article>
-    <p class="eyebrow">Your referral link</p>
     <h2>Share this link with Publishers you invite</h2>
     <div class="form-stack">
         <input class="hm-input" value="{{ $referralUrl }}" readonly onclick="this.select()" aria-label="Publisher referral link">
@@ -36,7 +34,7 @@
 
 <section class="workspace-section">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Your referrals</p><h2>Publishers registered under your account</h2></div>
+        <div><h2>Publishers registered under your account</h2></div>
     </div>
     @if($referrals->count())
         <div class="table-wrap">
@@ -62,7 +60,7 @@
 
 <section class="workspace-section">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Commission ledger</p><h2>Finalized affiliate earnings</h2></div>
+        <div><h2>Finalized affiliate earnings</h2></div>
     </div>
     @if($commissions->count())
         <div class="table-wrap">

@@ -9,7 +9,6 @@
 
 <section class="hero workspace-section">
     <div>
-        <p class="eyebrow">THOTH AI &amp; Automation</p>
         <h2>Connect, test, and activate AI.</h2>
         <p>Add a Gemini or OpenAI API key securely, run a real connection test, then activate the provider for future publisher quality reviews.</p>
     </div>
@@ -118,7 +117,7 @@
 @if(auth()->user()->hasPermission('thoth.settings.manage'))
 <article class="ai-activation-panel workspace-section">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Final step</p><h2>Activate AI reviews</h2></div>
+        <div><h2>Activate AI reviews</h2></div>
         <x-status-badge :status="$activeReady ? 'READY' : 'TEST_REQUIRED'" />
     </div>
     <p>Select a provider whose connection test passed. Activation remains blocked until the selected provider is ready.</p>
@@ -150,7 +149,6 @@
 @endif
 
 <article class="workspace-section">
-    <p class="eyebrow">Safety boundary</p>
     <h2>AI advises. Horus administrators decide.</h2>
     <p>THOTH cannot approve or reject publishers, suspend accounts, serve ads, change finance, or alter historical evidence. Every final decision remains human and audited.</p>
 </article>

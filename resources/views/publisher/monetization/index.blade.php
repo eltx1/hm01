@@ -4,7 +4,6 @@
 @section('content')
 <section class="hero">
     <div>
-        <p class="eyebrow">Websites</p>
         <h2>Can my ads serve?</h2>
         <p>Each website shows one overall answer first, followed by the exact item to fix when action is needed.</p>
         <p class="muted">Optional products do not make a healthy website look broken. Open a website only when you need its detailed setup or ad codes.</p>

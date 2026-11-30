@@ -4,7 +4,6 @@
 @section('content')
 <section class="hero workspace-section">
     <div>
-        <p class="eyebrow">Direct Demand</p>
         <h2>Create demand account</h2>
         <p>Create the provider relationship first, then assign it to websites and placements. Horus Publisher identity and provider-issued account identifiers are deliberately separate.</p>
         <div class="status-row">
@@ -15,7 +14,7 @@
 
 <article class="workspace-section">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Account identity</p><h2>Provider and ownership</h2></div>
+        <div><h2>Provider and ownership</h2></div>
     </div>
 
     <form class="form-grid" method="POST" action="{{ route('admin.demand.accounts.store') }}" id="demand-account-create">

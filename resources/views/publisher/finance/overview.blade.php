@@ -31,7 +31,7 @@
 
 @if($financeActions->isNotEmpty())
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Needs your attention</p><h2>Finance actions</h2></div><span class="pill">{{ $financeActions->count() }}</span></div>
+    <div class="workspace-heading"><div><h2>Finance actions</h2></div><span class="pill">{{ $financeActions->count() }}</span></div>
     <div class="compact-list">
         @foreach($financeActions as $action)
             <div class="compact-row"><div><strong>{{ $action['label'] }}</strong></div>@if(!empty($action['href']))<a class="hm-button-secondary" href="{{ $action['href'] }}">{{ $action['link_label'] ?? 'View details' }}</a>@endif</div>
@@ -43,7 +43,7 @@
 @if($primary)
 <section class="workspace-section publisher-reporting-primary">
     <div class="workspace-heading">
-        <div><p class="eyebrow">Today so far</p><h2>Live estimate</h2></div>
+        <div><h2>Today so far</h2></div>
         <span class="pill">{{ $primary['today_available'] ? 'ESTIMATED' : 'WAITING FOR DATA' }}</span>
     </div>
     @if($primary['today_available'])
@@ -59,7 +59,7 @@
 </section>
 
 <section class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Finance · separate from your selected report dates</p><h2>Your statement and payouts</h2></div><span class="pill">{{ $primary['readiness']['label'] }}</span></div>
+    <div class="workspace-heading"><div><h2>Your statement and payouts</h2></div><span class="pill">{{ $primary['readiness']['label'] }}</span></div>
     <div class="report-metrics">
         <article><p class="eyebrow">Outstanding across statements</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['outstanding_balance_minor']) }}</strong><span class="muted">Includes unpaid earlier months; carried balances counted once</span></article>
         <article><p class="eyebrow">Latest statement balance</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['statement_balance_due_minor']) }}</strong><span class="muted">{{ $primary['last_finalized_period'] ?: 'No finalized statement yet' }} · includes carry-forward</span>@if($primary['latest_statement_id'])<a class="section-anchor" href="{{ route('publisher.finance.statements.show', $primary['latest_statement_id']) }}">View statement →</a>@endif</article>
@@ -72,13 +72,13 @@
 
 <section class="split-grid">
     <article>
-        <div class="workspace-heading"><div><p class="eyebrow">Payouts</p><h2>What happens next</h2></div><a class="section-anchor" href="{{ route('publisher.finance.payouts.index') }}">Payout history →</a></div>
+        <div class="workspace-heading"><div><h2>What happens next</h2></div><a class="section-anchor" href="{{ route('publisher.finance.payouts.index') }}">Payout history →</a></div>
         <div class="compact-row"><div><strong>Pending payout</strong><p>All unsettled payouts, including scheduled and held</p></div><strong class="money">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['pending_payout_minor']) }}</strong></div>
         <div class="compact-row"><div><strong>Scheduled payout</strong><p>Part of pending payout, not an additional balance</p></div><strong class="money">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['scheduled_payout_minor']) }}</strong></div>
         <a class="hm-button-secondary button-link" href="{{ route('publisher.finance.payment-method.edit') }}">Payment details</a>
     </article>
     <article>
-        <div class="workspace-heading"><div><p class="eyebrow">Accounting</p><h2>Statement details</h2></div><a class="section-anchor" href="{{ route('publisher.finance.statements.index') }}">Statements →</a></div>
+        <div class="workspace-heading"><div><h2>Statement details</h2></div><a class="section-anchor" href="{{ route('publisher.finance.statements.index') }}">Statements →</a></div>
         <div class="summary-grid">
             <div><strong>Payment threshold</strong><span class="money">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['payment_threshold_minor']) }}</span></div>
             <div><strong>Carry-forward</strong><span class="money">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['carry_forward_minor']) }}</span></div>

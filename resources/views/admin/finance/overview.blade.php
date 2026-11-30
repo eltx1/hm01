@@ -4,10 +4,10 @@
 @section('content')
 @include('admin.finance._tabs')
 <x-unclosed-earnings :periods="$unclosed_earnings" />
-<section class="hero"><div><p class="eyebrow">Monthly Publisher finance</p><h2>Liability, readiness, payouts, and reconciliation</h2><p>Operational totals remain separated by currency. A payout record is never treated as money moved until an immutable settlement is recorded.</p></div></section>
+<section class="hero"><div><h2>Liability, readiness, payouts, and reconciliation</h2><p>Operational totals remain separated by currency. A payout record is never treated as money moved until an immutable settlement is recorded.</p></div></section>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Currency boundaries</p><h2>Publisher liability and payout state</h2></div></div>
+    <div class="workspace-heading"><div><h2>Publisher liability and payout state</h2></div></div>
     @if(count($currency_totals) === 0)
         <x-empty-state title="No financial balances yet" description="Statement balances appear after monthly close. Earnings awaiting close are shown above." />
     @else
@@ -45,7 +45,7 @@
     @endforeach
 </section>
 
-<article class="workspace-section"><div class="workspace-heading"><div><p class="eyebrow">Close readiness</p><h2>Recent financial periods</h2></div><a class="text-link" href="{{ route('admin.finance.periods.index') }}">Open workbench</a></div>
+<article class="workspace-section"><div class="workspace-heading"><div><h2>Recent financial periods</h2></div><a class="text-link" href="{{ route('admin.finance.periods.index') }}">Open workbench</a></div>
     @forelse($periods->take(6) as $row)
         <div class="compact-row"><div><strong>{{ $row['period']->period_key }} · {{ $row['period']->currency }}</strong><p>{{ collect($row['readiness']['blockers'] ?? [])->pluck('message')->join(' · ') ?: 'All readiness gates pass.' }}</p></div><x-status-badge :status="$row['workflow_status']" /></div>
     @empty<x-empty-state title="No financial periods yet" description="Period close readiness appears after reporting creates the first finance period." />@endforelse

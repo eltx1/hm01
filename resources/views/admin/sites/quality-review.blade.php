@@ -11,7 +11,6 @@
 <article id="quality-review" class="workspace-section">
     <div class="workspace-heading">
         <div>
-            <p class="eyebrow">THOTH · advisory only</p>
             <h2>Quality Review</h2>
             <p class="muted">THOTH runs automatically after website submission. Its result never approves, rejects, activates, or blocks the website. The human Admin decision remains authoritative.</p>
         </div>

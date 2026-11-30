@@ -34,6 +34,8 @@ async function setup(page, initial) {
         }
         return route.fulfill({ status: 204 });
     });
+    // Both themes are checked starting from dark; client workspaces otherwise open in light.
+    await page.addInitScript(() => { try { if (!localStorage.getItem('hm:dashboard:theme')) localStorage.setItem('hm:dashboard:theme', 'dark'); } catch { /* storage may be blocked */ } });
     await page.goto('http://localhost/preview');
     return requests;
 }

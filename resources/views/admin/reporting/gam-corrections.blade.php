@@ -5,7 +5,6 @@
 <div class="reports-page">
     <header class="report-page-heading">
         <div>
-            <p class="eyebrow">PRIVATE ADMIN REVIEW</p>
             <h2>Review a historical revenue correction</h2>
             <p class="muted">Compare fresh exact-hostname Ad Exchange evidence with stored daily facts and their original revenue rules. Applying a reviewed candidate changes the selected historical reporting facts and allocations.</p>
         </div>

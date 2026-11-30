@@ -21,7 +21,6 @@
 </section>
 
 <article>
-    <p class="eyebrow">Assign account</p>
     <h3>Assign Direct Demand account to this website</h3>
     @forelse($accounts as $account)
     <form class="form-grid domain-card" method="POST" action="{{ route('admin.sites.demand.assign', [$site, $account]) }}">@csrf
@@ -74,7 +73,6 @@
 
     <section class="detail-grid">
         <article>
-            <p class="eyebrow">GAM deployment plan</p>
             <h3>{{ data_get($plans, $mapping->id.'.pendingObjects', 0) }} pending objects</h3>
             @foreach(data_get($plans, $mapping->id.'.issues', []) as $issue)<p class="error">{{ $issue }}</p>@endforeach
             <div class="status-row">
@@ -89,7 +87,6 @@
             </form>
         </article>
         <article>
-            <p class="eyebrow">ads.txt</p>
             <h3>{{ $mapping->account->adsTxtRecords->count() }} stored records</h3>
             @foreach($mapping->account->adsTxtRecords as $record)<code style="display:block;margin:.4rem 0">{{ $record->raw_record }}</code>@endforeach
         </article>

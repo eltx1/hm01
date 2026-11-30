@@ -22,7 +22,7 @@ test('dashboard light/dark round trip preserves controls, mobile navigation and 
     // Capture a painted initial frame before checking WebKit's computed child styles.
     await page.screenshot({ path: info.outputPath('dashboard-initial.png'), fullPage: true });
     // Assert the initial palette as well as returning to it after a toggle.
-    await expect(page.locator('body')).toHaveCSS('color', 'rgb(246, 248, 255)');
+    await expect(page.locator('body')).toHaveCSS('color', 'rgb(232, 236, 245)');
     const original = await page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--hm-bg-page'));
     const originalField = await page.locator('input').evaluate(el => getComputedStyle(el).backgroundColor);
     await expect(page.locator('html')).toHaveAttribute('data-hm-theme', 'dark');
@@ -38,7 +38,7 @@ test('dashboard light/dark round trip preserves controls, mobile navigation and 
     await expect(page.getByRole('table')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await page.locator('input').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
-    expect(await page.locator('.muted').evaluate(el => getComputedStyle(el).color)).toBe('rgb(77, 93, 118)');
+    expect(await page.locator('.muted').evaluate(el => getComputedStyle(el).color)).toBe('rgb(70, 82, 107)');
     if (info.project.name.includes('mobile')) {
         await page.getByRole('button', { name: 'Menu', exact: true }).click();
         await expect(page.locator('#control-navigation')).toHaveClass(/is-open/);
@@ -49,7 +49,7 @@ test('dashboard light/dark round trip preserves controls, mobile navigation and 
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-hm-theme', 'light');
     await page.getByRole('button', { name: 'Switch to Dark Mode' }).click();
-    await expect(page.locator('body')).toHaveCSS('color', 'rgb(246, 248, 255)');
+    await expect(page.locator('body')).toHaveCSS('color', 'rgb(232, 236, 245)');
     expect(await page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--hm-bg-page'))).toBe(original);
     expect(await page.locator('input').evaluate(el => getComputedStyle(el).backgroundColor)).toBe(originalField);
     await page.screenshot({ path: info.outputPath('dashboard-dark.png'), fullPage: true });

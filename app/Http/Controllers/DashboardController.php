@@ -13,6 +13,7 @@ use App\Models\Site;
 use App\Models\ThothSetting;
 use App\Services\ControlPlane\ActionCenter;
 use App\Services\Reporting\PublisherFinanceService;
+use App\Services\Reporting\PublisherHomeService;
 use App\Services\Reporting\UnifiedReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -87,6 +88,9 @@ class DashboardController extends Controller
         return view('dashboards.publisher', [
             'publisher' => $publisher,
             'reporting' => $reporting,
+            'home' => $request->user()->hasPermission('finance.publisher.view_own')
+                ? app(PublisherHomeService::class)->overview($publisher)
+                : null,
             'actionItems' => $actionCenter->items($request->user()),
         ]);
     }

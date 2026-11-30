@@ -2,7 +2,7 @@
 @section('title', 'Notification preferences')
 @section('heading', 'Notification preferences')
 @section('content')
-<section class="hero"><div><p class="eyebrow">Channels</p><h2>Choose useful updates</h2><p>In-app notifications are durable. Email is delivered by the portable Laravel scheduler without a permanent queue worker.</p></div></section>
+<section class="hero"><div><h2>Choose useful updates</h2><p>In-app notifications are durable. Email is delivered by the portable Laravel scheduler without a permanent queue worker.</p></div></section>
 <form method="POST" action="{{ route('notifications.preferences.update') }}" class="workspace-section">@csrf @method('PUT')
 <div class="table-wrap"><table><thead><tr><th>Category</th><th>In app</th><th>Email</th><th>Policy</th></tr></thead><tbody>
 @foreach(\App\Enums\NotificationCategory::cases() as $category) @php($preference=$preferences[$category->value])

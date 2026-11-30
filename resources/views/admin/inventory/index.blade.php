@@ -12,12 +12,12 @@
 
 <section class="detail-grid" style="margin-top:1rem">
 <article>
-    <p class="eyebrow">Permanent installation</p><h3>Horus Loader</h3>
+    <h3>Horus Loader</h3>
     <p class="muted">This script remains unchanged when the serving mode, GAM connection, placements, native demand, or configuration version changes.</p>
     <code class="installation-code">{{ $site->installationCode() }}</code>
 </article>
 <article>
-    <p class="eyebrow">Static configuration</p><h3>Delivery controls</h3>
+    <h3>Delivery controls</h3>
     <p class="muted">Runtime changes publish Production automatically for active websites. Changes to inactive websites are saved and published together on first activation. Operations confirms the separate Cloudflare Pages deployment.</p>
     <form class="inline-form" method="POST" action="{{ route('admin.sites.config.publish', $site) }}">@csrf<select class="hm-input" name="environment"><option>PREVIEW</option><option>TEST</option><option selected>PRODUCTION</option></select><button class="hm-button-primary">Force republish</button></form>
     <form class="inline-form" method="GET" target="_blank" action="{{ route('admin.sites.config.preview', $site) }}"><select class="hm-input" name="environment"><option>PREVIEW</option><option>TEST</option><option>PRODUCTION</option></select><button class="hm-button-secondary">Preview JSON</button></form>
@@ -28,7 +28,7 @@
 
 <section class="detail-grid">
 <article>
-    <p class="eyebrow">Unified supply-chain identity</p><h3>Seller declarations</h3>
+    <h3>Seller declarations</h3>
     <p class="muted">Seller lifecycle, review, sellers.json preview, Ads.txt relationships, and schain findings are managed together in the Supply Chain Control Center.</p>
     @foreach($sellerDeclarations as $seller)<p><strong>{{ $seller->seller_id }}</strong> · {{ $seller->seller_type }} · <x-status-badge :status="$seller->status" /> · <x-status-badge :status="$seller->review_status" /></p>@endforeach
     @if(auth()->user()->hasPermission('supply_chain.sellers.view'))<a class="hm-button-secondary button-link" href="{{ route('admin.compliance.sellers.index') }}">Open Sellers Control Center</a>@endif
@@ -37,7 +37,7 @@
 
 <section class="detail-grid">
 <article>
-    <p class="eyebrow">Ad unit catalog</p><h3>Create local GAM inventory</h3>
+    <h3>Create local GAM inventory</h3>
     <form class="form-stack" method="POST" action="{{ route('admin.sites.inventory.ad-units.store', $site) }}">@csrf
         <label>Name<input class="hm-input" name="name" required></label><label>Code<input class="hm-input" name="code" placeholder="article_top" required></label>
         <label>Sizes<input class="hm-input" name="sizes_text" placeholder="300x250,336x280,fluid" required></label><label>Description<textarea class="hm-input" name="description"></textarea></label>
@@ -47,7 +47,7 @@
 </article>
 <article>
     @php($placementPresets = app(\App\Services\Inventory\PlacementPresetCatalog::class)->choices())
-    <p class="eyebrow">Simple placement builder</p><h3>Create a placement in seconds</h3>
+    <h3>Create a placement in seconds</h3>
     <p class="muted">Choose what the ad should look like. Horus fills in type, format, sizes, responsive mapping, and safe defaults automatically. Auto-mount formats do not need a publisher placeholder.</p>
     <form class="form-stack" method="POST" action="{{ route('admin.sites.inventory.placements.simple', $site) }}" id="simple-placement-form">@csrf
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.7rem">
@@ -97,7 +97,7 @@
 
     @if($site->placements->isNotEmpty())
         <div style="margin-top:1.1rem;border-top:1px solid rgba(255,255,255,.08);padding-top:.9rem">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap"><div><p class="eyebrow">Ready inventory</p><h3 style="margin:.1rem 0">Current placements</h3></div><a class="hm-button-primary button-link" href="{{ route('admin.demand.quick.create') }}">Use in Quick Monetize</a></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap"><div><h3 style="margin:.1rem 0">Current placements</h3></div><a class="hm-button-primary button-link" href="{{ route('admin.demand.quick.create') }}">Use in Quick Monetize</a></div>
             @foreach($site->placements as $placement)
                 <p><strong>{{ $placement->code }}</strong> · {{ $placement->type->value }} · <x-status-badge :status="$placement->status" /> @if($placement->sizes->contains(fn($size) => $size->device->value !== 'ALL' || $size->min_viewport_width !== null)) · Responsive @endif</p>
             @endforeach
@@ -108,7 +108,7 @@
 
 <section class="detail-grid">
 <article>
-    <p class="eyebrow">Delivery settings</p><h3>Loader and GPT</h3>
+    <h3>Loader and GPT</h3>
     <form class="form-stack" method="POST" action="{{ route('admin.sites.config.update', $site) }}">@csrf @method('PUT')
         <label>Loader release<select class="hm-input" name="loader_release_id"><option value="">Active default</option>@foreach($loaderReleases as $release)<option value="{{ $release->id }}" @selected($site->siteConfig?->loader_release_id === $release->id)>{{ $release->version }}{{ $release->is_active ? ' · active' : '' }}</option>@endforeach</select></label>
         <label>GPT tag version<select class="hm-input" name="tag_version_id"><option value="">Active default</option>@foreach($tagVersions as $tag)<option value="{{ $tag->id }}" @selected($site->siteConfig?->tag_version_id === $tag->id)>{{ $tag->version }}{{ $tag->is_active ? ' · active' : '' }}</option>@endforeach</select></label>

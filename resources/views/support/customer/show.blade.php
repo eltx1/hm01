@@ -12,7 +12,7 @@
 </section>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Public conversation</p><h2>Ticket thread</h2></div></div>
+    <div class="workspace-heading"><div><h2>Ticket thread</h2></div></div>
     <div class="support-thread">
     @foreach($ticket->publicMessages as $message)
         <section class="support-message {{ $message->author?->organization_id === $ticket->organization_id ? 'support-message-customer' : 'support-message-horus' }}">

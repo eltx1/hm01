@@ -20,6 +20,33 @@ final class Money
         return ($negative ? '-' : '').$whole.'.'.$fraction;
     }
 
+    /** Short display form: "$1,284.50" for US dollars, "EUR 1,284.50" otherwise. */
+    public static function display(int $minor, string $currency = 'USD'): string
+    {
+        $currency = strtoupper($currency);
+        $amount = self::formatMinor($minor);
+        if ($currency !== 'USD') {
+            return $currency.' '.$amount;
+        }
+
+        return str_starts_with($amount, '-') ? '-$'.substr($amount, 1) : '$'.$amount;
+    }
+
+    /** Compact count: 950, 12.4K, 3.2M. */
+    public static function compactCount(int $value): string
+    {
+        $abs = abs($value);
+        foreach ([[1_000_000_000, 'B'], [1_000_000, 'M'], [1_000, 'K']] as [$size, $suffix]) {
+            if ($abs >= $size) {
+                $scaled = $value / $size;
+
+                return rtrim(rtrim(number_format($scaled, abs($scaled) >= 100 ? 0 : 1, '.', ''), '0'), '.').$suffix;
+            }
+        }
+
+        return number_format($value);
+    }
+
     public static function decimalToMinor(string|int $value): int
     {
         $normalized = trim((string) $value);

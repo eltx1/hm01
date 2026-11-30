@@ -2,7 +2,7 @@
 @section('title', 'Add mobile app')
 @section('heading', 'Add mobile app')
 @section('content')
-<section class="hero"><div><p class="eyebrow">Mobile apps</p><h2>Connect your store listing</h2><p>Supported stores: {{ implode(', ', config('mobile-apps.stores')) }}.</p></div></section>
+<section class="hero"><div><h2>Connect your store listing</h2><p>Supported stores: {{ implode(', ', config('mobile-apps.stores')) }}.</p></div></section>
 <article class="workspace-section ui-form-surface"><form class="form-stack" method="post" action="{{ route($prefix.'.store') }}">@csrf
 @if($publishers->isNotEmpty())<label>Publisher<select class="hm-input" name="publisher_id" required>@foreach($publishers as $publisher)<option value="{{ $publisher->id }}">{{ $publisher->display_name }}</option>@endforeach</select></label>@endif
 <label>App name<input class="hm-input" name="name" value="{{ old('name') }}" maxlength="255" required></label>

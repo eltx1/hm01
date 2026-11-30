@@ -5,7 +5,7 @@
 @include('account._tabs')
 
 <section class="workspace-section" aria-labelledby="two-factor-setup-heading">
-    <div class="workspace-heading"><div><p class="eyebrow">Authenticator setup</p><h2 id="two-factor-setup-heading">Connect your authenticator</h2><p class="muted" id="two-factor-setup-help">Add the secret to a TOTP authenticator, then enter or paste the current six-digit code. Do not share this secret.</p></div></div>
+    <div class="workspace-heading"><div><h2 id="two-factor-setup-heading">Connect your authenticator</h2><p class="muted" id="two-factor-setup-help">Add the secret to a TOTP authenticator, then enter or paste the current six-digit code. Do not share this secret.</p></div></div>
     <article>
         <div class="secret-box"><code id="account-two-factor-secret">{{ $secret }}</code> <button class="text-button" type="button" data-copy-target="account-two-factor-secret" data-copy-label="Copy secret">Copy secret</button></div>
         <details><summary>Authenticator provisioning URI</summary><code class="breakable" id="account-two-factor-uri">{{ $provisioningUri }}</code><button class="text-button" type="button" data-copy-target="account-two-factor-uri" data-copy-label="Copy provisioning URI">Copy provisioning URI</button></details>

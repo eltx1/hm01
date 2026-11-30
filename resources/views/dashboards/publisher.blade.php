@@ -1,169 +1,146 @@
 @extends('layouts.admin')
 @section('title', 'Dashboard')
 @section('heading', 'Dashboard')
-@section('content')
 @php
+    $canMoney = auth()->user()->hasPermission('finance.publisher.view_own');
+    $canSites = auth()->user()->hasPermission('sites.view');
+    $reportsRoute = auth()->user()->hasPermission('reporting.publisher.view') ? 'publisher.reporting.index' : 'publisher.finance.overview';
+    $currency = $reporting['canonical_currency'];
+    $primary = $reporting['primary'];
+    $money = fn (int $minor): string => \App\Support\Money::display($minor, $currency);
     $activeContract = $publisher->contracts->first(fn ($contract) => $contract->status === \App\Enums\ContractStatus::Active);
     $activeSites = $publisher->sites->where('status', \App\Enums\SiteStatus::Active)->count();
     $pendingSites = $publisher->sites->whereIn('status', [\App\Enums\SiteStatus::PendingVerification, \App\Enums\SiteStatus::PendingReview])->count();
-    $money = $reporting['primary'];
-    $currency = $reporting['canonical_currency'];
+    // Websites with earnings first (best first), then the rest, newest first.
+    $earningsBySite = collect($home['sites'] ?? [])->keyBy('site_id');
+    $siteRows = $publisher->sites
+        ->sortByDesc(fn ($site) => [$earningsBySite->get($site->id)['earnings_minor'] ?? -1, $site->created_at?->timestamp ?? 0])
+        ->values()->take(6);
 @endphp
+@section('heading-actions')
+    @if($home)<span class="muted">Last 30 days</span>@endif
+    @if($canMoney || auth()->user()->hasPermission('reporting.publisher.view'))<a class="hm-button-secondary" href="{{ route($reportsRoute) }}"><x-ui-icon name="chart" />Reports &amp; earnings</a>@endif
+@endsection
+@section('content')
 
-<section class="hero publisher-home-hero">
-    <div>
-        <p class="eyebrow">Publisher home</p>
-        <h2>{{ $publisher->display_name }}</h2>
-        <p>See your earnings, check your websites, and fix anything that needs attention from one place.</p>
-        <div class="status-row">
-            <x-status-badge :status="$publisher->status" />
-            @if(auth()->user()->hasPermission('finance.publisher.view_own'))
-                <a class="hm-button-primary button-link" href="{{ route('publisher.finance.overview') }}">View reports &amp; earnings</a>
-            @endif
-            @if(auth()->user()->hasPermission('sites.view'))
-                <a class="hm-button-secondary button-link" href="{{ route('publisher.sites.index') }}">Manage websites</a>
-            @endif
+@if($actionItems !== [])
+    <section class="overview-alerts" aria-label="Needs your attention">
+        @foreach($actionItems as $item)
+            <a @class(['overview-alert', 'is-danger' => $item['severity'] === 'danger']) href="{{ route($item['route'], $item['parameters']) }}">
+                <x-ui-icon name="info" />
+                <span><strong>{{ $item['label'] }}</strong> · {{ $item['description'] }}</span>
+                <b>Fix this</b>
+            </a>
+        @endforeach
+    </section>
+@endif
+
+@if($home)
+    <section class="stat-strip" aria-label="Key figures">
+        <div class="stat">
+            <span class="stat-label">Earnings · last 30 days</span>
+            <strong class="stat-value is-money">{{ $money($home['earnings_minor']) }}</strong>
+            <span class="stat-foot"><x-delta :change="$home['earnings_change']" />@if($home['earnings_change'] !== null) vs previous 30 days @elseif($home['has_estimates']) Includes estimates @endif</span>
         </div>
-    </div>
-</section>
+        <div class="stat">
+            <span class="stat-label">Today so far</span>
+            <strong class="stat-value">{{ $money((int) $primary['today_estimated_earnings_minor']) }}</strong>
+            <span class="stat-foot">@if($primary['today_available']){{ $primary['today_impressions'] === null ? 'Impressions unavailable' : \App\Services\Reporting\PerformanceMetrics::display('impressions', $primary['today_impressions']).' impressions so far' }} · estimated @else Waiting for today’s report @endif</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">eCPM</span>
+            <strong class="stat-value">{{ $home['ecpm_minor'] === null ? '—' : $money($home['ecpm_minor']) }}</strong>
+            <span class="stat-foot"><x-delta :change="$home['ecpm_change']" />@if($home['ecpm_minor'] !== null) Earnings per 1,000 impressions @endif</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Impressions</span>
+            <strong class="stat-value">{{ $home['impressions'] === null ? '—' : \App\Support\Money::compactCount($home['impressions']) }}</strong>
+            <span class="stat-foot"><x-delta :change="$home['impressions_change']" />@if($home['impressions'] === null) Not reported by every source @endif</span>
+        </div>
+    </section>
+@endif
 
-<section class="workspace-section" aria-labelledby="publisher-start-heading">
-    <div class="workspace-heading">
-        <div><p class="eyebrow">Start here</p><h2 id="publisher-start-heading">What do you want to do?</h2></div>
-    </div>
-    <div class="task-launcher">
-        @if(auth()->user()->hasPermission('finance.publisher.view_own'))
-        <a class="task-card" href="{{ route('publisher.finance.overview') }}">
-            <strong>Reports &amp; earnings</strong>
-            <span>Today, this month, statements and payouts.</span>
-            <b>Open reports →</b>
-        </a>
-        @endif
-        @if(auth()->user()->hasPermission('sites.view'))
-        <a class="task-card" href="{{ route('publisher.sites.index') }}">
-            <strong>Websites</strong>
-            <span>Add a site, check its status, or copy installation codes.</span>
-            <b>Manage websites →</b>
-        </a>
-        <a class="task-card" href="{{ route('publisher.monetization.index') }}">
-            <strong>Monetization health</strong>
-            <span>See whether ads can serve and exactly what needs fixing.</span>
-            <b>Check health →</b>
-        </a>
-        @endif
-        @if(auth()->user()->hasPermission('support.tickets.view_own'))
-        <a class="task-card" href="{{ route('support.tickets.index') }}">
-            <strong>Get help</strong>
-            <span>Open or follow a support request without hunting through settings.</span>
-            <b>Open support →</b>
-        </a>
-        @endif
-    </div>
-</section>
-
-<section class="action-center" aria-labelledby="publisher-action-center-heading">
-    <div class="workspace-heading">
-        <div><p class="eyebrow">Needs your attention</p><h2 id="publisher-action-center-heading">Next actions</h2></div>
-        <x-status-badge :status="$actionItems === [] ? 'HEALTHY' : 'PENDING'" />
-    </div>
-    @if($actionItems === [])
-        <article class="calm-state"><h3>Nothing needs your attention right now</h3><p class="muted">Your current Publisher workflows have no unresolved action.</p></article>
+<div class="overview-grid">
+    @if($home)
+        <article class="overview-card" aria-labelledby="earnings-chart-heading">
+            <div class="overview-card-header">
+                <h2 id="earnings-chart-heading">Daily earnings</h2>
+                <p>{{ \Carbon\CarbonImmutable::parse($home['from'])->format('M j') }} – today · {{ $currency }}@if($home['has_estimates']) · includes estimates @endif</p>
+            </div>
+            @if($home['available'])
+                <x-earnings-chart :series="$home['series']" :currency="$currency" />
+            @else
+                <x-empty-state title="No earnings yet" description="Your daily earnings appear here once your websites start showing ads." />
+            @endif
+        </article>
     @else
-        <div class="action-center-grid">
-            @foreach($actionItems as $item)
-                <a href="{{ route($item['route'], $item['parameters']) }}" class="action-card action-card-{{ $item['severity'] }}">
-                    <span class="action-count">{{ $item['count'] }}</span>
-                    <div><h3>{{ $item['label'] }}</h3><p>{{ $item['description'] }}</p><span class="section-anchor">Fix this →</span></div>
-                </a>
-            @endforeach
+        <article class="overview-card">
+            <div class="overview-card-header"><h2>Websites</h2><p>{{ $activeSites }} active · {{ $pendingSites }} pending</p></div>
+            <p class="muted">Earnings are not available to your role. Ask your account owner for access.</p>
+        </article>
+    @endif
+
+    <article class="overview-card" aria-labelledby="payments-heading">
+        <div class="overview-card-header">
+            <h2 id="payments-heading">Payments</h2>
+            @if($canMoney)<a class="section-anchor" href="{{ route('publisher.finance.statements.index') }}">Statements</a>@endif
+        </div>
+        @if($canMoney)
+            <div class="stat payments-balance">
+                <span class="stat-label">Balance due</span>
+                <strong class="stat-value is-money">{{ $money((int) $primary['statement_balance_due_minor']) }}</strong>
+                <span class="stat-foot">From your latest finalized statement</span>
+            </div>
+        @endif
+        <ul class="overview-list">
+            @if($canMoney)
+                <li><a href="{{ route('publisher.finance.payment-method.edit') }}"><span><strong>Payment method</strong><small>{{ $publisher->paymentProfile ? \App\Support\DisplayLabel::from((string) $publisher->paymentProfile->payment_method).' · '.$publisher->paymentProfile->currency : 'Add your payout details' }}</small></span><x-status-badge :status="$publisher->paymentProfile?->verification_status?->value ?? 'INCOMPLETE'" /></a></li>
+                @foreach($reporting['statements']->take(2) as $statement)
+                    <li><a href="{{ route('publisher.finance.statements.show', $statement['id']) }}"><span><strong>{{ preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $statement['period_key']) ? \Carbon\CarbonImmutable::createFromFormat('!Y-m', $statement['period_key'])->format('F Y') : $statement['period_key'] }}</strong><small>{{ $statement['statement_number'] }} · {{ $money((int) $statement['balance_due_minor']) }} due</small></span><x-status-badge :status="$statement['status']" /></a></li>
+                @endforeach
+            @endif
+            @if(auth()->user()->hasPermission('contracts.view'))
+                <li><a href="{{ route('publisher.contracts.index') }}"><span><strong>Commercial terms</strong><small>{{ $activeContract?->contract_reference ?: 'No active terms yet' }}</small></span><x-status-badge :status="$activeContract?->status?->value ?: 'PENDING'" /></a></li>
+            @endif
+        </ul>
+        @if(($reporting['legacy_currency_count'] ?? 0) > 0)
+            <p class="muted table-note">Figures are in {{ $currency }}. Older records in other currencies stay in Statements.</p>
+        @endif
+    </article>
+</div>
+
+<article class="overview-card workspace-section" aria-labelledby="websites-heading">
+    <div class="overview-card-header">
+        <h2 id="websites-heading">Websites</h2>
+        <p>{{ $activeSites }} active · {{ $pendingSites }} pending @if($canSites)· <a class="section-anchor" href="{{ route('publisher.sites.index') }}">All websites</a>@endif</p>
+    </div>
+    @if($siteRows->isEmpty())
+        <x-empty-state title="No websites yet" description="Add your first website to start earning.">
+            @if(auth()->user()->hasPermission('sites.manage'))<a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">Add website</a>@endif
+        </x-empty-state>
+    @else
+        <div class="table-wrap" role="region" aria-label="Your websites" tabindex="0">
+            <table class="overview-table">
+                <thead><tr>
+                    <th scope="col">Website</th>
+                    @if($home)<th scope="col" class="numeric">Earnings · 30 days</th><th scope="col" class="numeric hide-phone">Change</th>@endif
+                    <th scope="col">Status</th>
+                </tr></thead>
+                <tbody>
+                @foreach($siteRows as $site)
+                    @php($figures = $earningsBySite->get($site->id))
+                    <tr>
+                        <th scope="row">@if($canSites)<a href="{{ route('publisher.sites.show', $site) }}">{{ $site->primary_domain }}</a>@else{{ $site->primary_domain }}@endif<span class="table-note">{{ $site->display_name }}</span></th>
+                        @if($home)
+                            <td class="money">{{ $figures ? $money($figures['earnings_minor']) : '—' }}</td>
+                            <td class="money hide-phone">@if($figures && $figures['change'] !== null)<x-delta :change="$figures['change']" />@else<span class="muted">—</span>@endif</td>
+                        @endif
+                        <td><x-status-badge :status="$site->status" /></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
         </div>
     @endif
-</section>
-
-<section class="metric-grid publisher-key-metrics" aria-label="Publisher USD summary">
-    <article>
-        <p class="eyebrow">Today · estimated</p>
-        <strong class="metric">{{ $currency }} {{ \App\Support\Money::formatMinor((int) $money['today_estimated_earnings_minor']) }}</strong>
-        <span class="muted">{{ $money['today_available'] ? ($money['today_impressions'] === null ? 'Impressions unavailable' : \App\Services\Reporting\PerformanceMetrics::display('impressions', $money['today_impressions']).' impressions so far') : 'Waiting for today’s report' }}</span>
-    </article>
-    <article>
-        <p class="eyebrow">This month · finalized</p>
-        <strong class="metric">{{ $currency }} {{ \App\Support\Money::formatMinor((int) $money['finalized_earnings_minor']) }}</strong>
-        <span class="muted">Your finalized contractual earnings</span>
-    </article>
-    <article>
-        <p class="eyebrow">Statement balance</p>
-        <strong class="metric">{{ $currency }} {{ \App\Support\Money::formatMinor((int) $money['statement_balance_due_minor']) }}</strong>
-        <span class="muted">Latest finalized USD statement</span>
-    </article>
-    <article>
-        <p class="eyebrow">Impressions this month</p>
-        <strong class="metric">{{ $reporting['impressions'] === null ? 'Unavailable' : \App\Services\Reporting\PerformanceMetrics::display('impressions', $reporting['impressions']) }}</strong>
-        <span class="muted">Finalized USD reporting data</span>
-    </article>
-</section>
-
-@if(($reporting['legacy_currency_count'] ?? 0) > 0)
-    <p class="muted workspace-note">Your dashboard uses {{ $currency }} as the standard reporting currency. Older records in other currencies remain available in Statements for accounting history.</p>
-@endif
-
-<section class="split-grid publisher-home-grid">
-    <article>
-        <div class="workspace-heading">
-            <div><p class="eyebrow">Your websites</p><h2>{{ $activeSites }} active · {{ $pendingSites }} pending</h2></div>
-            @if(auth()->user()->hasPermission('sites.view'))<a class="section-anchor" href="{{ route('publisher.sites.index') }}">All websites →</a>@endif
-        </div>
-        <div class="compact-list">
-            @forelse($publisher->sites->take(5) as $site)
-                <a class="compact-row" href="{{ route('publisher.sites.show', $site) }}">
-                    <div><strong>{{ $site->display_name }}</strong><p>{{ $site->primary_domain }}</p></div>
-                    <div class="row-status"><x-status-badge :status="$site->status" /><span class="section-anchor">Open →</span></div>
-                </a>
-            @empty
-                <x-empty-state title="No websites yet" description="Add your first website to start monetization setup.">
-                    @if(auth()->user()->hasPermission('sites.manage'))<a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">Add website</a>@endif
-                </x-empty-state>
-            @endforelse
-        </div>
-    </article>
-
-    <article>
-        <div class="workspace-heading"><div><p class="eyebrow">Account setup</p><h2>Payments &amp; commercial terms</h2></div></div>
-        @if(auth()->user()->hasPermission('finance.publisher.view_own'))
-        <a class="compact-row" href="{{ route('publisher.finance.payment-method.edit') }}">
-            <div><strong>Payment method</strong><p>{{ $publisher->paymentProfile ? $publisher->paymentProfile->payment_method.' · '.$publisher->paymentProfile->currency : 'Add your payout details' }}</p></div>
-            <x-status-badge :status="$publisher->paymentProfile?->verification_status?->value ?? 'INCOMPLETE'" />
-        </a>
-        @else
-        <div class="compact-row">
-            <div><strong>Payment method</strong><p>Payment details are not available to this role.</p></div>
-        </div>
-        @endif
-        @if(auth()->user()->hasPermission('contracts.view'))
-        <a class="compact-row" href="{{ route('publisher.contracts.index') }}">
-            <div><strong>Commercial terms</strong><p>{{ $activeContract?->contract_reference ?: 'No active terms' }}</p></div>
-            <x-status-badge :status="$activeContract?->status?->value ?: 'PENDING'" />
-        </a>
-        @endif
-    </article>
-</section>
-
-@if(auth()->user()->hasPermission('finance.publisher.view_own'))
-<article class="workspace-section">
-    <div class="workspace-heading">
-        <div><p class="eyebrow">Recent accounting</p><h2>Latest USD statements</h2></div>
-        <a class="section-anchor" href="{{ route('publisher.finance.statements.index') }}">All statements →</a>
-    </div>
-    <div class="compact-list">
-        @forelse($reporting['statements']->take(3) as $statement)
-            <a class="compact-row" href="{{ route('publisher.finance.statements.show', $statement['id']) }}">
-                <div><strong>{{ $statement['statement_number'] }}</strong><p>{{ $statement['period_key'] }} · {{ $statement['currency'] }} {{ \App\Support\Money::formatMinor((int) $statement['balance_due_minor']) }} due</p></div>
-                <x-status-badge :status="$statement['status']" />
-            </a>
-        @empty
-            <p class="muted">Statements appear here after a financial period is finalized.</p>
-        @endforelse
-    </div>
 </article>
-@endif
 @endsection

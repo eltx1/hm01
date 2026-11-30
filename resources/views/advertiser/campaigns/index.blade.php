@@ -10,7 +10,7 @@
     <article><p class="eyebrow">Account status</p><x-status-badge :status="$advertiser->status" /></article>
 </section>
 <article>
-    <div class="section-heading"><div><p class="eyebrow">Campaign workspace</p><h2>Your campaigns</h2></div></div>
+    <div class="section-heading"><div><h2>Your campaigns</h2></div></div>
     @if($campaigns->count() === 0)
         <x-empty-state title="No campaigns yet" description="Campaign drafts define budget, pricing, targeting, and sites before Horus Media review.">
             @if($campaignCreationEnabled)<a class="hm-button-primary" href="{{ route('advertiser.campaigns.create') }}">Create your first campaign</a>@endif
@@ -26,7 +26,7 @@
     @endif
 </article>
 <section class="detail-grid">
-<article id="billing"><p class="eyebrow">Billing</p><h2>Billing profile</h2><p class="muted">Keep invoice details current. Validation errors preserve the values you entered.</p><form class="form-stack" method="POST" action="{{ route('advertiser.billing-profile.store') }}">@csrf
+<article id="billing"><h2>Billing profile</h2><p class="muted">Keep invoice details current. Validation errors preserve the values you entered.</p><form class="form-stack" method="POST" action="{{ route('advertiser.billing-profile.store') }}">@csrf
 <label for="billing-legal-name">Legal name<input id="billing-legal-name" class="hm-input" name="legal_name" value="{{ old('legal_name', $advertiser->legal_name) }}" required autocomplete="organization"></label>
 <label for="billing-email">Billing email<input id="billing-email" class="hm-input" type="email" name="billing_email" value="{{ old('billing_email', $advertiser->billing_email) }}" required autocomplete="email" inputmode="email"></label>
 <div class="form-grid">
@@ -40,7 +40,7 @@
 <label for="billing-terms">Payment terms days<input id="billing-terms" class="hm-input" type="number" min="0" max="365" name="payment_terms_days" value="{{ old('payment_terms_days', 0) }}"></label>
 </div>
 <input type="hidden" name="is_default" value="1"><button class="hm-button-secondary" type="submit" data-submitting-label="Saving…">Save billing profile</button></form></article>
-<article id="invoices"><p class="eyebrow">Documents</p><h2>Invoices</h2>
+<article id="invoices"><h2>Invoices</h2>
 @if($invoices->count() === 0)
     <x-empty-state title="No invoices yet" description="Invoices appear here after eligible campaigns are approved and billed." />
 @else

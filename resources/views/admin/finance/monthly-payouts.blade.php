@@ -49,7 +49,7 @@
     </section>
 
     <article class="workspace-section">
-        <div class="workspace-heading"><div><p class="eyebrow">One row per publisher</p><h2>Publisher payouts for {{ $monthLabel($summary['month']) }}</h2></div></div>
+        <div class="workspace-heading"><div><h2>Publisher payouts for {{ $monthLabel($summary['month']) }}</h2></div></div>
         <div class="table-wrap" role="region" aria-label="Publisher payouts for {{ $monthLabel($summary['month']) }}" tabindex="0">
             <table>
                 <caption class="sr-only">Gross revenue, publisher net earnings and Horus commission per publisher</caption>

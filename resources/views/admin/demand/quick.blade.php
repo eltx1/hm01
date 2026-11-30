@@ -16,7 +16,6 @@
 
 <section class="hero workspace-section">
     <div>
-        <p class="eyebrow">Provider-agnostic Direct Demand</p>
         <h2>Paste the tag. Horus handles the wiring.</h2>
         <p>Horus can create the placement and wire Direct Demand in one transaction. The tag may come from Google Ad Manager / AdX or another reviewed ad provider; the inventory surface is not tied to a demand network.</p>
         <div class="status-row">
@@ -34,7 +33,6 @@
 
 @if($hasBlockingReason)
     <article class="workspace-section">
-        <p class="eyebrow">Activation blocked</p>
         <h2>Quick Monetize is paused safely</h2>
         @foreach($blockingReasons as $reason)
             <p class="error">{{ $reason }}</p>
@@ -45,7 +43,6 @@
 
 @if(session('quick_account_id'))
     <article class="workspace-section">
-        <p class="eyebrow">Configuration saved · delivery pending</p>
         <h2>Production configuration queued</h2>
         <p class="muted">The placement, provider isolation policy, publisher demand account and Direct Demand mappings were created or updated atomically.</p>
         <p class="muted">Saved does not mean live. The placement becomes available to visitors after the queued configuration reaches the CDN. Check delivery status before testing an ad.</p>
@@ -65,7 +62,6 @@
 <article class="workspace-section">
     <div class="workspace-heading">
         <div>
-            <p class="eyebrow">Website · surface · tag</p>
             <h2>Activate an ad</h2>
         </div>
     </div>

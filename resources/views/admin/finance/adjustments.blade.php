@@ -3,9 +3,9 @@
 @section('heading', 'Revenue Adjustments')
 @section('content')
 @include('admin.finance._tabs')
-<section class="hero"><div><p class="eyebrow">Maker-checker adjustments</p><h2>Explicit Publisher and Horus impact</h2><p>Adjustments use integer minor units, the selected period currency, a documented reason, and a different actor for approval or rejection.</p></div></section>
+<section class="hero"><div><h2>Explicit Publisher and Horus impact</h2><p>Adjustments use integer minor units, the selected period currency, a documented reason, and a different actor for approval or rejection.</p></div></section>
 @if(auth()->user()->hasPermission('finance.adjustments.create'))
-<article class="workspace-section"><div class="workspace-heading"><div><p class="eyebrow">New adjustment</p><h2>Create pending adjustment</h2></div></div><form method="post" action="{{ route('admin.finance.adjustments.store') }}" class="form-grid">@csrf
+<article class="workspace-section"><div class="workspace-heading"><div><h2>Create pending adjustment</h2></div></div><form method="post" action="{{ route('admin.finance.adjustments.store') }}" class="form-grid">@csrf
     <label>Financial period<select name="financial_period_id" required>@foreach($periods as $period)<option value="{{ $period->id }}">{{ $period->period_key }} · {{ $period->currency }}</option>@endforeach</select></label>
     <label>Publisher<select name="publisher_id"><option value="">No Publisher scope</option>@foreach($publishers as $publisher)<option value="{{ $publisher->id }}">{{ $publisher->display_name }}</option>@endforeach</select></label>
     <label>Website<select name="site_id"><option value="">No website scope</option>@foreach($sites as $site)<option value="{{ $site->id }}">{{ $site->publisher?->display_name }} · {{ $site->display_name }}</option>@endforeach</select></label>

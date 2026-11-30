@@ -15,7 +15,6 @@
         <aside class="auth-context" aria-label="Horus Media product identity">
             <div class="auth-context-content">
                 <x-brand.emblem class="auth-context-emblem" />
-                <p class="eyebrow">Premium programmatic media marketplace</p>
                 <h2>See the market.<span>Shape the outcome.</span></h2>
                 <p class="auth-context-lead">One secure workspace for publisher monetization, advertiser operations, reporting, privacy readiness, and controlled delivery.</p>
                 <ul class="auth-context-points" aria-label="Control Plane capabilities">

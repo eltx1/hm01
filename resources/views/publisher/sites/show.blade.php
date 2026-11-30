@@ -43,7 +43,7 @@
 
 @if(auth()->user()->hasPermission('inventory.view'))
 <article id="inventory" class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Inventory lifecycle</p><h2>Ad units and placements</h2></div><a class="hm-button-primary button-link" href="{{ route('admin.sites.inventory.index', $site) }}">Manage inventory</a></div>
+    <div class="workspace-heading"><div><h2>Ad units and placements</h2></div><a class="hm-button-primary button-link" href="{{ route('admin.sites.inventory.index', $site) }}">Manage inventory</a></div>
     <div class="health-grid"><div><span class="muted">Ad units</span><strong class="metric-small">{{ $site->adUnits->count() }}</strong></div><div><span class="muted">Placements</span><strong class="metric-small">{{ $site->placements->count() }}</strong></div><div><span class="muted">Estimated pageviews</span><strong class="metric-small">{{ number_format($site->estimated_monthly_pageviews) }}</strong></div></div>
 </article>
 @endif
@@ -57,13 +57,13 @@
 
 <section id="serving" class="detail-grid workspace-section">
     <article>
-        <p class="eyebrow">Publisher installation</p><h2>One permanent loader</h2>
+        <h2>One permanent loader</h2>
         <p class="muted">Serving mode and demand configuration can change without asking the publisher to replace this code. Install it once in the global/site-wide page template so it loads on every page you want Horus to monetize; a homepage-only or page-builder-only insertion will not cover other URLs.</p>
         <code class="installation-code">{{ $site->installationCode() }}</code>
         <dl><dt>Serving mode</dt><dd>{{ $site->serving_mode->value }}</dd><dt>Revenue share</dt><dd>{{ $site->default_revenue_share_percent }}%</dd><dt>Immediate pause</dt><dd>{{ $site->siteConfig?->immediate_pause ? 'Enabled' : 'Disabled' }}</dd></dl>
     </article>
     <article>
-        <p class="eyebrow">Operational controls</p><h2>Serving</h2>
+        <h2>Serving</h2>
         @if(auth()->user()->hasPermission('sites.serving.manage'))
             <form method="POST" action="{{ route('admin.sites.serving-mode', $site) }}" class="form-stack">@csrf<label>Serving mode<select class="hm-input" name="serving_mode">@foreach(\App\Enums\ServingMode::cases() as $mode)<option value="{{ $mode->value }}" @selected($site->serving_mode === $mode)>{{ $mode->value }}</option>@endforeach</select></label><label>Required reason<input class="hm-input" name="reason" required></label><button class="hm-button-secondary">Change serving mode</button></form>
             <form method="POST" action="{{ route('admin.sites.revenue-share', $site) }}" class="form-stack">@csrf<label>Revenue share percent<input class="hm-input" type="number" min="0" max="100" step=".01" name="revenue_share_percent" value="{{ $site->default_revenue_share_percent }}" required></label><label>Required reason<input class="hm-input" name="reason" required></label><button class="hm-button-secondary">Change revenue share</button></form>
@@ -73,7 +73,7 @@
 </section>
 
 <article id="gam" class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Google Ad Manager</p><h2>GAM routing</h2></div>@if($site->gamConnection && auth()->user()->hasPermission('gam.connections.view'))<a class="section-anchor" href="{{ route('admin.gam.connections.show', $site->gamConnection) }}">Connection details</a>@endif</div>
+    <div class="workspace-heading"><div><h2>GAM routing</h2></div>@if($site->gamConnection && auth()->user()->hasPermission('gam.connections.view'))<a class="section-anchor" href="{{ route('admin.gam.connections.show', $site->gamConnection) }}">Connection details</a>@endif</div>
     @if($site->gamConnection)
         <div class="compact-row"><div><strong>{{ $site->gamConnection->name }}</strong><p>Network {{ $site->gamConnection->network_code }} · {{ $site->gamConnection->driver }}</p></div><x-status-badge :status="$site->gamConnection->health_status" /></div>
     @else
@@ -82,24 +82,24 @@
 </article>
 
 <article id="prebid" class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Header bidding</p><h2>Prebid</h2></div>@if(auth()->user()->hasPermission('inventory.view'))<a class="section-anchor" href="{{ route('admin.sites.prebid.index', $site) }}">Manage Prebid</a>@endif</div>
+    <div class="workspace-heading"><div><h2>Prebid</h2></div>@if(auth()->user()->hasPermission('inventory.view'))<a class="section-anchor" href="{{ route('admin.sites.prebid.index', $site) }}">Manage Prebid</a>@endif</div>
     <div class="compact-row"><div><strong>{{ $site->prebid_enabled ? 'Enabled for this website' : 'Disabled for this website' }}</strong><p>{{ $site->bidderSiteMappings->where('enabled', true)->count() }} enabled bidder mappings; line-item setup remains centrally managed.</p></div><x-status-badge :status="$moduleHealth['prebid']['status']" /></div>
     @foreach($site->bidderSiteMappings as $mapping)<div class="compact-row"><div><strong>{{ $mapping->account->bidder->display_name ?? $mapping->account->name }}</strong><p>{{ $mapping->account->name }} · sequence {{ $mapping->sequence }}</p></div><x-status-badge :status="$mapping->enabled ? 'ACTIVE' : 'DISABLED'" /></div>@endforeach
 </article>
 
 <article id="native-demand" class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Monetization</p><h2>Direct Monetization</h2></div></div>
+    <div class="workspace-heading"><div><h2>Direct Monetization</h2></div></div>
     <div class="compact-row"><div><strong>{{ $site->native_demand_enabled ? 'Enabled for this website' : 'Disabled for this website' }}</strong><p>{{ $site->demandSites->where('is_enabled', true)->count() }} active mappings.</p></div><x-status-badge :status="$moduleHealth['native']['status']" /></div>
     @foreach($site->demandSites as $mapping)<div class="compact-row"><div><strong>{{ $mapping->account->network->name ?? $mapping->account->name }}</strong><p>{{ $mapping->account->name }} · {{ $mapping->integration_mode->value }} · sync {{ $mapping->sync_status->value }}</p></div><x-status-badge :status="$mapping->approval_status" /></div>@endforeach
 </article>
 
 <article id="configuration" class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Static runtime</p><h2>Configuration</h2></div>@if(auth()->user()->hasPermission('inventory.view'))<a class="section-anchor" href="{{ route('admin.sites.inventory.index', $site) }}#configuration">Manage configuration</a>@endif</div>
+    <div class="workspace-heading"><div><h2>Configuration</h2></div>@if(auth()->user()->hasPermission('inventory.view'))<a class="section-anchor" href="{{ route('admin.sites.inventory.index', $site) }}#configuration">Manage configuration</a>@endif</div>
     <div class="health-grid"><div><span class="muted">Configuration state</span><strong>{{ $site->siteConfig?->status ?: 'Not created' }}</strong></div><div><span class="muted">Production version</span><strong>{{ $productionVersion?->version ?: 'Not published' }}</strong></div><div><span class="muted">Delivery</span><x-status-badge :status="$productionVersion?->deliveryItem?->status?->value ?: 'PENDING'" /></div></div>
 </article>
 
 <article id="compliance" class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Domain evidence</p><h2>Compliance</h2></div></div>
+    <div class="workspace-heading"><div><h2>Compliance</h2></div></div>
     <p class="muted">Domain ownership and supply-chain evidence are managed together. @if(auth()->user()->hasPermission('supply_chain.ads_txt.view'))<a class="section-anchor" href="{{ route('admin.compliance.ads-txt.show', $site) }}">Open the Ads.txt Compliance Center</a>@endif</p>
     @foreach($site->domains as $domain)
         <div class="domain-card"><div class="compact-row"><div><strong>{{ $domain->domain }}</strong><p>{{ $domain->is_primary ? 'Primary authorized domain' : 'Authorized domain' }}</p></div><x-status-badge :status="$domain->verification_status" /></div>
@@ -108,18 +108,18 @@
 </article>
 
 <article id="health" class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Production evidence</p><h2>Health</h2></div>@if(auth()->user()->hasPermission('operations.view'))<a class="section-anchor" href="{{ route('admin.operations.index') }}">Operations</a>@endif</div>
+    <div class="workspace-heading"><div><h2>Health</h2></div>@if(auth()->user()->hasPermission('operations.view'))<a class="section-anchor" href="{{ route('admin.operations.index') }}">Operations</a>@endif</div>
     <div class="health-grid"><div><span class="muted">Latest synthetic probe</span><x-status-badge :status="$latestProbe?->status ?: 'UNKNOWN'" /><small>{{ $latestProbe?->observed_at ?: 'No probe recorded' }}</small></div><div><span class="muted">GAM connection</span><x-status-badge :status="$monetization['diagnostics']['gam_health'] ?: 'UNKNOWN'" /><small>Persisted health only</small></div><div><span class="muted">Static delivery</span><x-status-badge :status="$monetization['diagnostics']['static_delivery_status'] ?: 'PENDING'" /><small>Production v{{ $monetization['diagnostics']['production_config_version'] ?: '—' }}</small></div></div>
 </article>
 
 <section id="history" class="detail-grid workspace-section">
     <article>
-        <p class="eyebrow">Lifecycle</p><h2>Status and serving history</h2>
+        <h2>Status and serving history</h2>
         @foreach($site->statusHistory->sortByDesc('created_at') as $item)<div class="event"><strong>{{ $item->previous_status?->value ?? 'CREATED' }} → {{ $item->new_status->value }}</strong><span>{{ $item->created_at }} · {{ $item->reason }}</span></div>@endforeach
         @foreach($site->servingModeChanges->sortByDesc('created_at') as $item)<div class="event"><strong>{{ $item->previous_mode?->value ?? 'NONE' }} → {{ $item->new_mode->value }}</strong><span>{{ $item->created_at }} · {{ $item->reason }}</span></div>@endforeach
     </article>
     <article>
-        <p class="eyebrow">Review controls</p><h2>Decision and lifecycle actions</h2>
+        <h2>Decision and lifecycle actions</h2>
         @if(auth()->user()->hasPermission('sites.review'))
             @if($site->status === \App\Enums\SiteStatus::Draft && auth()->user()->hasRole(\App\Enums\RoleName::SuperAdmin->value))
                 <form method="POST" action="{{ route('admin.sites.force-activate', $site) }}" class="form-stack danger-zone">
@@ -146,11 +146,11 @@
 </section>
 
 @if(auth()->user()->hasPermission('sites.review'))
-<article class="workspace-section"><p class="eyebrow">Horus Media only</p><h2>Internal notes</h2><form method="POST" action="{{ route('admin.sites.notes.store', $site) }}" class="inline-form">@csrf<textarea class="hm-input" name="note" aria-label="Internal note" placeholder="Horus Media only" required></textarea><button class="hm-button-secondary">Add note</button></form>@foreach($site->notes->sortByDesc('created_at') as $note)<div class="event"><p>{{ $note->note }}</p><span>{{ $note->created_at }}</span></div>@endforeach</article>
+<article class="workspace-section"><h2>Internal notes</h2><form method="POST" action="{{ route('admin.sites.notes.store', $site) }}" class="inline-form">@csrf<textarea class="hm-input" name="note" aria-label="Internal note" placeholder="Horus Media only" required></textarea><button class="hm-button-secondary">Add note</button></form>@foreach($site->notes->sortByDesc('created_at') as $note)<div class="event"><p>{{ $note->note }}</p><span>{{ $note->created_at }}</span></div>@endforeach</article>
 @endif
 
 @if(auth()->user()->hasPermission('audit.view'))
-<article class="workspace-section"><p class="eyebrow">Immutable evidence</p><h2>Site audit events</h2>@forelse($auditEvents as $event)<div class="event"><strong>{{ str($event->event)->replace('.', ' ')->label() }}</strong><span>{{ $event->created_at }}</span></div>@empty<p class="muted">No site-specific audit events.</p>@endforelse</article>
+<article class="workspace-section"><h2>Site audit events</h2>@forelse($auditEvents as $event)<div class="event"><strong>{{ str($event->event)->replace('.', ' ')->label() }}</strong><span>{{ $event->created_at }}</span></div>@empty<p class="muted">No site-specific audit events.</p>@endforelse</article>
 @endif
 
 @else
@@ -195,7 +195,7 @@
 @if(auth()->user()->hasPermission('publisher.ads_txt.view'))
 <article id="ads-txt-setup" class="workspace-section publisher-ads-installation">
     <div class="workspace-heading">
-        <div><p class="eyebrow">One-time installation</p><h2>Copy the complete ads.txt block</h2></div>
+        <div><h2>Copy the complete ads.txt block</h2></div>
         <div class="status-row"><span class="status">{{ count($adsTxtInstallation['records']) }} records</span><button class="hm-button-primary" type="button" data-copy-target="site-ads-txt-installation">Copy all</button></div>
     </div>
     <p>Paste every line below into <code>{{ $adsTxtInstallation['ads_txt_url'] }}</code> in one update. Horus verifies only the two core HMP/HMS DIRECT records; the remaining active master and applicable demand records do not block ownership verification.</p>
@@ -213,18 +213,18 @@
 </article>
 @endif
 <section id="site-installation" class="detail-grid workspace-section">
-    <article><p class="eyebrow">Website</p><h2>Account details</h2><dl><dt>Language / country</dt><dd>{{ $site->language }} / {{ $site->country }}</dd><dt>Category</dt><dd>{{ $site->content_category }}</dd><dt>Monthly pageviews / users</dt><dd>{{ number_format($site->estimated_monthly_pageviews) }} / {{ number_format($site->estimated_monthly_users) }}</dd></dl></article>
-    <article><p class="eyebrow">Permanent installation</p><h2>One loader</h2><p class="muted">This code never changes when serving mode or demand configuration changes. Install it once in the global/site-wide page template so it loads on every page you want Horus to monetize; a homepage-only or page-builder-only insertion will not cover other URLs.</p><code class="installation-code">{{ $site->installationCode() }}</code><p>Installation status: <strong>{{ $site->status === \App\Enums\SiteStatus::Active ? 'Active' : 'Configuration pending' }}</strong></p></article>
+    <article><h2>Account details</h2><dl><dt>Language / country</dt><dd>{{ $site->language }} / {{ $site->country }}</dd><dt>Category</dt><dd>{{ $site->content_category }}</dd><dt>Monthly pageviews / users</dt><dd>{{ number_format($site->estimated_monthly_pageviews) }} / {{ number_format($site->estimated_monthly_users) }}</dd></dl></article>
+    <article><h2>One loader</h2><p class="muted">This code never changes when serving mode or demand configuration changes. Install it once in the global/site-wide page template so it loads on every page you want Horus to monetize; a homepage-only or page-builder-only insertion will not cover other URLs.</p><code class="installation-code">{{ $site->installationCode() }}</code><p>Installation status: <strong>{{ $site->status === \App\Enums\SiteStatus::Active ? 'Active' : 'Configuration pending' }}</strong></p></article>
 </section>
-<article id="domain-verification" class="workspace-section"><div class="section-heading"><div><p class="eyebrow">Authorized domains</p><h2>Ownership verification</h2></div></div>
+<article id="domain-verification" class="workspace-section"><div class="section-heading"><div><h2>Ownership verification</h2></div></div>
     @foreach($site->domains as $domain)<div class="domain-card"><div class="compact-row"><div><strong>{{ $domain->domain }}</strong><p>{{ $domain->is_primary ? 'Primary authorized domain' : 'Authorized domain' }}</p></div><x-status-badge :status="$domain->verification_status" /></div><p class="muted">Ownership is verified from the two Horus DIRECT records in this domain's live ads.txt file.</p>@if(auth()->user()->hasPermission('sites.manage'))<form method="POST" action="{{ route('publisher.sites.domains.verify', [$site, $domain]) }}" class="inline-form">@csrf<input type="hidden" name="method" value="ADS_TXT"><button class="hm-button-secondary">Verify ads.txt</button></form>@endif</div>@endforeach
     @if(auth()->user()->hasPermission('sites.manage'))<form method="POST" action="{{ route('publisher.sites.domains.store', $site) }}" class="inline-form">@csrf<input class="hm-input" name="domain" aria-label="Additional authorized domain" placeholder="additional.example.com" required><button class="hm-button-secondary">Add authorized domain</button></form>@endif
 </article>
-<article id="review-status" class="workspace-section"><p class="eyebrow">Review</p><h2>Submission status</h2>@forelse($site->reviews->sortByDesc('created_at') as $review)<div class="event"><div><strong>{{ $review->decision }}</strong><p>{{ $review->publisher_message }}</p></div><span>{{ $review->created_at }}</span></div>@empty<p class="muted">Waiting for successful ads.txt verification; submission is automatic.</p>@endforelse</article>
+<article id="review-status" class="workspace-section"><h2>Submission status</h2>@forelse($site->reviews->sortByDesc('created_at') as $review)<div class="event"><div><strong>{{ $review->decision }}</strong><p>{{ $review->publisher_message }}</p></div><span>{{ $review->created_at }}</span></div>@empty<p class="muted">Waiting for successful ads.txt verification; submission is automatic.</p>@endforelse</article>
 @endif
 @if(! $site->placements->contains(fn ($placement) => data_get($placement->metadata, 'responsive_bundle') === 'v1'))
     <section id="responsive-display-codes" class="workspace-section" aria-label="Responsive display installation codes">
-        <div class="workspace-heading"><div><p class="eyebrow">Ad codes</p><h2>Responsive Display codes</h2></div></div>
+        <div class="workspace-heading"><div><h2>Responsive Display codes</h2></div></div>
         <x-empty-state title="No Responsive Display codes yet" description="When Horus enables Responsive Display for this website, the publisher-ready placement codes will appear here. Your permanent Horus Loader does not need to change." />
     </section>
 @endif

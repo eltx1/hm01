@@ -4,7 +4,6 @@
 @section('content')
 @if(session('status'))<section><p>{{ session('status') }}</p></section>@endif
 <section>
-    <p class="eyebrow">One policy for every website</p>
     <h2>Browser-local repeated-click protection</h2>
     <p>Websites use this policy automatically unless an administrator creates an explicit website override. Saving a change republishes every active website configuration; inactive websites receive it automatically when activated.</p>
     <p class="muted">This is a lightweight browser heuristic stored in localStorage. It stops new ad requests in that browser after the threshold; it is not server-side click tracking or authoritative IVT classification.</p>

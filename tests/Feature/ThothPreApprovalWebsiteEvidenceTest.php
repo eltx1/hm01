@@ -184,9 +184,9 @@ class ThothPreApprovalWebsiteEvidenceTest extends TestCase
 
         $this->get(route('admin.publisher-applications.show', $application))
             ->assertOk()
-            ->assertSee('Public website evidence')
+            ->assertSee('Bounded live evidence snapshot')
             ->assertSee('THOTH AI advisory')
-            ->assertSee('Human decision')
+            ->assertSee('Application review actions')
             ->assertSee('Run THOTH Website Review')
             ->assertSee('REVIEW_REQUIRED');
 
@@ -239,7 +239,7 @@ class ThothPreApprovalWebsiteEvidenceTest extends TestCase
         $this->get(route('admin.publisher-applications.show', $application))
             ->assertOk()
             ->assertSee('PROVIDER_UNAVAILABLE')
-            ->assertSee('Human decision');
+            ->assertSee('Application review actions');
     }
 
     public function test_oversized_application_html_is_rejected_as_evidence_gap(): void

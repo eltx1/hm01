@@ -3,7 +3,7 @@
 @section('heading', 'Reconciliation')
 @section('content')
 @include('admin.finance._tabs')
-<section class="hero"><div><p class="eyebrow">Source-to-ledger evidence</p><h2>Investigate discrepancies without rewriting history</h2><p>Expected source totals, normalized totals, differences, import state, and remediation notes remain traceable. Finalized finance is never silently changed to force a match.</p></div></section>
+<section class="hero"><div><h2>Investigate discrepancies without rewriting history</h2><p>Expected source totals, normalized totals, differences, import state, and remediation notes remain traceable. Finalized finance is never silently changed to force a match.</p></div></section>
 <form method="get" class="form-grid workspace-section"><label>Status<select name="status"><option value="">All</option>@foreach($reconciliationStatuses as $status)<option value="{{ $status->value }}" @selected(request('status') === $status->value)>{{ str($status->value)->label() }}</option>@endforeach</select></label><button class="hm-button-secondary">Filter</button></form>
 <article class="workspace-section"><div class="table-wrap"><table><thead><tr><th>Source / Connection</th><th>Period / Import</th><th>Expected</th><th>Imported</th><th>Difference</th><th>Status / Warning</th><th>Remediation</th></tr></thead><tbody>
 @forelse($runs as $run)
@@ -19,5 +19,5 @@
 @empty<tr><td colspan="7" class="muted">No reconciliation runs match the filter.</td></tr>@endforelse
 </tbody></table></div></article>
 {{ $runs->links() }}
-<article class="workspace-section"><div class="workspace-heading"><div><p class="eyebrow">Retryable failures</p><h2>Failed report imports</h2></div></div>@forelse($failedImports as $import)<div class="compact-row"><div><strong>{{ $import->connection?->source?->name }} · {{ $import->connection?->name }}</strong><p>{{ $import->period_start }} — {{ $import->period_end }} · {{ $import->error_message }}</p></div>@if(auth()->user()->hasPermission('finance.reconciliation.manage'))<form method="post" action="{{ route('admin.finance.reconciliation.retry', $import) }}">@csrf<button class="hm-button-secondary">Retry import</button></form>@endif</div>@empty<p class="muted">No failed imports await retry.</p>@endforelse</article>
+<article class="workspace-section"><div class="workspace-heading"><div><h2>Failed report imports</h2></div></div>@forelse($failedImports as $import)<div class="compact-row"><div><strong>{{ $import->connection?->source?->name }} · {{ $import->connection?->name }}</strong><p>{{ $import->period_start }} — {{ $import->period_end }} · {{ $import->error_message }}</p></div>@if(auth()->user()->hasPermission('finance.reconciliation.manage'))<form method="post" action="{{ route('admin.finance.reconciliation.retry', $import) }}">@csrf<button class="hm-button-secondary">Retry import</button></form>@endif</div>@empty<p class="muted">No failed imports await retry.</p>@endforelse</article>
 @endsection

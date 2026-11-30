@@ -3,7 +3,7 @@
 @section('heading', 'Supply Chain Control Center')
 @section('content')
 <section class="hero">
-    <div><p class="eyebrow">Supply Chain &amp; Compliance</p><h2>Sellers</h2><p>One reviewed seller identity drives Horus sellers.json, each website’s Ads.txt authorization, and the browser schain object.</p></div>
+    <div><h2>Sellers</h2><p>One reviewed seller identity drives Horus sellers.json, each website’s Ads.txt authorization, and the browser schain object.</p></div>
     <div class="status-row"><x-status-badge :status="$network['healthy'] ? 'HEALTHY' : 'CONFLICT'" /><a class="hm-button-secondary button-link" href="{{ route('admin.compliance.sellers.artifact') }}" target="_blank" rel="noopener">Open exact sellers.json</a></div>
 </section>
 
@@ -21,7 +21,7 @@
 
 @if(auth()->user()->hasPermission('supply_chain.sellers.manage'))
 <article class="workspace-section">
-    <p class="eyebrow">Reviewed lifecycle</p><h2>Create seller declaration</h2>
+    <h2>Create seller declaration</h2>
     <p class="muted">New declarations start disabled and review-required. No account ID is invented and activation is blocked until verification.</p>
     <form class="form-grid" method="POST" action="{{ route('admin.compliance.sellers.store') }}">@csrf
         <label>Publisher / paid entity<select class="hm-input" name="publisher_id" required><option value="">Select publisher</option>@foreach($publishers as $publisher)<option value="{{ $publisher->id }}">{{ $publisher->display_name }} · {{ $publisher->business_domain ?: 'business domain pending' }}</option>@endforeach</select></label>
@@ -37,7 +37,7 @@
 @endif
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><p class="eyebrow">Canonical identities</p><h2>Seller declarations</h2></div></div>
+    <div class="workspace-heading"><div><h2>Seller declarations</h2></div></div>
     <div class="table-wrap"><table><thead><tr><th>Seller ID</th><th>Type</th><th>Legal / public identity</th><th>Publisher / entity</th><th>Scope</th><th>Confidential</th><th>Status</th><th>Verification</th><th>Ads.txt</th><th>schain</th><th>Changed / verified</th><th>Action</th></tr></thead><tbody>
     @forelse($declarations as $seller)
         @php($summary = $summaries[$seller->id])
@@ -61,9 +61,9 @@
 </article>
 
 <section class="detail-grid">
-    <article><p class="eyebrow">Actionable consistency</p><h2>Network findings</h2>
+    <article><h2>Network findings</h2>
         @forelse($network['findings'] as $finding)<div class="finding {{ $finding['severity'] === 'ERROR' ? 'finding-danger' : '' }}"><strong>{{ $finding['code'] }}</strong><span>{{ $finding['message'] }}</span>@if($finding['site_domain'] ?? null)<a href="{{ route('admin.compliance.ads-txt.show', $finding['site_id']) }}">{{ $finding['site_domain'] }}</a>@endif</div>@empty<p class="muted">No sellers.json, Ads.txt, or schain inconsistency is currently detected.</p>@endforelse
     </article>
-    <article><div class="workspace-heading"><div><p class="eyebrow">Exact public artifact</p><h2>sellers.json preview</h2></div><button class="hm-button-secondary" type="button" data-copy-target="sellers-json-preview">Copy JSON</button></div><pre id="sellers-json-preview" class="compliance-code">{{ $network['artifact'] }}</pre></article>
+    <article><div class="workspace-heading"><div><h2>sellers.json preview</h2></div><button class="hm-button-secondary" type="button" data-copy-target="sellers-json-preview">Copy JSON</button></div><pre id="sellers-json-preview" class="compliance-code">{{ $network['artifact'] }}</pre></article>
 </section>
 @endsection
