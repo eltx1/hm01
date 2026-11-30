@@ -1119,6 +1119,10 @@ article > :is(.table-wrap, .table-scroll):last-child { margin-bottom: 0; }
 /* Numbers, codes and money read left to right inside Arabic sentences. */
 [dir="rtl"] :is(.stat-value, .metric, .metric-small, td.money, .kv-value, code, kbd, .installation-code, .compliance-code) { unicode-bidi: isolate; }
 [dir="rtl"] :is(.stat-value, .metric, .metric-small, .kv-value) { direction: ltr; text-align: start; }
+/* Money cells and code keep a left-to-right base, so a minus sign or a snippet reads correctly;
+   money columns stay aligned to the visual end of an RTL table (the left edge). */
+[dir="rtl"] td.money { direction: ltr; text-align: left; }
+[dir="rtl"] :is(code, kbd, pre, .installation-code, .compliance-code) { direction: ltr; text-align: left; }
 [dir="rtl"] .kv-list dd { text-align: end; }
 .topbar-text-button { min-height: 2.25rem; padding: .3rem .6rem; border: 1px solid transparent; border-radius: var(--ds-radius-control); background: transparent; color: var(--hm-muted); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
 .topbar-text-button:hover { border-color: var(--ds-border); background: var(--ds-surface-hover); color: var(--hm-white); }
