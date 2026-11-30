@@ -28,6 +28,7 @@
             if (Array.isArray(navigator.languages)) candidates = navigator.languages.slice();
             if (navigator.language) candidates.push(navigator.language);
         } catch (error) { /* Fall back to the page language when browser preferences are unavailable. */ }
+        if (options.language === 'en' || options.language === 'ar') candidates.unshift(options.language);
         candidates.push(document.documentElement.lang || '', 'en');
         var language = 'en';
         for (var index = 0; index < candidates.length; index++) {
@@ -2423,6 +2424,7 @@
             return;
         }
         var ui = rewardedPromptUi({
+            language: container.getAttribute('data-hm-reward-language'),
             reading: reading, modal: reading && !remaining, capped: remaining > 0,
             title: reading ? '' : rewardText(container, 'data-hm-reward-title', ''),
             copy: reading ? '' : rewardText(container, 'data-hm-reward-copy', ''),
