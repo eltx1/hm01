@@ -20,4 +20,4 @@
     };
 @endphp
 
-<span {{ $attributes->class(['status-badge', 'status-badge-'.$tone]) }}>{{ $label }}</span>
+<span {{ $attributes->class(['status-badge', 'status-badge-'.$tone]) }}>{{ __($label) }}</span>

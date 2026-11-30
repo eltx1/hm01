@@ -4,17 +4,17 @@
 @section('content')
 <section class="hero">
     <div>
-        <h2>Your websites</h2>
-        <p>Open a website to see its setup, ads.txt, health and ad codes.</p>
+        <h2>{{ __('Your websites') }}</h2>
+        <p>{{ __('Open a website to see its setup, ads.txt, health and ad codes.') }}</p>
     </div>
     @if(auth()->user()->hasPermission('sites.manage'))
-        <a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">Add website</a>
+        <a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">{{ __('Add website') }}</a>
     @endif
 </section>
 
 @if($sites->count() === 0)
     <x-empty-state title="No websites yet" description="Add your first website to begin verification and monetization setup.">
-        @if(auth()->user()->hasPermission('sites.manage'))<a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">Add your first website</a>@endif
+        @if(auth()->user()->hasPermission('sites.manage'))<a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">{{ __('Add your first website') }}</a>@endif
     </x-empty-state>
 @else
     <div class="publisher-site-grid">
@@ -37,7 +37,7 @@
                 <div class="site-card-meta">
                     <span>Serving: {{ str($site->serving_mode->value)->replace('_', ' ')->label() }}</span>
                 </div>
-                <a class="hm-button-secondary button-link" href="{{ route('publisher.sites.show', $site) }}">Open website →</a>
+                <a class="hm-button-secondary button-link" href="{{ route('publisher.sites.show', $site) }}">{{ __('Open website →') }}</a>
             </article>
         @endforeach
     </div>

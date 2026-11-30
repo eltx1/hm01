@@ -21,7 +21,7 @@
 @endphp
 <div class="ui-page">
     <div class="ui-page-intro">
-        <div><h2>Choose how you get paid</h2><p>A clear, secure destination for your publisher earnings.</p></div>
+        <div><h2>{{ __('Choose how you get paid') }}</h2><p>{{ __('A clear, secure destination for your publisher earnings.') }}</p></div>
         <x-status-badge :status="$status" />
     </div>
     <div class="ui-settings-layout">
@@ -30,12 +30,12 @@
             @csrf @method('PUT')
             <x-form-section number="01" title="Payment method" description="Select the destination you want Finance to use.">
                 <fieldset class="ui-choice-grid" @error('payment_method')aria-describedby="payment-method-error"@enderror>
-                    <legend class="sr-only">Payment method</legend>
+                    <legend class="sr-only">{{ __('Payment method') }}</legend>
                     @foreach($methods as $value => $method)
                     <label class="ui-choice">
                         <input type="radio" name="payment_method" value="{{ $value }}" @checked($selectedMethod === $value) required>
                         <span class="ui-choice-icon"><x-ui-icon :name="$method['icon']" /></span>
-                        <strong>{{ $method['label'] }}</strong><small>{{ $method['detail'] }}</small>
+                        <strong>{{ __($method['label']) }}</strong><small>{{ __($method['detail']) }}</small>
                     </label>
                     @endforeach
                 </fieldset>
@@ -46,7 +46,7 @@
                     <x-form-field name="beneficiary_name" label="Account holder or business name" :value="old('beneficiary_name', $profile?->beneficiary_name)" required maxlength="255" autocomplete="organization" placeholder="Full legal name" />
                     <x-form-field name="country" label="Country or territory" as="select" :value="$country" :options="$countries" required placeholder="Select a country" autocomplete="country" />
                     <x-form-field name="currency" label="Payout currency" :value="old('currency', $profile?->currency ?: 'USD')" required maxlength="3" minlength="3" pattern="[A-Za-z]{3}" placeholder="USD" list="payout-currencies" help="Three-letter currency code, for example USD." />
-                    <datalist id="payout-currencies"><option value="USD">US Dollar</option><option value="EUR">Euro</option><option value="GBP">British Pound</option><option value="AED">UAE Dirham</option><option value="EGP">Egyptian Pound</option></datalist>
+                    <datalist id="payout-currencies"><option value="USD">{{ __('US Dollar') }}</option><option value="EUR">{{ __('Euro') }}</option><option value="GBP">{{ __('British Pound') }}</option><option value="AED">{{ __('UAE Dirham') }}</option><option value="EGP">{{ __('Egyptian Pound') }}</option></datalist>
                     <x-form-field name="billing_address" label="Billing address" :value="old('billing_address', $profile?->billing_address)" maxlength="500" autocomplete="street-address" placeholder="Street, city and postal code" help="Optional, unless requested by Finance." />
                 </div>
             </x-form-section>
@@ -55,15 +55,15 @@
                     <x-form-field name="account_reference" label="Account or payment reference" value="" maxlength="255" autocomplete="new-password" :help="$profile?->maskedAccountReference() ? 'Saved reference: '.$profile->maskedAccountReference().'. Leave blank to keep it when using the same payment method.' : 'Add a bank account / IBAN, PayPal email, or your provider’s payment reference. Needed before Finance can verify your details.'" />
                     <x-form-field name="routing_reference" label="Routing number or SWIFT / BIC" value="" maxlength="255" autocomplete="new-password" help="For bank details when needed. To replace the account, include its routing details again." />
                 </div>
-                <p class="ui-inline-note" data-payment-change-note @if(! $profile || $selectedMethod === $profile->payment_method) hidden @endif>Changing the payment method? Enter its account or payment reference, even if you already have a saved destination.</p>
+                <p class="ui-inline-note" data-payment-change-note @if(! $profile || $selectedMethod === $profile->payment_method) hidden @endif>{{ __('Changing the payment method? Enter its account or payment reference, even if you already have a saved destination.') }}</p>
                 <details class="ui-disclosure" @if($errors->has('tax_identifier')) open @endif>
-                    <summary>Tax information <span class="muted">· optional</span></summary>
+                    <summary>{{ __('Tax information') }} <span class="muted">{{ __('· optional') }}</span></summary>
                     <x-form-field name="tax_identifier" label="Tax identification number" value="" maxlength="100" autocomplete="new-password" help="Provide this only when requested. Leave blank to keep any tax information already saved." />
                 </details>
-                @if($errors->any())<p class="ui-inline-note">For your privacy, account, routing and tax values are not restored after a validation error. Please enter any new values again.</p>@endif
+                @if($errors->any())<p class="ui-inline-note">{{ __('For your privacy, account, routing and tax values are not restored after a validation error. Please enter any new values again.') }}</p>@endif
             </x-form-section>
             <x-form-actions help="Your details are reviewed before payouts." :cancel-href="$cancelHref">
-                <button class="hm-button-primary" type="submit" data-submitting-label="Saving…">Save payment method</button>
+                <button class="hm-button-primary" type="submit" data-submitting-label="Saving…">{{ __('Save payment method') }}</button>
             </x-form-actions>
         </form>
         @else
@@ -71,7 +71,7 @@
             <x-form-section title="Your payment details" description="Your role can view this payment profile but cannot change it.">
                 <dl class="ui-readonly-grid">
                     @foreach(['Account holder' => $profile?->beneficiary_name, 'Payment method' => $methods[$profile?->payment_method]['label'] ?? null, 'Country or territory' => $countries[$profile?->country] ?? $profile?->country, 'Currency' => $profile?->currency, 'Account reference' => $profile?->maskedAccountReference(), 'Billing address' => $profile?->billing_address] as $label => $value)
-                        <div><dt>{{ $label }}</dt><dd>{{ $value ?: 'Not added yet' }}</dd></div>
+                        <div><dt>{{ __($label) }}</dt><dd>{{ $value ?: __('Not added yet') }}</dd></div>
                     @endforeach
                 </dl>
             </x-form-section>
@@ -80,18 +80,18 @@
         <aside class="ui-form-aside" aria-label="Payment profile summary">
             <section class="ui-aside-card">
                 <span class="ui-aside-icon"><x-ui-icon name="wallet" /></span>
-                <h2>{{ $statusCopy[0] }}</h2><p>{{ $statusCopy[1] }}</p>
-                @if($profile?->verification_reason)<div class="ui-inline-note"><strong>Finance feedback</strong><p>{{ $profile->verification_reason }}</p></div>@endif
+                <h2>{{ __($statusCopy[0]) }}</h2><p>{{ __($statusCopy[1]) }}</p>
+                @if($profile?->verification_reason)<div class="ui-inline-note"><strong>{{ __('Finance feedback') }}</strong><p>{{ $profile->verification_reason }}</p></div>@endif
                 <dl class="ui-detail-list">
-                    <div><dt>Saved payment method</dt><dd>{{ $methods[$profile?->payment_method]['label'] ?? 'Not added yet' }}</dd></div>
-                    <div><dt>Saved account</dt><dd>{{ $profile?->maskedAccountReference() ?: 'Not added yet' }}</dd></div>
-                    @if($profile?->currency)<div><dt>Saved payout currency</dt><dd>{{ $profile->currency }}</dd></div>@endif
+                    <div><dt>{{ __('Saved payment method') }}</dt><dd>{{ $methods[$profile?->payment_method]['label'] ?? 'Not added yet' }}</dd></div>
+                    <div><dt>{{ __('Saved account') }}</dt><dd>{{ $profile?->maskedAccountReference() ?: 'Not added yet' }}</dd></div>
+                    @if($profile?->currency)<div><dt>{{ __('Saved payout currency') }}</dt><dd>{{ $profile->currency }}</dd></div>@endif
                 </dl>
             </section>
             <section class="ui-aside-card">
                 <span class="ui-aside-icon"><x-ui-icon name="shield" /></span>
-                <h2>Before you save</h2>
-                <ul class="ui-guidance-list"><li>Match the account holder name to your payment provider’s records.</li><li>Check the currency and account reference carefully.</li><li>Sensitive details are encrypted. Only a masked account reference is shown after saving.</li></ul>
+                <h2>{{ __('Before you save') }}</h2>
+                <ul class="ui-guidance-list"><li>{{ __('Match the account holder name to your payment provider’s records.') }}</li><li>{{ __('Check the currency and account reference carefully.') }}</li><li>{{ __('Sensitive details are encrypted. Only a masked account reference is shown after saving.') }}</li></ul>
             </section>
         </aside>
     </div>

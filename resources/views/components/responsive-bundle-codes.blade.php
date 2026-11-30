@@ -16,7 +16,7 @@
             </form>
         @endif
     </div>
-    <p>One provider tag powers these independent placements. Keep the permanent Horus Loader installed once, then place each code at its chosen position in your page or template.</p>
+    <p>{{ __('One provider tag powers these independent placements. Keep the permanent Horus Loader installed once, then place each code at its chosen position in your page or template.') }}</p>
     <p class="muted">Use each code once per page. You can install any or all {{ $units->count() }}. Ads appear only where their code is installed, centered within the available space. Availability depends on published configuration, visitor eligibility and provider demand.</p>
     @if(auth()->user()?->isHorusAdministrator() && auth()->user()?->hasPermission('demand.manage') && $units->count() < $targetCount)
         <p class="muted">This is a legacy {{ $units->count() }}-placement bundle. Expanding adds only the missing placements; the existing codes remain unchanged.</p>

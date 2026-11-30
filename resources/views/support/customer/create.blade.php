@@ -3,7 +3,7 @@
 @section('heading', 'Contact support')
 @section('content')
 <div class="ui-page">
-    <div class="ui-page-intro"><div><h2>How can we help?</h2><p>Tell us what happened. We’ll keep the conversation together in one ticket.</p></div></div>
+    <div class="ui-page-intro"><div><h2>{{ __('How can we help?') }}</h2><p>{{ __('Tell us what happened. We’ll keep the conversation together in one ticket.') }}</p></div></div>
     <div class="ui-settings-layout">
         <form method="post" action="{{ route('support.tickets.store') }}" enctype="multipart/form-data" class="ui-form-surface">
             @csrf
@@ -21,9 +21,9 @@
                     <x-form-field class="full" name="attachment" label="Attachment" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv" help="Optional. PDF, JPG, PNG, WebP, TXT or CSV, up to 10 MB." />
                 </div>
             </x-form-section>
-            <x-form-actions :cancel-href="route('support.tickets.index')" help="You can follow up from your support inbox."><button class="hm-button-primary" type="submit" data-submitting-label="Sending…">Send support request</button></x-form-actions>
+            <x-form-actions :cancel-href="route('support.tickets.index')" help="You can follow up from your support inbox."><button class="hm-button-primary" type="submit" data-submitting-label="Sending…">{{ __('Send support request') }}</button></x-form-actions>
         </form>
-        <aside class="ui-form-aside"><section class="ui-aside-card"><span class="ui-aside-icon"><x-ui-icon name="mail" /></span><h2>Help us help you</h2><ul class="ui-guidance-list"><li>Keep each ticket focused on one issue.</li><li>Include the website or report date where relevant.</li><li>A screenshot can help explain what you are seeing.</li></ul></section></aside>
+        <aside class="ui-form-aside"><section class="ui-aside-card"><span class="ui-aside-icon"><x-ui-icon name="mail" /></span><h2>{{ __('Help us help you') }}</h2><ul class="ui-guidance-list"><li>{{ __('Keep each ticket focused on one issue.') }}</li><li>{{ __('Include the website or report date where relevant.') }}</li><li>{{ __('A screenshot can help explain what you are seeing.') }}</li></ul></section></aside>
     </div>
 </div>
 @endsection

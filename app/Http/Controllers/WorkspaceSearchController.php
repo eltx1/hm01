@@ -56,7 +56,7 @@ final class WorkspaceSearchController extends Controller
                 ->get(['id', 'display_name', 'primary_domain'])
                 ->each(function (Site $site) use (&$results, $staff): void {
                     $results[] = [
-                        'group' => 'Websites',
+                        'group' => __('Websites'),
                         'label' => (string) $site->primary_domain,
                         'hint' => $site->display_name !== $site->primary_domain ? (string) $site->display_name : '',
                         'url' => $staff ? route('admin.sites.show', $site) : route('publisher.sites.show', $site),

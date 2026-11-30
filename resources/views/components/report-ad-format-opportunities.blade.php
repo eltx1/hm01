@@ -1,7 +1,7 @@
 @props(['opportunities', 'currency' => 'USD', 'publisher' => false])
 @if(collect($opportunities)->isNotEmpty())
 <section class="ad-format-opportunities" aria-labelledby="ad-format-opportunities-heading">
-    <h3 id="ad-format-opportunities-heading">Revenue opportunities</h3>
+    <h3 id="ad-format-opportunities-heading">{{ __('Revenue opportunities') }}</h3>
     <ul>
         @foreach($opportunities as $item)
             <li data-ad-format-opportunity="{{ $item['format'] }}"><strong>Enable {{ $item['label'] }}</strong>

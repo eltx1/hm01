@@ -6,7 +6,7 @@
 @section('heading', $site->exists ? 'Edit website' : ($adminContext ? 'Add website to '.$publisher->display_name : 'Add website'))
 @section('content')
 <div class="ui-page">
-    <div class="ui-page-intro"><div><h2>{{ $site->exists ? 'Your website details' : 'Let’s add your website' }}</h2><p>{{ $site->exists ? 'Keep your website and audience information up to date.' : 'Start with the basics. We’ll guide you through verification next.' }}</p></div></div>
+    <div class="ui-page-intro"><div><h2>{{ __($site->exists ? 'Your website details' : 'Let’s add your website') }}</h2><p>{{ __($site->exists ? 'Keep your website and audience information up to date.' : 'Start with the basics. We’ll guide you through verification next.') }}</p></div></div>
     <div class="ui-settings-layout">
         <form method="POST" action="{{ $site->exists ? route('publisher.sites.update', $site) : ($siteStoreRoute ?? route('publisher.sites.store')) }}" class="ui-form-surface">
             @csrf @if($site->exists)@method('PUT')@endif
@@ -42,19 +42,19 @@
                     <x-form-field class="full" name="revenue_share_display" label="Default revenue share" :value="$site->default_revenue_share_percent.'%'" disabled help="Controlled by approved commercial terms and more-specific revenue rules." />
                 </div>
                 <div class="ui-inline-note form-stack">
-                    <label class="check"><input type="hidden" name="prebid_enabled" value="0"><input type="checkbox" name="prebid_enabled" value="1" @checked(old('prebid_enabled', $site->prebid_enabled))> Enable Prebid when configuration is published</label>
-                    <label class="check"><input type="hidden" name="native_demand_enabled" value="0"><input type="checkbox" name="native_demand_enabled" value="1" @checked(old('native_demand_enabled', $site->native_demand_enabled))> Enable optional native demand</label>
+                    <label class="check"><input type="hidden" name="prebid_enabled" value="0"><input type="checkbox" name="prebid_enabled" value="1" @checked(old('prebid_enabled', $site->prebid_enabled))> {{ __('Enable Prebid when configuration is published') }}</label>
+                    <label class="check"><input type="hidden" name="native_demand_enabled" value="0"><input type="checkbox" name="native_demand_enabled" value="1" @checked(old('native_demand_enabled', $site->native_demand_enabled))> {{ __('Enable optional native demand') }}</label>
                 </div>
             </x-form-section>
             @endif
-            <x-form-actions :cancel-href="$cancelRoute ?? route('publisher.sites.index')" :help="$site->exists ? 'Changes apply to this website.' : 'Next: install your ads.txt and verify the website.'">
+            <x-form-actions :cancel-href="$cancelRoute ?? route('publisher.sites.index')" :help="$site->exists ? __('Changes apply to this website.') : __('Next: install your ads.txt and verify the website.')">
                 <button class="hm-button-primary" type="submit">{{ $site->exists ? 'Save website' : 'Add website' }}</button>
             </x-form-actions>
         </form>
         <aside class="ui-form-aside">
             <section class="ui-aside-card"><span class="ui-aside-icon"><x-ui-icon name="shield" /></span><h2>{{ $site->exists ? 'Website profile' : 'What happens next?' }}</h2>
-                @if(! $site->exists)<ol class="ui-guidance-list"><li>Your website is saved as a separate draft for {{ $publisher->display_name }}.</li><li>Copy the complete ads.txt block provided for your website.</li><li>Successful ads.txt verification submits it for Horus review automatically.</li></ol>
-                @else<p>Keep these details accurate so your team can recognize and manage the correct website.</p>@endif
+                @if(! $site->exists)<ol class="ui-guidance-list"><li>Your website is saved as a separate draft for {{ $publisher->display_name }}.</li><li>{{ __('Copy the complete ads.txt block provided for your website.') }}</li><li>{{ __('Successful ads.txt verification submits it for Horus review automatically.') }}</li></ol>
+                @else<p>{{ __('Keep these details accurate so your team can recognize and manage the correct website.') }}</p>@endif
             </section>
         </aside>
     </div>

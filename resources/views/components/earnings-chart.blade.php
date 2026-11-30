@@ -29,14 +29,14 @@
         'e' => (bool) ($point['estimated'] ?? false),
     ])->all();
 @endphp
-<figure {{ $attributes->merge(['class' => 'earnings-chart']) }} data-earnings-chart data-currency="{{ $currency }}" data-top="{{ $top }}" data-points='@json($payload)'>
+<figure {{ $attributes->merge(['class' => 'earnings-chart']) }} dir="ltr" data-label-none="{{ __('No data') }}" data-label-estimated="{{ __('Estimated') }}" data-locale="{{ app()->getLocale() }}" data-earnings-chart data-currency="{{ $currency }}" data-top="{{ $top }}" data-points='@json($payload)'>
     <div class="earnings-chart-plot">
         <div class="earnings-chart-ticks" aria-hidden="true">
             <span style="top: 4%">{{ \App\Support\Money::display($top, $currency) }}</span>
             <span style="top: 52%">{{ \App\Support\Money::display(intdiv($top, 2), $currency) }}</span>
             <span style="top: 100%">{{ \App\Support\Money::display(0, $currency) }}</span>
         </div>
-        <div class="earnings-chart-canvas" data-chart-canvas tabindex="0" role="img" aria-label="{{ $label }} from {{ $first['date'] ?? '' }} to {{ $last['date'] ?? '' }}: {{ \App\Support\Money::display($total, $currency) }} in total. Days without data are left as gaps.">
+        <div class="earnings-chart-canvas" data-chart-canvas tabindex="0" role="img" aria-label="{{ __($label) }} {{ $first['date'] ?? '' }} – {{ $last['date'] ?? '' }}: {{ \App\Support\Money::display($total, $currency) }}. {{ __('Days without data are left as gaps.') }}">
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
                 <line class="earnings-chart-grid" x1="0" x2="100" y1="4" y2="4" />
                 <line class="earnings-chart-grid" x1="0" x2="100" y1="52" y2="52" />
@@ -52,8 +52,8 @@
         </div>
     </div>
     <div class="earnings-chart-axis" aria-hidden="true">
-        <span>{{ $first ? \Carbon\CarbonImmutable::parse($first['date'])->format('M j') : '' }}</span>
-        <span>{{ $points->count() > 2 ? \Carbon\CarbonImmutable::parse($points[intdiv($points->count(), 2)]['date'])->format('M j') : '' }}</span>
-        <span>{{ $last ? (\Carbon\CarbonImmutable::parse($last['date'])->isToday() ? 'Today' : \Carbon\CarbonImmutable::parse($last['date'])->format('M j')) : '' }}</span>
+        <span>{{ $first ? \Carbon\CarbonImmutable::parse($first['date'])->translatedFormat('j M') : '' }}</span>
+        <span>{{ $points->count() > 2 ? \Carbon\CarbonImmutable::parse($points[intdiv($points->count(), 2)]['date'])->translatedFormat('j M') : '' }}</span>
+        <span>{{ $last ? (\Carbon\CarbonImmutable::parse($last['date'])->isToday() ? __('Today') : \Carbon\CarbonImmutable::parse($last['date'])->translatedFormat('j M')) : '' }}</span>
     </div>
 </figure>

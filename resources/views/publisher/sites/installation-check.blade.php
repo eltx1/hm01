@@ -1,6 +1,6 @@
 <article class="workspace-section" aria-labelledby="installation-check-title">
-    <h2 id="installation-check-title">Check a page installation</h2>
-    <p>Checks a public page of this website for its Horus Loader tag. It does not load ads. Pages behind a sign-in, or that add the tag with JavaScript, need a browser check instead.</p>
+    <h2 id="installation-check-title">{{ __('Check a page installation') }}</h2>
+    <p>{{ __('Checks a public page of this website for its Horus Loader tag. It does not load ads. Pages behind a sign-in, or that add the tag with JavaScript, need a browser check instead.') }}</p>
     @if(($result = session('installation_check')) && ($result['site_id'] ?? null) === $site->id)
         <div class="notice" role="status">
             Result: {{ str($result['code'])->replace('_', ' ')->label() }}.
@@ -30,7 +30,7 @@
     @endif
     <form method="POST" action="{{ route($internal ? 'admin.sites.installation-check' : 'publisher.sites.installation-check', $site) }}" class="form-stack">
         @csrf
-        <label>Page URL<input class="hm-input" type="url" name="page_url" maxlength="2048" value="https://{{ $site->primary_domain }}/" required autocomplete="off"></label>
-        <button class="hm-button-secondary" type="submit" data-submitting-label="Checking…">Check page HTML</button>
+        <label>{{ __('Page URL') }}<input class="hm-input" type="url" name="page_url" maxlength="2048" value="https://{{ $site->primary_domain }}/" required autocomplete="off"></label>
+        <button class="hm-button-secondary" type="submit" data-submitting-label="Checking…">{{ __('Check page HTML') }}</button>
     </form>
 </article>
