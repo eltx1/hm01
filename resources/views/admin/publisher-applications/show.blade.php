@@ -149,7 +149,7 @@
 </article>
 
 <article class="workspace-section">
-    <div class="workspace-heading"><div><h2>Advisory result</h2></div>@if($applicationRun)<x-status-badge :status="$applicationRun->status" />@endif</div>
+    <div class="workspace-heading"><div><h2>THOTH AI advisory</h2></div>@if($applicationRun)<x-status-badge :status="$applicationRun->status" />@endif</div>
     @if($applicationRun)
         <div class="detail-grid">
             <div><span>Recommendation</span><strong>{{ $advisory['recommended_decision'] ?? $applicationRun->error_code ?? 'Unavailable' }}</strong></div>
