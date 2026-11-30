@@ -424,7 +424,7 @@ function runVideo(selectedContainer, options = {}) {
         CustomEvent: class {
             constructor(type, init = {}) { this.type = type; this.detail = init.detail; }
         },
-        navigator: { userActivation: { isActive: options.userActivation !== false } },
+        navigator: { languages: options.languages, userActivation: { isActive: options.userActivation !== false } },
         dispatchEvent(event) {
             dispatched.push(event);
             (windowListeners[event.type] || []).forEach((callback) => callback(event));
@@ -1100,6 +1100,28 @@ test('Continue reading localizes Arabic and Escape closes without granting', asy
     target.__hmDestroy('dismissed');
     assert.equal(runtime.dispatched.filter(event => event.type === 'horus:rewarded-closed').length, 1);
     assert.equal(runtime.requested.length, 0);
+});
+
+test('rewarded message respects fixed languages and keeps browser detection for automatic settings', async () => {
+    for (const [setting, browser, language, button] of [
+        ['en', 'ar-EG', 'en', 'Watch ad'],
+        ['ar', 'en-US', 'ar', 'شاهد الإعلان'],
+        ['auto', 'fr-FR', 'fr', 'Voir l’annonce'],
+        ['invalid', 'de-DE', 'de', 'Anzeige ansehen'],
+    ]) {
+        const target = container({
+            'data-hm-video-direct': '1', 'data-hm-video-rewarded': '1',
+            'data-hm-reward-experience': 'continue-reading', 'data-hm-reward-language': setting,
+            'data-hm-vast-url': Buffer.from('https://video.example.com/vast').toString('base64'),
+        }, 'reading-language');
+        const runtime = runVideo(target, { languages: [browser] });
+        await tick();
+        const prompt = runtime.created.find(node => node.attributes['data-hm-reward-prompt'] === '1');
+        assert.equal(prompt.attributes.lang, language);
+        assert.equal(prompt.attributes.dir, language === 'ar' ? 'rtl' : 'ltr');
+        assert.equal(runtime.created.find(node => node.tagName === 'BUTTON').textContent, button);
+        target.__hmDestroy('dismissed');
+    }
 });
 
 test('Continue reading completion cooldown does not interrupt reading again', async () => {

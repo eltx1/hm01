@@ -8,6 +8,7 @@ use App\Enums\StaticDeliveryPriority;
 use App\Models\Placement;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\Audit\AuditRecorder;
 use App\Services\Inventory\InventoryManager;
 use App\Services\Inventory\SiteConfigurationBuilder;
 use App\Services\Inventory\SiteConfigPublisher;
@@ -18,6 +19,7 @@ use Illuminate\Validation\ValidationException;
 final class QuickAdManagementService
 {
     public function __construct(
+        private readonly AuditRecorder $audit,
         private readonly InventoryManager $inventory,
         private readonly SiteConfigurationBuilder $builder,
         private readonly SiteConfigPublisher $publisher,
@@ -33,6 +35,23 @@ final class QuickAdManagementService
                 ->orWhereHas('demandPlacements', fn (Builder $mapping) => $mapping
                     ->where('organization_id', $site->organization_id)
                     ->where('configuration->quick_monetize_managed', true)));
+    }
+
+    public function setRewardPromptLanguage(Site $site, string $language, User $actor): void
+    {
+        DB::transaction(function () use ($site, $language, $actor): void {
+            $site = Site::query()->whereKey($site->id)->lockForUpdate()->firstOrFail();
+            $before = $site->reward_prompt_language;
+            if ($before === $language) {
+                return;
+            }
+
+            $site->reward_prompt_language = $language;
+            $site->save();
+            $this->audit->record('inventory.reward_prompt_language.updated', $site->organization_id, $actor, $site,
+                ['reward_prompt_language' => $before], ['reward_prompt_language' => $language]);
+            $this->publisher->publishActiveProduction($site, $actor);
+        });
     }
 
     /** Change one surface only; shared accounts, tags and reports remain intact. */

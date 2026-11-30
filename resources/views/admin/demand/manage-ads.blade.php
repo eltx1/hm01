@@ -31,6 +31,21 @@
 </section>
 
 @if($site)
+    <section class="workspace-section">
+        <form method="POST" action="{{ route('admin.demand.quick.reward-language.update', $site) }}" class="quick-ads-picker">
+            @csrf
+            @method('PATCH')
+            <label>Rewarded message language
+                <select class="hm-input" name="reward_prompt_language">
+                    @foreach(['auto' => 'Automatic (visitor’s browser)', 'en' => 'English', 'ar' => 'العربية'] as $value => $label)
+                        <option value="{{ $value }}" @selected($site->reward_prompt_language === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <button class="hm-button-secondary">Save language</button>
+        </form>
+        @error('reward_prompt_language')<p class="error" role="alert">{{ $message }}</p>@enderror
+    </section>
     @php
         $current = $placements->where('status', '!=', \App\Enums\PlacementStatus::Disabled);
         $removed = $placements->where('status', \App\Enums\PlacementStatus::Disabled);

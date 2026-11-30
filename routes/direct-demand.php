@@ -16,6 +16,8 @@ Route::middleware(['auth', 'active', 'verified', 'admin.2fa', 'horus'])->prefix(
         ->middleware('permission:demand.manage')->name('admin.demand.quick.store');
     Route::get('/demand/quick/manage', [QuickAdManagementController::class, 'index'])
         ->middleware('permission:demand.manage')->name('admin.demand.quick.manage');
+    Route::patch('/sites/{site}/demand/quick/reward-language', [QuickAdManagementController::class, 'updateRewardPromptLanguage'])
+        ->middleware('permission:demand.manage')->name('admin.demand.quick.reward-language.update');
     Route::patch('/sites/{site}/demand/quick/placements/{placement}', [QuickAdManagementController::class, 'update'])
         ->middleware('permission:demand.manage')->name('admin.demand.quick.placements.update');
     Route::post('/sites/{site}/demand/quick-responsive/expand', [DirectDemandQuickMonetizeController::class, 'expandResponsiveBundle'])

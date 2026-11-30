@@ -34,6 +34,15 @@ final class QuickAdManagementController extends Controller
         ]);
     }
 
+    public function updateRewardPromptLanguage(Request $request, Site $site, QuickAdManagementService $ads): RedirectResponse
+    {
+        $data = $request->validate(['reward_prompt_language' => ['required', 'string', Rule::in(['auto', 'en', 'ar'])]]);
+        $ads->setRewardPromptLanguage($site, $data['reward_prompt_language'], $request->user());
+
+        return redirect()->route('admin.demand.quick.manage', ['site' => $site->id])
+            ->with('status', 'Rewarded message language saved.');
+    }
+
     public function update(Request $request, Site $site, Placement $placement, QuickAdManagementService $ads): RedirectResponse
     {
         $data = $request->validate(['action' => ['required', Rule::in(['pause', 'resume', 'remove', 'restore'])]]);
