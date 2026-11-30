@@ -39,8 +39,13 @@ final class Money
         foreach ([[1_000_000_000, 'B'], [1_000_000, 'M'], [1_000, 'K']] as [$size, $suffix]) {
             if ($abs >= $size) {
                 $scaled = $value / $size;
+                $text = number_format($scaled, abs($scaled) >= 100 ? 0 : 1, '.', '');
+                // Only drop a ".0" decimal; zeros in the whole number are significant.
+                if (str_contains($text, '.')) {
+                    $text = rtrim(rtrim($text, '0'), '.');
+                }
 
-                return rtrim(rtrim(number_format($scaled, abs($scaled) >= 100 ? 0 : 1, '.', ''), '0'), '.').$suffix;
+                return $text.$suffix;
             }
         }
 

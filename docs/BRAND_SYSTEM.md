@@ -72,53 +72,57 @@ The obsolete zero-byte `public/favicon.ico` placeholder was removed. Every appli
 
 ## Typography
 
-Primary interface stack:
+Console interface stack (self-hosted; the CSP allows fonts from `'self'` only):
 
 ```css
-font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+font-family: "Inter Variable", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 ```
 
-Rules:
-
-- Headings are bold, compact, premium, and high contrast.
-- Body text uses comfortable line-height and muted blue-gray secondary color.
-- Numbers in revenue and performance cards must be prominent and easy to scan.
-- Gold is used for emphasis, active states, totals, and premium actions; it must not dominate every element.
-- Avoid generic blue SaaS styling.
+- Inter (variable) for Latin text and all figures; IBM Plex Sans Arabic only
+  for Arabic glyphs (its faces carry an Arabic `unicode-range`, so English
+  pages never download it).
+- Scale: 12 / 13 / 14 (body) / 16 (section) / 20–24 (page title) / 26 (key figures).
+- Weights: 400 body, 500 labels, 600 headings and figures.
+- Figures use tabular numbers so columns line up.
+- Labels are sentence case. No uppercase "kicker" labels above headings and no
+  letter-spacing on Arabic text.
 
 ## Main visual language
 
-The application must preserve these characteristics from the public website:
+The **public website** keeps the cinematic identity: deep navy, royal-blue
+glows, restrained gold lighting, glass panels and large rounded cards.
 
-- Deep navy and near-black backgrounds.
-- Royal-blue radial glows.
-- Restrained gold lighting and borders.
-- Glass panels with subtle blur.
-- Thin translucent borders.
-- Large rounded cards.
-- Premium gradients instead of flat primary colors.
-- Soft shadows, never heavy gray drop shadows.
-- Grid and signal motifs may appear in empty states, login screens, and major dashboard headers.
-- Motion must be subtle and must never slow down reporting or management workflows.
+The **console** (approved by the owner, 30 Nov 2026) is a working tool and is
+deliberately quieter:
+
+- Flat surfaces from a navy-tinted neutral scale; no glows, gradients, glass or
+  decorative grids.
+- Roughly 85% neutral, 10% interactive blue, 5% gold.
+- One interactive colour (blue) for links, selection, focus, active navigation
+  and tabs.
+- Gold only for money (earnings, balances, commission) and the primary action.
+- Warning is orange so it is never confused with gold money.
+- Data first: every home page opens with real figures, not navigation cards.
+- Short copy: one sentence where needed; definitions live behind a "How to
+  read…" disclosure or an info tip. Legal and payment rules keep their substance.
 
 ## Platform shell
 
 ### Desktop
 
-- Fixed or sticky dark sidebar.
-- Header with compact Horus emblem and `Horus Media` brand lockup.
-- Main content uses large premium cards and clear information hierarchy.
-- Active sidebar item uses royal-blue and gold accents.
-- Financial totals and primary actions use gold emphasis.
-- Destructive actions remain clearly red and must not be styled as gold.
+- Sticky sidebar (248px) with one icon per destination; the active item uses
+  the blue tint, never gold.
+- Sticky top bar: breadcrumb, global search (`Ctrl+K` / `⌘K` / `/`), theme
+  toggle and notifications.
+- Page heading with optional actions on the same row; no hero banners.
+- Confirmations appear as toasts; errors stay inline.
 
 ### Mobile
 
-- Collapsible navigation drawer.
-- No horizontal overflow.
-- Data tables switch to cards or controlled scrolling.
-- Key revenue metrics remain visible without excessive vertical space.
-- The logo must remain readable at small sizes.
+- No page-level horizontal overflow from 320px.
+- Client workspaces get a bottom tab bar (Home, Reports, Websites, Payments,
+  More); staff keep the drawer.
+- Tables scroll inside their card; key figures use two columns.
 
 ## Logo usage
 
@@ -166,50 +170,34 @@ Do not:
 
 ## Component rules
 
-### Cards
+All components live in `resources/css/design-system.css` and are shown on
+`/admin/design-system`. Screens never carry their own colours.
 
-- Background: dark translucent navy.
-- Border: `--hm-line`, with optional gold border for selected or premium states.
-- Radius: 18–26px.
-- Hover: small translate and border/glow change only.
+### Surfaces
+
+- Cards: 12px radius, 1px border, flat background, no hover lift.
+- Key figures: one joined strip (`.stat-strip`) with a label, value, change
+  badge (`<x-delta>`) and one line of context.
 
 ### Buttons
 
-Primary button:
-
-```css
-background: linear-gradient(115deg, #ffe495, #f1b733 56%, #cf8b13);
-color: #071127;
-```
-
-Secondary button:
-
-- Transparent dark background.
-- Subtle light or gold border.
-- White or muted text.
+- Primary: solid gold `#f1b733` with dark ink, 8px radius, no glow. One per view.
+- Secondary: surface background with a neutral border.
+- Danger: red tint. Destructive actions are never gold.
 
 ### Inputs
 
-- Dark navy field background.
-- Clear focus ring using royal blue plus a subtle gold accent.
-- Labels always visible.
-- Validation errors use red, not gold.
+- Labels always visible; 8px radius; blue focus ring; errors in red.
 
 ### Tables
 
-- Dark headers.
-- Clear row separators.
-- Sticky headers where useful.
-- Revenue columns right-aligned.
-- Status badges use a controlled semantic palette.
+- Sentence-case headers, tabular figures, money aligned to the end.
+- Rows link with blue text; status uses `<x-status-badge>`.
 
 ### Charts
 
-- Dark plotting background.
-- Gold is the primary series.
-- Royal blue is the secondary series.
-- Additional series use accessible variations, not random colors.
-- Grid lines remain subtle.
+- `<x-earnings-chart>`: area chart with hover and keyboard read-out; days
+  without data are gaps, never zeros; money series in gold.
 
 ## Required platform pages using this system
 
@@ -263,34 +251,27 @@ public/assets/brand/
 
 ### Console design layer
 
-`resources/css/design-system.css` is imported last by `resources/js/app.js` and is
-the single place that turns these brand tokens into dashboard components. It
-defines semantic `--ds-*` tokens (surfaces, borders, field, focus ring, status
-colors) for the dark default and re-declares them for White Mode, so screens
-never carry their own colors.
+`resources/css/design-system.css` is imported last by `resources/js/app.js` and
+is the single source of truth for the console. It redefines the `--hm-*` base
+tokens and the semantic `--ds-*` tokens for dark and light, so older layers
+inherit the same palette.
 
-- Shell: sticky glass top bar with breadcrumb and icon actions (White Mode,
-  notifications); page title below it; sidebar items with one icon each, active
-  item in royal blue with a gold indicator; account footer with initials avatar.
-- Icons: one stroke family in `<x-ui-icon>` (24px grid, 1.7 stroke). No emoji
-  icons. Every navigation destination maps to an icon in
-  `ControlPlaneNavigation::ICONS`.
-- Figures: KPI values are white; gold is reserved for primary money totals,
-  primary actions, and active states.
+- Tokens (dark): page `#070b16`, surface `#0c1222`, raised `#111a2e`, border
+  `#1c2740` / `#2b3854`, text `#e8ecf5` / `#a3aec4` / `#7c88a2`, interactive
+  `#5b8def`, money `#f1b733`.
+- Tokens (light): page `#f6f7fa`, surface `#ffffff`, border `#e3e7ef` /
+  `#cfd6e3`, text `#0f1729` / `#46526b` / `#66718a`, interactive `#2459d6`,
+  money ink `#8a5a00`.
+- Icons: one stroke family in `<x-ui-icon>` (24px grid, 1.7 stroke). No emoji.
 - Labels: stored codes are shown with `str($code)->label()` /
-  `App\Support\DisplayLabel`, never `headline()`, which renders `ACTIVE` as
-  `A C T I V E`.
-- Mobile: no page-level horizontal overflow at 320–390px; tables scroll inside
-  their card; tabs scroll edge to edge; KPI tiles use two columns.
+  `App\Support\DisplayLabel`, never `headline()`.
 
-Every future UI task must read this file and the supplied website CSS before implementation.
+Every future UI task must read this file before implementation.
 
-## Optional dashboard White Mode
+## Themes
 
-The owner-approved dark design remains the default. Authenticated dashboard
-users may opt into White Mode using the header toggle. The light palette is
-scoped to `data-hm-theme="light"`; it preserves spacing, components, official
-logo binaries, gold actions, permissions and all ad-serving boundaries.
-The preference is local to the browser and optional storage failure must never
-block navigation. Public marketing, ad creatives and embedded ad runtimes do
-not load the dashboard theme script.
+- Staff workspaces open in dark; publisher, advertiser and partner workspaces
+  open in light (`data-hm-theme-default`). A saved choice always wins and
+  storage failures never block navigation.
+- Public marketing pages, ad creatives and embedded ad runtimes do not load
+  the dashboard theme or language layer.
