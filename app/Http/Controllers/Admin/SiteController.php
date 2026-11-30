@@ -103,10 +103,8 @@ class SiteController extends Controller
     public function approve(Request $request, Site $site, SiteLifecycleService $lifecycle, SiteAdsTxtInstallationService $adsTxt): RedirectResponse
     {
         $data = $request->validate(['publisher_message' => ['nullable', 'string', 'max:5000'], 'internal_reason' => ['nullable', 'string', 'max:5000']]);
-        if (! $adsTxt->hasCurrentCoreVerification($site)) {
-            return back()->withErrors([
-                'approval' => 'Approval blocked. The current primary domain must first pass both assigned Horus HMP/HMS DIRECT ads.txt records.',
-            ]);
+        if ($failure = $adsTxt->primaryVerificationFailure($site, $request->user())) {
+            return back()->withErrors(['approval' => $failure]);
         }
 
         DB::transaction(function () use ($site, $request, $data, $lifecycle): void {

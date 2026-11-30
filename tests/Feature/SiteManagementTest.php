@@ -110,6 +110,29 @@ class SiteManagementTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['event' => 'site.status.changed', 'auditable_id' => $site->id]);
     }
 
+    public function test_approval_rechecks_the_live_primary_file_when_saved_evidence_is_missing(): void
+    {
+        $this->seedIdentity();
+        $owner = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
+        $site = $this->makeSiteFor($this->makePublisherFor($owner), $owner);
+        $site->update(['status' => SiteStatus::PendingReview]);
+        app(HorusSellerIdentityService::class)->ensureForSite($site, $owner);
+        $service = app(SiteAdsTxtInstallationService::class);
+        $records = $service->bundle($site->fresh())['core_records'];
+        Http::fake(['*' => Http::sequence()
+            ->push($records[0], 200, ['Content-Type' => 'text/plain'])
+            ->push(implode("\n", $records), 200, ['Content-Type' => 'text/plain'])]);
+        $admin = $this->makeUser($this->makeOrganization(OrganizationType::HorusMedia), RoleName::SuperAdmin);
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $this->post(route('admin.sites.approve', $site))->assertSessionHasErrors([
+            'approval' => $site->primary_domain.': Missing required DIRECT record(s): '.$records[1],
+        ]);
+        $this->assertSame(SiteStatus::PendingReview, $site->fresh()->status);
+        $this->post(route('admin.sites.approve', $site))->assertSessionHasNoErrors();
+        $this->assertTrue($service->hasCurrentCoreVerification($site->fresh()));
+        $this->assertSame(SiteStatus::Active, $site->fresh()->status);
+    }
+
     public function test_super_admin_can_force_approve_and_activate_draft_website_without_ads_txt_verification(): void
     {
         $this->seedIdentity();
