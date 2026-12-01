@@ -48,6 +48,15 @@ jobs:
           jq -c '.placements[]? | {code, type, enabled, status, renderer, adUnitPath, sizes, selector: (.selector // .containerSelector // null), format: .format}' config.json || true
           echo "## direct demand candidates per placement"
           jq -c '.directDemand.placements // {} | to_entries[] | {placement: .key, enabled: .value.enabled, candidates: ((.value.candidates // []) | map({gamManaged, enabled, provider: (.provider // .network // null), scriptHosts: ((.tag.scripts // []) | map(.url | capture("^https://(?<h>[^/]+)").h)), hasHtml: ((.tag.html // .tag.markup // "") != "")}))}' config.json || true
+          echo "## first display candidate (full) and its runtime script"
+          jq '.directDemand.placements.quick_responsive_display' config.json || true
+          js=$(jq -r '.directDemand.placements.quick_responsive_display.candidates[0].tag.scripts[0].url // empty' config.json)
+          if [ -n "$js" ]; then
+            rel="${js#https://cdn.horusmedia.net}"
+            curl -sS -m 20 -o cand.js -w "candidate script via Pages $rel HTTP %{http_code} bytes %{size_download}\n" "$PAGES$rel?diag=$GITHUB_RUN_ID" || true
+            head -c 2500 cand.js | sed 's/^/    /'; echo
+            echo "hosts referenced: $(grep -oE 'https://[a-zA-Z0-9.-]+' cand.js | sort -u | head -20 | tr '\n' ' ')"
+          fi
           echo "## engines / native"
           jq -c '{engines, nativeDemandEnabled, directDemandEnabled, houseAdTesting, gamNetworkCode}' config.json || true
           echo "## top-level keys"
