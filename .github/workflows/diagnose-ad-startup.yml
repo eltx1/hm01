@@ -1,0 +1,91 @@
+name: Diagnose ad startup (field trace)
+
+# Read-only field measurement. Opens public publisher pages in Chromium and
+# records the Loader's own startup trace and critical-path resource timing.
+# Every ad, bid, impression and viewability request is aborted inside the
+# browser (see ops/audit/ad-request-classifier.mjs), so no ad is served and no
+# auction runs. The Traffic Gate, Turnstile and server verification are used
+# exactly as for a normal visitor; nothing is configured, bypassed or retried.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/diagnose-ad-startup.yml'
+      - 'ops/audit/ad-startup-field-trace.mjs'
+      - 'ops/audit/ad-request-classifier.mjs'
+      - 'ops/audit/pagespeed-ad-waterfall.mjs'
+      - 'ops/audit/gpt-engine-preload-experiment.mjs'
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: 'Space-separated https pages; prefix a home page with article: to trace its first article'
+        required: false
+        default: 'article:https://natega.bluekl.com/ article:https://lordai.net/'
+      runs:
+        description: 'Runs per page and profile (1-5)'
+        required: false
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diagnose-ad-startup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trace:
+    if: github.repository == 'eltx1/hm01'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TRACE_URLS: ${{ github.event.inputs.urls || 'article:https://natega.bluekl.com/ article:https://lordai.net/' }}
+      TRACE_RUNS: ${{ github.event.inputs.runs || '3' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install trace tooling
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.62.1
+          sudo bash scripts/normalize-ubuntu-mirrors.sh
+          npx playwright install --with-deps chromium
+      - name: Classifier never lets ad requests out
+        run: node --test tests/Deployment/ad-startup-field-trace.test.mjs
+      - name: Ad startup preparation experiment (lab, no ad requests)
+        continue-on-error: true
+        run: |
+          node ops/audit/gpt-engine-preload-experiment.mjs 2>&1 | tee gpt-experiment.md
+          cat gpt-experiment.md >> "$GITHUB_STEP_SUMMARY"
+      - name: PageSpeed Insights waterfall (Google's lab browser)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a urls <<< "$TRACE_URLS"
+          for url in "${urls[@]}"; do [[ "$url" =~ ^(article:)?https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?$ ]] || { echo "Invalid URL: $url"; exit 1; }; done
+          node ops/audit/pagespeed-ad-waterfall.mjs "${urls[@]}" | tee psi.md
+          cat psi.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Trace publisher pages
+        # Publisher pages sit behind Cloudflare for automated browsers; run on demand only.
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a urls <<< "$TRACE_URLS"
+          for url in "${urls[@]}"; do [[ "$url" =~ ^(article:)?https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?$ ]] || { echo "Invalid URL: $url"; exit 1; }; done
+          [[ "$TRACE_RUNS" =~ ^[1-5]$ ]] || { echo "Invalid runs"; exit 1; }
+          node ops/audit/ad-startup-field-trace.mjs trace-out "${urls[@]}"
+          cat trace-out/ad-startup-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep trace
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ad-startup-trace
+          path: trace-out/
+          retention-days: 14
+          if-no-files-found: ignore

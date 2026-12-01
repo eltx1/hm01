@@ -6,6 +6,7 @@ import { applyShadowClickGuardTransform } from './transform-loader-shadow-click-
 import { applyPlacementPresetTransform } from './transform-loader-placement-presets.mjs';
 import { applyDirectPreparationTransform } from './transform-loader-direct-preparation.mjs';
 import { applyVideoPreparationTransform } from './transform-loader-video-preparation.mjs';
+import { applyAdPathPreparationTransform } from './transform-loader-ad-path-preparation.mjs';
 import {archiveLoaderRelease} from './archive-loader-release.mjs';
 import './build-rewarded-prompt.mjs';
 import './build-performance-observer.mjs';
@@ -13,9 +14,9 @@ import './build-performance-observer.mjs';
 const sourcePath = new URL('../public/assets/hm-loader.js', import.meta.url);
 const outputPath = new URL('../public/assets/hm-loader.min.js', import.meta.url);
 const baseSource = await readFile(sourcePath, 'utf8');
-const source = applyVideoPreparationTransform(applyDirectPreparationTransform(applyPlacementPresetTransform(
+const source = applyAdPathPreparationTransform(applyVideoPreparationTransform(applyDirectPreparationTransform(applyPlacementPresetTransform(
     applyShadowClickGuardTransform(applyTrafficGateTransform(baseSource)),
-)));
+))));
 // Hash every composed Loader transform before minification. The stable marker
 // avoids a self-referential hash and distinguishes cached serving revisions.
 const marker = "'source-inflight-1'";
