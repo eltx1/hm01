@@ -62,6 +62,9 @@ jobs:
             echo "placement codes used on page: $(grep -oE 'data-placement="[^"]*"' "page-$host.html" | sort -u | tr '\n' ' ')"
             echo "other horus mentions: $(grep -oiE '[^<>"]{0,40}horus[^<>"]{0,60}' "page-$host.html" | sort -u | head -10 | tr '\n' '|')"
           done
+          echo "### full apex page (first 6000 bytes)"
+          head -c 6000 "page-${PAGE_HOST#www.}.html" | sed 's/^/    /'
+          echo
           echo "config placement codes: $(jq -r '[.placements[]?.code] | join(" ")' config.json)"
           echo "## live loader on Pages"
           curl -sS -m 20 -o loader.js -w 'hm-loader.js HTTP %{http_code} bytes %{size_download}\n' "$PAGES/hm-loader.js?diag=$GITHUB_RUN_ID" || true
