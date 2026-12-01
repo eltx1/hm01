@@ -9,11 +9,11 @@
  * always-pass TEST site key on this lab page only.
  *
  * Variants (download-only preparation, nothing executes earlier):
- *   current  - production today
- *   engine   - read the engine version from the cached gpt.js bytes and preload
- *              pubads_impl while verification runs
- *   ts       - preload Turnstile api.js while the gate waits for HELLO
- *   both     - engine + ts
+ *   current          - production before this change
+ *   engine-early     - engine preloaded as soon as GPT's preload finished
+ *                      (competes with Turnstile for bandwidth)
+ *   engine-at-token  - engine preloaded when Turnstile produced its token, the
+ *                      shipped design: only server verification remains
  * Every ad/bid request is aborted and no slot is ever defined.
  */
 import { chromium } from '@playwright/test';
@@ -26,11 +26,10 @@ const GPT = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
 const TURNSTILE = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 const ORIGIN = 'https://horus-lab.example';
 const TEST_SITE_KEY = '1x00000000000000000000AA';
-const VARIANTS = ['current', 'engine', 'ts', 'both'];
+const VARIANTS = ['current', 'engine-early', 'engine-at-token'];
 
 const page = (variant) => `<!doctype html><html><head><meta charset="utf-8">
 <link rel="preload" as="script" href="${GPT}" crossorigin="anonymous">
-${variant === 'ts' || variant === 'both' ? `<link rel="preload" as="script" href="${TURNSTILE}">` : ''}
 <script>
 window.__lab = { start: performance.now() };
 window.googletag = window.googletag || { cmd: [] };
@@ -56,7 +55,7 @@ function prepareEngine() {
     if (list.getEntries().some(function (e) { return e.name === '${GPT}'; })) read();
   }).observe({ type: 'resource', buffered: true });
 }
-${variant === 'engine' || variant === 'both' ? 'prepareEngine();' : ''}
+${variant === 'engine-early' ? 'prepareEngine();' : ''}
 function pass() {
   window.__lab.pass = performance.now();
   googletag.cmd.push(function () { window.__lab.ready = performance.now(); });
@@ -71,7 +70,7 @@ setTimeout(function () {
   s.onload = function () {
     window.__lab.library = performance.now();
     turnstile.render('#ts', { sitekey: '${TEST_SITE_KEY}', execution: 'render', 'response-field': false,
-      callback: function () { window.__lab.token = performance.now(); setTimeout(pass, ${VERIFY_MS}); } });
+      callback: function () { window.__lab.token = performance.now(); ${variant === 'engine-at-token' ? 'prepareEngine();' : ''} setTimeout(pass, ${VERIFY_MS}); } });
   };
   document.head.appendChild(s);
 }, ${HELLO_MS});
@@ -117,6 +116,6 @@ for (const variant of VARIANTS) {
     const list = results.filter((r) => r.variant === variant);
     md += `| ${variant} | ${cell(list, 'helloToLibrary')} | ${cell(list, 'helloToToken')} | ${cell(list, 'passToReady')} | ${cell(list, 'startToReady')} | ${list.map((r) => `${r.engineDownloads}/${r.gptDownloads}/${r.turnstileDownloads}`).join(', ')} |\n`;
 }
-const engine = results.filter((r) => r.variant === 'engine' || r.variant === 'both');
+const engine = results.filter((r) => r.variant !== 'current');
 md += `\nEngine version read: ${[...new Set(engine.map((r) => r.engineVersion))].join(', ')}; preloaded URL equals GPT's engine URL: ${engine.map((r) => r.engineMatch).join(', ')}; errors: ${[...new Set(results.map((r) => r.engineError).filter(Boolean))].join(' | ') || 'none'}\n`;
 process.stdout.write(md);

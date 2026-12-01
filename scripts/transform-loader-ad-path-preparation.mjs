@@ -50,11 +50,26 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
         return match ? GPT_ENGINE_ORIGIN + GPT_ENGINE_PATH + match[1] + GPT_ENGINE_FILE : null;
     }
 
+    // Armed during preparation; started only when the gate reports that
+    // Turnstile produced a token. By then the challenge has finished all of its
+    // own downloads and only the small server verification remains, so these
+    // bytes never compete with verification for bandwidth (measured: starting
+    // earlier slowed verification by ~1 s on a slow phone). A visitor that is
+    // denied or never gets a token downloads nothing.
     function prepareGptEngine(gptHref) {
         try {
             if (state.gptEnginePreparation || gptScriptCrossOrigin(gptHref) !== 'anonymous'
                 || typeof window.fetch !== 'function' || typeof window.PerformanceObserver !== 'function') return;
-            state.gptEnginePreparation = 'waiting';
+            state.gptEnginePreparation = 'armed';
+            state.gptEngineHref = gptHref;
+        } catch (error) {}
+    }
+
+    function startGptEnginePreparation() {
+        if (state.gptEnginePreparation !== 'armed') return;
+        state.gptEnginePreparation = 'waiting';
+        var gptHref = state.gptEngineHref;
+        try {
             var observer = new window.PerformanceObserver(function (list) {
                 var entries = list.getEntries();
                 for (var i = 0; i < entries.length; i += 1) {
@@ -64,7 +79,7 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
                     return;
                 }
             });
-            // Read only after GPT's own preload has finished, so the bytes come
+            // Read only once GPT's own preload has finished, so the bytes come
             // from the browser cache instead of a second download.
             observer.observe({ type: 'resource', buffered: true });
             window.setTimeout(function () { try { observer.disconnect(); } catch (error) {} }, 15000);
@@ -90,8 +105,6 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
                 link.setAttribute('href', href);
                 // Same request mode as GPT's own engine script, so the bytes are reused.
                 link.setAttribute('crossorigin', 'anonymous');
-                // Verification resources keep priority over these bytes.
-                link.setAttribute('fetchpriority', 'low');
                 link.setAttribute('data-hm-preparation', '1');
                 parent.appendChild(link);
                 state.gptEnginePreparation = 'preloaded';
@@ -111,6 +124,13 @@ export function applyAdPathPreparationTransform(input) {
     if (source.split(declaration).length !== 2 || source.split(gptPreload).length !== 2) {
         throw new Error('Ad path preparation requires the reviewed GPT preparation boundary');
     }
+    // The verified progress branch (origin, source, nonce and protocol already
+    // checked). Progress stays diagnostic: it settles and extends nothing.
+    const tokenProgress = '            if (Object.prototype.hasOwnProperty.call(phases, message.phase)) startupTrace(phases[message.phase], { attempt: state.gateTraceAttempt });';
+    if (source.split(tokenProgress).length !== 2) {
+        throw new Error('Ad path preparation requires the reviewed Traffic Gate progress boundary');
+    }
+    source = source.replace(tokenProgress, () => tokenProgress + "\n            if (message.phase === 'token') startGptEnginePreparation();");
     source = source.replace(declaration, () => HELPER + declaration);
     return source.replace(gptPreload, () => gptPreload + '\n            prepareGoogleAdPath(config);\n            prepareGptEngine(url.href);');
 }

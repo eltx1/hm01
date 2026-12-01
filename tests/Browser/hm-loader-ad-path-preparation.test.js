@@ -37,7 +37,7 @@ function harness(extra = {}) {
     const context = { URL, console, document, location: { hostname: 'reader.example', href: 'https://reader.example/article' },
         __HM_DISABLE_AUTOBOOT__: true, setTimeout() { return 1; }, clearTimeout() {}, addEventListener() {}, removeEventListener() {}, ...extra };
     context.window = context;
-    vm.runInNewContext(source.replace('    window.HorusMediaLoader = {', '    window.prep = prepareStaticConnections; window.engineUrl = gptEngineUrlFromSource;\n    window.HorusMediaLoader = {'), context);
+    vm.runInNewContext(source.replace('    window.HorusMediaLoader = {', '    window.prep = prepareStaticConnections; window.engineUrl = gptEngineUrlFromSource; window.gateToken = startGptEnginePreparation;\n    window.HorusMediaLoader = {'), context);
     return { context, hints, scripts, list: () => hints.map(n => [n.attributes.rel, n.attributes.href]) };
 }
 const adPathHints = h => h.list().filter(([, href]) => /googlesyndication|googleads|2mdn|\/\/pubads\.g\.doubleclick/.test(href));
@@ -117,21 +117,40 @@ function engineHarness({ fetchResult = GPT_SOURCE, fetchFails = false } = {}) {
     return h;
 }
 
-test('engine bytes are downloaded during verification only after GPT preload finished, never executed', async () => {
+test('engine bytes start only at the Turnstile token signal, read from the finished GPT preload, never executed', async () => {
     const h = engineHarness();
     h.context.prep(config());
-    assert.equal(h.fetches.length, 0, 'nothing is read before GPT preload completes');
+    h.finish(); await h.settle();
+    assert.equal(h.fetches.length, 0, 'nothing is read while Turnstile is still running');
+    h.context.gateToken();
     h.finish('https://other.example/x.js'); await h.settle();
-    assert.equal(h.fetches.length, 0);
+    assert.equal(h.fetches.length, 0, 'GPT preload not finished yet');
     h.finish(); await h.settle();
     assert.deepEqual(h.fetches.map(f => [f.url, f.options.mode, f.options.credentials, f.options.cache]), [[GPT, 'cors', 'same-origin', 'force-cache']]);
     const [link] = h.engine();
-    assert.deepEqual({ ...link.attributes }, { rel: 'preload', as: 'script', href: ENGINE, crossorigin: 'anonymous', fetchpriority: 'low', 'data-hm-preparation': '1' });
+    assert.deepEqual({ ...link.attributes }, { rel: 'preload', as: 'script', href: ENGINE, crossorigin: 'anonymous', 'data-hm-preparation': '1' });
     assert.equal(h.scripts.length, 0);
     assert.equal(h.context.googletag, undefined);
     assert.equal(h.context.__HORUS_MEDIA_LOADER_STATE__.adInitializationStarted, false);
-    h.context.prep(config()); h.finish(); await h.settle();
+    h.context.prep(config()); h.context.gateToken(); h.finish(); await h.settle();
     assert.equal(h.fetches.length, 1); assert.equal(h.engine().length, 1);
+});
+
+test('a visitor without a token (denied, timed out, gate off) downloads no engine bytes', async () => {
+    const h = engineHarness();
+    h.context.prep(config()); h.finish(); await h.settle();
+    assert.equal(h.fetches.length, 0); assert.equal(h.engine().length, 0);
+    const unarmed = engineHarness();
+    unarmed.context.gateToken(); unarmed.finish(); await unarmed.settle();
+    assert.equal(unarmed.fetches.length, 0, 'a token without approved preparation starts nothing');
+});
+
+test('only the verified token progress message can start engine preparation', () => {
+    const branch = source.slice(source.indexOf("if (type === 'HORUS_TRAFFIC_GATE_PROGRESS') {"));
+    const verified = source.slice(source.indexOf('if (event.origin !== gate.settings.origin) return;'), source.indexOf("if (type === 'HORUS_TRAFFIC_GATE_PROGRESS') {"));
+    for (const check of ['event.source !== gate.iframe.contentWindow', 'message.protocolVersion !== TRAFFIC_GATE_PROTOCOL_VERSION', 'message.pageNonce !== gate.pageNonce']) assert.ok(verified.includes(check), check);
+    assert.match(branch.slice(0, branch.indexOf('return;')), /if \(message\.phase === 'token'\) startGptEnginePreparation\(\);/);
+    assert.equal(source.split('startGptEnginePreparation();').length, 2, 'no other caller');
 });
 
 for (const [name, setup] of Object.entries({
@@ -143,7 +162,7 @@ for (const [name, setup] of Object.entries({
         const h = setup();
         h.context.prep(config());
         if (h.beforeRead) h.beforeRead();
-        h.finish(); await h.settle();
+        h.context.gateToken(); h.finish(); await h.settle();
         assert.equal(h.engine().length, 0);
         assert.equal(h.scripts.length, 0);
         assert.deepEqual(adPathHints(h), AD_PATH, 'connections are unaffected');
@@ -156,10 +175,10 @@ test('no engine preparation without browser support, for non-standard GPT, or wh
     assert.equal(plain.hints.filter(n => /pubads_impl/.test(n.attributes.href)).length, 0);
     const limited = engineHarness(), c = config();
     c.gpt = { url: 'https://pagead2.googlesyndication.com/tag/js/gpt.js' };
-    limited.context.prep(c); limited.finish('https://pagead2.googlesyndication.com/tag/js/gpt.js'); await limited.settle();
+    limited.context.prep(c); limited.context.gateToken(); limited.finish('https://pagead2.googlesyndication.com/tag/js/gpt.js'); await limited.settle();
     assert.equal(limited.fetches.length, 0);
     const off = engineHarness(), stopped = config();
     stopped.controls.gamDisabled = true;
-    off.context.prep(stopped); off.finish(); await off.settle();
+    off.context.prep(stopped); off.context.gateToken(); off.finish(); await off.settle();
     assert.equal(off.fetches.length, 0);
 });
