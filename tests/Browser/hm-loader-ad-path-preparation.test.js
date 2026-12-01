@@ -29,15 +29,15 @@ function config(type = 'DISPLAY') {
     return { siteKey: 'ADPATH', status: 'active', allowedHostnames: ['reader.example'], controls: {}, trafficGate: gate(),
         placements: [{ code: 'top', type, enabled: true, status: 'active', adUnitPath: '/123/top', renderer: 'GPT' }] };
 }
-function harness() {
+function harness(extra = {}) {
     const hints = [], scripts = [];
     const parent = { appendChild(n) { (n.tagName === 'LINK' ? hints : scripts).push(n); } };
     const document = { readyState: 'complete', head: parent, documentElement: parent, querySelectorAll: () => [], addEventListener() {},
         createElement(tag) { return { tagName: tag.toUpperCase(), attributes: {}, setAttribute(k, v) { this.attributes[k] = String(v); } }; } };
     const context = { URL, console, document, location: { hostname: 'reader.example', href: 'https://reader.example/article' },
-        __HM_DISABLE_AUTOBOOT__: true, setTimeout() { return 1; }, clearTimeout() {}, addEventListener() {}, removeEventListener() {} };
+        __HM_DISABLE_AUTOBOOT__: true, setTimeout() { return 1; }, clearTimeout() {}, addEventListener() {}, removeEventListener() {}, ...extra };
     context.window = context;
-    vm.runInNewContext(source.replace('    window.HorusMediaLoader = {', '    window.prep = prepareStaticConnections;\n    window.HorusMediaLoader = {'), context);
+    vm.runInNewContext(source.replace('    window.HorusMediaLoader = {', '    window.prep = prepareStaticConnections; window.engineUrl = gptEngineUrlFromSource;\n    window.HorusMediaLoader = {'), context);
     return { context, hints, scripts, list: () => hints.map(n => [n.attributes.rel, n.attributes.href]) };
 }
 const adPathHints = h => h.list().filter(([, href]) => /googlesyndication|googleads|2mdn|\/\/pubads\.g\.doubleclick/.test(href));
@@ -83,3 +83,83 @@ for (const variant of ['host', 'paused', 'immediate-pause', 'global-stop', 'gam-
         assert.equal(h.scripts.length, 0);
     });
 }
+
+// GPT engine bytes: the shape gpt.js uses today, and every way Google could change it.
+const ENGINE = 'https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/m202611120201/pubads_impl.js';
+const GPT_SOURCE = 'function Bk(a){return!0};var Ck=qa(["https://pagead2.googlesyndication.com/pagead/managed/js/gpt/","/pubads_impl.js"]),'
+    + 'Dk=qa(["https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/","/pubads_impl.js"]);function Ek(a){a=Bk(a)?ke(Ck,"m202611120201"):ke(Dk,"m202611120201")}';
+
+test('the engine URL is read only from the exact reviewed gpt.js shape', () => {
+    const parse = harness().context.engineUrl;
+    assert.equal(parse(GPT_SOURCE), ENGINE);
+    for (const [name, text] of Object.entries({
+        'version format changed': GPT_SOURCE.replaceAll('m202611120201', 'v3-20261112'),
+        'engine renamed': GPT_SOURCE.replaceAll('/pubads_impl.js', '/gpt_engine.js'),
+        'path changed': GPT_SOURCE.replaceAll('/pagead/managed/js/gpt/', '/pagead/js/gpt/'),
+        'host moved': GPT_SOURCE.replace('https://securepubads.g.doubleclick.net', 'https://example.g.doubleclick.net'),
+        'ambiguous host literal': GPT_SOURCE + ';var Zz=["https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/","/pubads_impl.js","m209999999999"]',
+        'version far away': GPT_SOURCE.replace('function Ek(a){', 'function Ek(a){' + ' '.repeat(400)),
+        'empty': '', 'not text': null,
+    })) assert.equal(parse(text), null, name);
+});
+
+function engineHarness({ fetchResult = GPT_SOURCE, fetchFails = false } = {}) {
+    const fetches = [], observers = [];
+    const extra = {
+        fetch(url, options) { fetches.push({ url, options }); return fetchFails ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: true, text: async () => fetchResult }); },
+        PerformanceObserver: class { constructor(fn) { this.fn = fn; observers.push(this); } observe(o) { this.options = o; } disconnect() { this.off = true; } },
+    };
+    const h = harness(extra);
+    h.fetches = fetches;
+    h.finish = (name = GPT) => observers.filter(o => !o.off).forEach(o => o.fn({ getEntries: () => [{ name }] }));
+    h.settle = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); };
+    h.engine = () => h.hints.filter(n => n.attributes.href === ENGINE);
+    return h;
+}
+
+test('engine bytes are downloaded during verification only after GPT preload finished, never executed', async () => {
+    const h = engineHarness();
+    h.context.prep(config());
+    assert.equal(h.fetches.length, 0, 'nothing is read before GPT preload completes');
+    h.finish('https://other.example/x.js'); await h.settle();
+    assert.equal(h.fetches.length, 0);
+    h.finish(); await h.settle();
+    assert.deepEqual(h.fetches.map(f => [f.url, f.options.mode, f.options.credentials, f.options.cache]), [[GPT, 'cors', 'same-origin', 'force-cache']]);
+    const [link] = h.engine();
+    assert.deepEqual({ ...link.attributes }, { rel: 'preload', as: 'script', href: ENGINE, crossorigin: 'anonymous', fetchpriority: 'low', 'data-hm-preparation': '1' });
+    assert.equal(h.scripts.length, 0);
+    assert.equal(h.context.googletag, undefined);
+    assert.equal(h.context.__HORUS_MEDIA_LOADER_STATE__.adInitializationStarted, false);
+    h.context.prep(config()); h.finish(); await h.settle();
+    assert.equal(h.fetches.length, 1); assert.equal(h.engine().length, 1);
+});
+
+for (const [name, setup] of Object.entries({
+    'gpt.js changed shape': () => engineHarness({ fetchResult: 'var x = 1;' }),
+    'gpt.js read fails': () => engineHarness({ fetchFails: true }),
+    'GPT already started after PASS': () => { const h = engineHarness(); h.beforeRead = () => { h.context.__HORUS_MEDIA_LOADER_STATE__.gptPromise = Promise.resolve(); }; return h; },
+})) {
+    test(`no engine hint and no error when ${name}`, async () => {
+        const h = setup();
+        h.context.prep(config());
+        if (h.beforeRead) h.beforeRead();
+        h.finish(); await h.settle();
+        assert.equal(h.engine().length, 0);
+        assert.equal(h.scripts.length, 0);
+        assert.deepEqual(adPathHints(h), AD_PATH, 'connections are unaffected');
+    });
+}
+
+test('no engine preparation without browser support, for non-standard GPT, or when GAM is off', async () => {
+    const plain = harness();
+    plain.context.prep(config());
+    assert.equal(plain.hints.filter(n => /pubads_impl/.test(n.attributes.href)).length, 0);
+    const limited = engineHarness(), c = config();
+    c.gpt = { url: 'https://pagead2.googlesyndication.com/tag/js/gpt.js' };
+    limited.context.prep(c); limited.finish('https://pagead2.googlesyndication.com/tag/js/gpt.js'); await limited.settle();
+    assert.equal(limited.fetches.length, 0);
+    const off = engineHarness(), stopped = config();
+    stopped.controls.gamDisabled = true;
+    off.context.prep(stopped); off.finish(); await off.settle();
+    assert.equal(off.fetches.length, 0);
+});
