@@ -87,6 +87,20 @@ async function traceOnce(browser, url, profile, run) {
         const duration = timing.responseEnd > 0 ? Math.round(timing.responseEnd) : null;
         resources.push({ resource: key[0], method: request.method(), startMs: duration === null ? null : Math.max(0, end - duration), endMs: end, durationMs: duration });
     });
+    const failed = [];
+    context.on('requestfailed', (request) => {
+        try {
+            const u = new URL(request.url());
+            if (isHorus(u.hostname) || u.hostname === 'challenges.cloudflare.com') failed.push({ ms: at(), host: u.hostname, path: u.pathname.slice(0, 60), error: String(request.failure()?.errorText || '').slice(0, 60) });
+        } catch {}
+    });
+    const horusRequests = [];
+    context.on('request', (request) => {
+        try {
+            const u = new URL(request.url());
+            if (isHorus(u.hostname)) horusRequests.push({ ms: at(), path: u.pathname.slice(0, 60) });
+        } catch {}
+    });
     page.on('console', (message) => {
         const text = message.text();
         if (text.startsWith('[HM] ')) hmConsole.push({ ms: at(), text: text.slice(0, 120) });
@@ -94,15 +108,24 @@ async function traceOnce(browser, url, profile, run) {
 
     let status = null;
     let error = null;
+    let result_interacted = null;
     try {
         const response = await page.goto(url, { waitUntil: 'commit', timeout: WAIT_MS });
         status = response ? response.status() : null;
         const deadline = Date.now() + WAIT_MS;
+        let interacted = null;
         while (Date.now() < deadline) {
+            if (interacted === null && at() > 6000 && horusRequests.length === 0) {
+                interacted = at();
+                await page.mouse.move(200, 300).catch(() => {});
+                await page.mouse.wheel(0, 400).catch(() => {});
+                await page.mouse.move(260, 360).catch(() => {});
+            }
             const done = blocked.some((b) => /\/gampad\/ads|\/pagead\/ads/.test(b.path)) && blocked.length > 0;
             if (done) { await page.waitForTimeout(2500); break; }
             await page.waitForTimeout(250);
         }
+        result_interacted = interacted;
     } catch (caught) {
         error = String(caught && caught.message || caught).slice(0, 160);
     }
@@ -114,6 +137,8 @@ async function traceOnce(browser, url, profile, run) {
         page_ = await page.evaluate(() => ({
             title: String(document.title || '').slice(0, 80),
             loaderTags: [...document.querySelectorAll('script[src]')].map((s) => s.src).filter((src) => /horus|hm-loader/i.test(src)).map((src) => src.replace(/\?.*$/, '')).slice(0, 5),
+            loaderMarkup: [...document.querySelectorAll('script')].filter((s) => /horus|hm-loader/i.test(s.outerHTML)).map((s) => s.outerHTML.replace(/>[\s\S]*$/, '>').slice(0, 260)).slice(0, 4),
+            delayedScripts: document.querySelectorAll('script[type="rocketlazyloadscript"], script[data-rocket-src], script[type="text/plain"][data-src], script[data-cfasync="false"][type="text/plain"], script[type="litespeed/javascript"], script[data-litespeed-src], script[type="pmdelayedscript"], script[data-wpmeteor-src], script[type="delay"]').length,
             loaderGlobal: typeof window.HorusMediaLoader,
             traceApi: typeof (window.HorusMediaLoader && window.HorusMediaLoader.getStartupTrace),
             containers: document.querySelectorAll('[data-hm-placement], [data-horus-placement], .hm-ad, [id^="hm-"]').length,
@@ -133,7 +158,7 @@ async function traceOnce(browser, url, profile, run) {
         error = error || String(caught && caught.message || caught).slice(0, 160);
     }
     await context.close();
-    return { url, profile: profile.name, run, status, error, navigation, page: page_, trace, resources, blocked: blocked.slice(0, 40), console: hmConsole.slice(0, 80) };
+    return { url, profile: profile.name, run, status, error, navigation, page: page_, interactedAtMs: result_interacted, firstHorusRequestMs: horusRequests.length ? horusRequests[0].ms : null, horusRequests: horusRequests.slice(0, 12), failed, trace, resources, blocked: blocked.slice(0, 40), console: hmConsole.slice(0, 80) };
 }
 
 // Phase boundaries reported for each run (first occurrence of each Loader phase).
@@ -186,7 +211,8 @@ function summarize(results) {
 function logRun(result) {
     const names = [...new Set(result.resources.map((r) => r.resource))].join(',') || 'none';
     const phases = (result.trace?.events || []).map((e) => `${e.phase}@${e.ms}`).slice(0, 30).join(' | ') || 'no trace';
-    process.stdout.write(`RUN ${result.profile}#${result.run} status=${result.status} page=${JSON.stringify(result.page)} resources=${names} blocked=${result.blocked.length} hmConsole=${result.console.length}\n  phases: ${phases}\n`);
+    process.stdout.write(`RUN ${result.profile}#${result.run} status=${result.status} interactedAt=${result.interactedAtMs} firstHorusRequest=${result.firstHorusRequestMs} page=${JSON.stringify(result.page)} resources=${names} blocked=${result.blocked.length} hmConsole=${result.console.length}\n  phases: ${phases}\n  horus: ${result.horusRequests.map((r) => `${r.path}@${r.ms}`).join(' ; ') || 'none'}\n`);
+    if (result.failed.length) process.stdout.write(`  failed: ${result.failed.map((f) => `${f.host}${f.path} ${f.error}@${f.ms}`).join(' ; ')}\n`);
     if (result.blocked.length) process.stdout.write(`  blocked: ${result.blocked.slice(0, 6).map((b) => `${b.host}${b.path}@${b.ms}`).join(' ; ')}\n`);
     if (!result.trace && result.console.length) process.stdout.write(`  console: ${result.console.slice(0, 12).map((c) => c.text).join(' | ')}\n`);
 }
