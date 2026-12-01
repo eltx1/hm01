@@ -12,6 +12,7 @@ on:
       - '.github/workflows/diagnose-ad-startup.yml'
       - 'ops/audit/ad-startup-field-trace.mjs'
       - 'ops/audit/ad-request-classifier.mjs'
+      - 'ops/audit/pagespeed-ad-waterfall.mjs'
   workflow_dispatch:
     inputs:
       urls:
@@ -54,6 +55,15 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Classifier never lets ad requests out
         run: node --test tests/Deployment/ad-startup-field-trace.test.mjs
+      - name: PageSpeed Insights waterfall (Google's lab browser)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a urls <<< "$TRACE_URLS"
+          for url in "${urls[@]}"; do [[ "$url" =~ ^(article:)?https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?$ ]] || { echo "Invalid URL: $url"; exit 1; }; done
+          node ops/audit/pagespeed-ad-waterfall.mjs "${urls[@]}" | tee psi.md
+          cat psi.md >> "$GITHUB_STEP_SUMMARY"
       - name: Trace publisher pages
         shell: bash
         run: |
