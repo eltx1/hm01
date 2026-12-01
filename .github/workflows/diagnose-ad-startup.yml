@@ -17,7 +17,7 @@ on:
       urls:
         description: 'Space-separated https publisher pages'
         required: false
-        default: 'https://natega.bluekl.com/ https://bluekl.com/'
+        default: 'https://natega.bluekl.com/'
       runs:
         description: 'Runs per page and profile (1-5)'
         required: false
@@ -36,8 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      TRACE_URLS: ${{ github.event.inputs.urls || 'https://natega.bluekl.com/ https://bluekl.com/' }}
-      TRACE_RUNS: ${{ github.event.inputs.runs || '3' }}
+      TRACE_URLS: ${{ github.event.inputs.urls || 'https://natega.bluekl.com/' }}
+      TRACE_RUNS: ${{ github.event.inputs.runs || '5' }}
     steps:
       - uses: actions/checkout@v6
         with:
