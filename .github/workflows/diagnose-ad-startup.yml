@@ -13,6 +13,7 @@ on:
       - 'ops/audit/ad-startup-field-trace.mjs'
       - 'ops/audit/ad-request-classifier.mjs'
       - 'ops/audit/pagespeed-ad-waterfall.mjs'
+      - 'ops/audit/gpt-engine-preload-experiment.mjs'
   workflow_dispatch:
     inputs:
       urls:
@@ -55,6 +56,11 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Classifier never lets ad requests out
         run: node --test tests/Deployment/ad-startup-field-trace.test.mjs
+      - name: GPT engine preload experiment (lab, no ad requests)
+        continue-on-error: true
+        run: |
+          node ops/audit/gpt-engine-preload-experiment.mjs | tee gpt-experiment.md
+          cat gpt-experiment.md >> "$GITHUB_STEP_SUMMARY"
       - name: PageSpeed Insights waterfall (Google's lab browser)
         continue-on-error: true
         shell: bash
