@@ -56,10 +56,10 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Classifier never lets ad requests out
         run: node --test tests/Deployment/ad-startup-field-trace.test.mjs
-      - name: GPT engine preload experiment (lab, no ad requests)
+      - name: Ad startup preparation experiment (lab, no ad requests)
         continue-on-error: true
         run: |
-          node ops/audit/gpt-engine-preload-experiment.mjs | tee gpt-experiment.md
+          node ops/audit/gpt-engine-preload-experiment.mjs 2>&1 | tee gpt-experiment.md
           cat gpt-experiment.md >> "$GITHUB_STEP_SUMMARY"
       - name: PageSpeed Insights waterfall (Google's lab browser)
         continue-on-error: true
@@ -71,6 +71,8 @@ jobs:
           node ops/audit/pagespeed-ad-waterfall.mjs "${urls[@]}" | tee psi.md
           cat psi.md >> "$GITHUB_STEP_SUMMARY"
       - name: Trace publisher pages
+        # Publisher pages sit behind Cloudflare for automated browsers; run on demand only.
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail

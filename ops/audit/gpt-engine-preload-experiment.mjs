@@ -1,53 +1,81 @@
 #!/usr/bin/env node
 /*
- * Lab experiment: does downloading GPT's engine (pubads_impl) during
- * verification shorten the time from verified PASS to "GPT ready"?
+ * Lab experiment for the ad startup path (no publisher, no Horus gate, no ads).
  *
- * A synthetic page (served locally, no publisher, no ad slots) reproduces the
- * Loader's order: GPT is preloaded at start, a fixed "verification" wait
- * follows, then GPT runs. Variant "engine" also downloads pubads_impl during
- * the wait. Nothing defines a slot or calls display, and every ad/bid request
- * is aborted, so no ad request is possible.
+ * A synthetic page reproduces the production order: the gate document is open
+ * early, GPT is preloaded, the parent fetches its config (HELLO_MS), the gate
+ * then loads Turnstile and renders it, server verification follows (VERIFY_MS),
+ * and only after PASS does GPT run. Turnstile is real, using Cloudflare's public
+ * always-pass TEST site key on this lab page only.
  *
- * Reports per variant: ms from PASS to googletag.apiReady, pubads_impl request
- * count (a value above 1 means the preload was not reused), and the request
- * mode GPT uses for its engine.
+ * Variants (download-only preparation, nothing executes earlier):
+ *   current  - production today
+ *   engine   - read the engine version from the cached gpt.js bytes and preload
+ *              pubads_impl while verification runs
+ *   ts       - preload Turnstile api.js while the gate waits for HELLO
+ *   both     - engine + ts
+ * Every ad/bid request is aborted and no slot is ever defined.
  */
 import { chromium } from '@playwright/test';
 import { classify } from './ad-request-classifier.mjs';
 
-const RUNS = Number(process.env.EXPERIMENT_RUNS || 3);
-const VERIFY_MS = 2000;
+const RUNS = Number(process.env.EXPERIMENT_RUNS || 4);
+const HELLO_MS = 600;
+const VERIFY_MS = 300;
 const GPT = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
+const TURNSTILE = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 const ORIGIN = 'https://horus-lab.example';
+const TEST_SITE_KEY = '1x00000000000000000000AA';
+const VARIANTS = ['current', 'engine', 'ts', 'both'];
 
 const page = (variant) => `<!doctype html><html><head><meta charset="utf-8">
 <link rel="preload" as="script" href="${GPT}" crossorigin="anonymous">
+${variant === 'ts' || variant === 'both' ? `<link rel="preload" as="script" href="${TURNSTILE}">` : ''}
 <script>
 window.__lab = { start: performance.now() };
 window.googletag = window.googletag || { cmd: [] };
-async function prepareEngine() {
-  // Read GPT's bytes (already preloaded) to find the engine URL, then download it without running it.
-  const text = await (await fetch('${GPT}', { mode: 'cors', credentials: 'omit' })).text();
-  const match = text.match(/https:\\/\\/securepubads\\.g\\.doubleclick\\.net\\/pagead\\/managed\\/js\\/gpt\\/[^"'\\s\\\\]+\\/pubads_impl[^"'\\s\\\\]*\\.js[^"'\\s\\\\]*/);
-  window.__lab.engineUrl = match ? match[0] : null;
-  if (!match) return;
-  for (const mode of ${JSON.stringify(variant === 'engine-cors' ? ['anonymous'] : variant === 'engine-nocors' ? [''] : [])}) {
-    const link = document.createElement('link');
-    link.rel = 'preload'; link.as = 'script'; link.href = match[0];
-    if (mode) link.crossOrigin = mode;
-    document.head.appendChild(link);
+function prepareEngine() {
+  if (!window.PerformanceObserver || !window.fetch) return;
+  var done = false;
+  function read() {
+    if (done) return; done = true;
+    fetch('${GPT}', { mode: 'cors', credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
+      var at = text.indexOf('/pubads_impl.js"');
+      var match = at < 0 || text.lastIndexOf('/pagead/managed/js/gpt/', at) < 0 ? null : text.slice(at, at + 300).match(/"(m20\\d{10})"/);
+      window.__lab.engineVersion = match ? match[1] : null;
+      if (!match) return;
+      var l = document.createElement('link');
+      l.rel = 'preload'; l.as = 'script'; l.crossOrigin = 'anonymous'; l.setAttribute('fetchpriority', 'low');
+      l.href = 'https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/' + match[1] + '/pubads_impl.js';
+      document.head.appendChild(l);
+      window.__lab.engineHref = l.href;
+    }).catch(function (e) { window.__lab.engineError = String(e); });
   }
+  // Read only after GPT's own preload finished, so the read is served from cache.
+  new PerformanceObserver(function (list) {
+    if (list.getEntries().some(function (e) { return e.name === '${GPT}'; })) read();
+  }).observe({ type: 'resource', buffered: true });
 }
-${variant.startsWith('engine') ? 'prepareEngine().catch((e) => { window.__lab.engineError = String(e); });' : ''}
-setTimeout(() => {
+${variant === 'engine' || variant === 'both' ? 'prepareEngine();' : ''}
+function pass() {
   window.__lab.pass = performance.now();
-  googletag.cmd.push(() => { window.__lab.ready = performance.now(); });
-  const s = document.createElement('script');
+  googletag.cmd.push(function () { window.__lab.ready = performance.now(); });
+  var s = document.createElement('script');
   s.async = true; s.src = '${GPT}'; s.crossOrigin = 'anonymous';
   document.head.appendChild(s);
-}, ${VERIFY_MS});
-</script></head><body><p>lab</p></body></html>`;
+}
+setTimeout(function () {
+  window.__lab.hello = performance.now();
+  var s = document.createElement('script');
+  s.src = '${TURNSTILE}'; s.async = true; s.defer = true;
+  s.onload = function () {
+    window.__lab.library = performance.now();
+    turnstile.render('#ts', { sitekey: '${TEST_SITE_KEY}', execution: 'render', 'response-field': false,
+      callback: function () { window.__lab.token = performance.now(); setTimeout(pass, ${VERIFY_MS}); } });
+  };
+  document.head.appendChild(s);
+}, ${HELLO_MS});
+</script></head><body><div id="ts"></div><p>lab</p></body></html>`;
 
 async function once(browser, variant) {
     const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -55,63 +83,40 @@ async function once(browser, variant) {
     const cdp = await context.newCDPSession(tab);
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1_600_000 / 8, uploadThroughput: 750_000 / 8 });
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-    const engineRequests = [];
     await context.route('**/*', (route) => {
         const url = route.request().url();
         if (url.startsWith(ORIGIN)) return route.fulfill({ contentType: 'text/html', body: page(variant) });
         if (classify(url) === 'block') return route.abort('blockedbyclient');
         return route.continue();
     });
-    // Real request headers and timing of GPT's engine (route headers omit sec-fetch-*).
-    tab.on('request', async (request) => {
-        if (!/pubads_impl/.test(request.url())) return;
-        const headers = await request.allHeaders().catch(() => ({}));
-        engineRequests.push({ url: request.url(), mode: headers['sec-fetch-mode'] || null, dest: headers['sec-fetch-dest'] || null, request });
-    });
+    const network = [];
+    tab.on('requestfinished', (r) => { if (/pubads_impl|\/tag\/js\/gpt\.js|turnstile\/v0\/api\.js/.test(r.url())) network.push(r.url().replace(/\?.*$/, '').split('/').slice(-2).join('/')); });
     await tab.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
-    await tab.waitForFunction(() => window.__lab && window.__lab.ready, null, { timeout: 30000 }).catch(() => {});
+    await tab.waitForFunction(() => window.__lab && window.__lab.ready, null, { timeout: 45000 }).catch(() => {});
     const lab = await tab.evaluate(() => window.__lab);
-    // Split PASS -> ready into: engine request start, engine download end, then execution.
-    const phases = await tab.evaluate(() => {
-        const entry = performance.getEntriesByType('resource').find((e) => /pubads_impl/.test(e.name));
-        const gpt = performance.getEntriesByType('resource').filter((e) => /\/tag\/js\/gpt\.js/.test(e.name));
-        const lab = window.__lab;
-        if (!entry || !lab || !lab.pass) return null;
-        return { engineStart: Math.round(entry.startTime - lab.pass), engineEnd: Math.round(entry.responseEnd - lab.pass), engineKb: Math.round((entry.encodedBodySize || entry.transferSize || 0) / 1024), gptFetches: gpt.length, ready: lab.ready ? Math.round(lab.ready - lab.pass) : null };
-    });
-    if (variant === 'current' && !globalThis.__gptContextShown) {
-        globalThis.__gptContextShown = true;
-        const text = await tab.evaluate(async (u) => (await fetch(u, { mode: 'cors', credentials: 'omit' })).text(), GPT).catch(() => '');
-        const near = (needle) => { const i = text.indexOf(needle); return i < 0 ? null : text.slice(Math.max(0, i - 220), i + 160); };
-        process.stderr.write(`GPT_BYTES=${text.length}\nNEAR_pubads_impl=${JSON.stringify(near('pubads_impl'))}\nNEAR_managed=${JSON.stringify(near('managed/js/gpt'))}\nVERSION_TOKENS=${JSON.stringify([...new Set(text.match(/m20\d{10}/g) || [])])}\n`);
-    }
-    const engineScript = await tab.evaluate(() => {
-        const s = [...document.scripts].find((x) => /pubads_impl/.test(x.src));
-        return s ? { crossOrigin: s.crossOrigin, nonce: Boolean(s.nonce), async: s.async } : null;
-    });
+    const engineUsed = await tab.evaluate(() => { const s = [...document.scripts].find((x) => /pubads_impl/.test(x.src)); return s ? s.src : null; });
     await context.close();
-    const engineUrls = engineRequests.map((r) => r.url);
-    engineRequests.forEach((r) => delete r.request);
-    return { variant, phases, engineUrls, passToReadyMs: lab && lab.ready ? Math.round(lab.ready - lab.pass) : null, engineRequests, engineScript, engineUrlFound: Boolean(lab && lab.engineUrl), engineError: lab && lab.engineError || null };
+    const ms = (a, b) => (lab && lab[a] && lab[b] ? Math.round(lab[a] - lab[b]) : null);
+    const count = (re) => network.filter((n) => re.test(n)).length;
+    return { variant, helloToLibrary: ms('library', 'hello'), helloToToken: ms('token', 'hello'), passToReady: ms('ready', 'pass'), startToReady: ms('ready', 'start'),
+        engineDownloads: count(/pubads_impl/), gptDownloads: count(/gpt\.js/), turnstileDownloads: count(/api\.js/),
+        engineMatch: lab && lab.engineHref ? lab.engineHref === engineUsed : null, engineVersion: lab && lab.engineVersion || null, engineError: lab && lab.engineError || null };
 }
 
 const browser = await chromium.launch();
 const results = [];
 try {
-    for (let i = 0; i < RUNS; i += 1) {
-        for (const variant of ['current', 'engine-cors', 'engine-nocors']) results.push(await once(browser, variant));
-    }
+    for (let i = 0; i < RUNS; i += 1) for (const variant of VARIANTS) results.push(await once(browser, variant));
 } finally {
     await browser.close();
 }
 const median = (list) => { const v = list.filter((x) => typeof x === 'number').sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
-let md = `# GPT engine preload experiment\n\nThrottled mobile (150 ms RTT, 1.6 Mbps, 4x CPU). Verification simulated as ${VERIFY_MS} ms. No slots, no ad requests.\n\n| Variant | Median PASS → GPT ready (ms) | Runs | Engine downloads per run | Engine request mode |\n| --- | ---: | --- | --- | --- |\n`;
-for (const variant of ['current', 'engine-cors', 'engine-nocors']) {
+const cell = (list, key) => `${median(list.map((r) => r[key])) ?? '—'} (${list.map((r) => r[key] ?? '—').join(', ')})`;
+let md = `# Ad startup preparation experiment\n\nThrottled mobile (150 ms RTT, 1.6 Mbps, 4x CPU). Config fetch simulated as ${HELLO_MS} ms, server verification as ${VERIFY_MS} ms. Real Turnstile with the public test key. No slots, no ad requests.\n\n| Variant | HELLO → library | HELLO → token | PASS → GPT ready | Start → GPT ready | Downloads engine / gpt.js / api.js |\n| --- | --- | --- | --- | --- | --- |\n`;
+for (const variant of VARIANTS) {
     const list = results.filter((r) => r.variant === variant);
-    md += `| ${variant} | ${median(list.map((r) => r.passToReadyMs)) ?? '—'} | ${list.map((r) => r.passToReadyMs ?? '—').join(', ')} | ${list.map((r) => r.engineRequests.length).join(', ')} | ${[...new Set(list.flatMap((r) => r.engineRequests.map((q) => `${q.mode}/${q.dest}`)))].join(' ')} |\n`;
+    md += `| ${variant} | ${cell(list, 'helloToLibrary')} | ${cell(list, 'helloToToken')} | ${cell(list, 'passToReady')} | ${cell(list, 'startToReady')} | ${list.map((r) => `${r.engineDownloads}/${r.gptDownloads}/${r.turnstileDownloads}`).join(', ')} |\n`;
 }
-md += `\nPhases after PASS (ms, current): ${JSON.stringify(results.filter((r) => r.variant === 'current').map((r) => r.phases))}\n`;
-md += `\nEngine URLs seen: ${JSON.stringify([...new Set(results.flatMap((r) => r.engineUrls || []))].slice(0, 4))}\n`;
-const sample = results.find((r) => r.engineScript);
-md += `\nGPT engine script element: ${JSON.stringify(sample ? sample.engineScript : null)}; engine URL found in gpt.js: ${results.some((r) => r.engineUrlFound)}; errors: ${[...new Set(results.map((r) => r.engineError).filter(Boolean))].join(' | ') || 'none'}\n`;
+const engine = results.filter((r) => r.variant === 'engine' || r.variant === 'both');
+md += `\nEngine version read: ${[...new Set(engine.map((r) => r.engineVersion))].join(', ')}; preloaded URL equals GPT's engine URL: ${engine.map((r) => r.engineMatch).join(', ')}; errors: ${[...new Set(results.map((r) => r.engineError).filter(Boolean))].join(' | ') || 'none'}\n`;
 process.stdout.write(md);
