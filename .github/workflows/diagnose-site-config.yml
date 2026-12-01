@@ -45,6 +45,10 @@ jobs:
                loader, placementCount: (.placements | length)}' config.json || head -c 2000 config.json
           echo "## placements"
           jq -c '.placements[]? | {code, type, enabled, status, renderer, adUnitPath, sizes, selector: (.selector // .containerSelector // null), format: .format}' config.json || true
+          echo "## direct demand candidates per placement"
+          jq -c '.directDemand.placements // {} | to_entries[] | {placement: .key, enabled: .value.enabled, candidates: ((.value.candidates // []) | map({gamManaged, enabled, provider: (.provider // .network // null), scriptHosts: ((.tag.scripts // []) | map(.url | capture("^https://(?<h>[^/]+)").h)), hasHtml: ((.tag.html // .tag.markup // "") != "")}))}' config.json || true
+          echo "## engines / native"
+          jq -c '{engines, nativeDemandEnabled, directDemandEnabled, houseAdTesting, gamNetworkCode}' config.json || true
           echo "## top-level keys"
           jq -c 'keys' config.json || true
           echo "## live loader on Pages"
