@@ -24,6 +24,7 @@ jobs:
     env:
       SITE_KEY: ${{ github.event.inputs.site_key || 'hm_4d3w9vwlxnyudvz18m1zcas8' }}
       PAGES: https://horus-media-cdn.pages.dev
+      PAGE_HOST: snorvideo.com
     steps:
       - name: Read public config and summarize
         shell: bash
@@ -51,6 +52,17 @@ jobs:
           jq -c '{engines, nativeDemandEnabled, directDemandEnabled, houseAdTesting, gamNetworkCode}' config.json || true
           echo "## top-level keys"
           jq -c 'keys' config.json || true
+          echo "## publisher page markup (apex and www)"
+          for host in "${PAGE_HOST#www.}" "www.${PAGE_HOST#www.}"; do
+            code=$(curl -sS -m 25 -L -o "page-$host.html" -w '%{http_code} final=%{url_effective}' -A 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' "https://$host/" || true)
+            echo "### https://$host/ -> HTTP $code bytes $(wc -c < "page-$host.html" 2>/dev/null || echo 0)"
+            grep -o '<script[^>]*hm-loader[^>]*>' "page-$host.html" | head -3 || true
+            echo "ad containers (.hm-ad / .hm-native / data-placement):"
+            grep -oE '<[a-z]+[^>]*(hm-ad|hm-native|data-placement|data-hm-)[^>]*>' "page-$host.html" | head -20 || true
+            echo "placement codes used on page: $(grep -oE 'data-placement="[^"]*"' "page-$host.html" | sort -u | tr '\n' ' ')"
+            echo "other horus mentions: $(grep -oiE '[^<>"]{0,40}horus[^<>"]{0,60}' "page-$host.html" | sort -u | head -10 | tr '\n' '|')"
+          done
+          echo "config placement codes: $(jq -r '[.placements[]?.code] | join(" ")' config.json)"
           echo "## live loader on Pages"
           curl -sS -m 20 -o loader.js -w 'hm-loader.js HTTP %{http_code} bytes %{size_download}\n' "$PAGES/hm-loader.js?diag=$GITHUB_RUN_ID" || true
           echo "new preparation code present: $(grep -c 'GOOGLE_AD_PATH_CONNECTIONS\|startGptEnginePreparation\|pubads_impl' loader.js || true)"
