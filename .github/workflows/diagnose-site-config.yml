@@ -65,6 +65,14 @@ jobs:
           echo "### full apex page (first 6000 bytes)"
           head -c 6000 "page-${PAGE_HOST#www.}.html" | sed 's/^/    /'
           echo
+          echo "### publisher scripts touching ad containers"
+          for js in $(grep -oE 'src="\./[^"]+\.js"' "page-${PAGE_HOST#www.}.html" | sed -E 's/src="\.\/(.*)"/\1/'); do
+            curl -sS -m 25 -o pub.js -w "#### $js HTTP %{http_code} bytes %{size_download}\n" "https://${PAGE_HOST#www.}/$js" || true
+            for needle in gptslot ad-container hm-ad data-placement googletag adsbygoogle innerHTML remove\( display:none 'style.display' hidden; do
+              n=$(grep -o -- "$needle" pub.js | wc -l); [ "$n" -gt 0 ] && echo "  $needle: $n"
+            done
+            grep -oE '.{0,220}(gptslot|ad-container|hm-ad|adIndex|data-ad-index).{0,260}' pub.js | head -12 | sed 's/^/    > /'
+          done
           echo "config placement codes: $(jq -r '[.placements[]?.code] | join(" ")' config.json)"
           echo "## live loader on Pages"
           curl -sS -m 20 -o loader.js -w 'hm-loader.js HTTP %{http_code} bytes %{size_download}\n' "$PAGES/hm-loader.js?diag=$GITHUB_RUN_ID" || true
