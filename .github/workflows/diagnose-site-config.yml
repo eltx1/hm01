@@ -1,0 +1,52 @@
+name: Diagnose site serving config (read-only)
+
+# Reads one site's PUBLIC static serving config (the same files every visitor's
+# browser loads) from the production Cloudflare Pages deployment and prints a
+# summary. No secrets, no writes, no ad requests.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/diagnose-site-config.yml'
+  workflow_dispatch:
+    inputs:
+      site_key:
+        description: 'Public site key from the publisher tag (data-site-key)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  config:
+    if: github.repository == 'eltx1/hm01'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE_KEY: ${{ github.event.inputs.site_key || 'hm_4d3w9vwlxnyudvz18m1zcas8' }}
+      PAGES: https://horus-media-cdn.pages.dev
+    steps:
+      - name: Read public config and summarize
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SITE_KEY" =~ ^[A-Za-z0-9_-]{3,64}$ ]] || { echo "Invalid site key"; exit 1; }
+          base="$PAGES/configs/$SITE_KEY"
+          echo "## manifest"
+          code=$(curl -sS -m 20 -o manifest.json -w '%{http_code}' "$base/manifest.json?diag=$GITHUB_RUN_ID" || true)
+          echo "manifest HTTP $code"; head -c 1500 manifest.json || true; echo
+          path=$(jq -r '.environments.production.path // empty' manifest.json 2>/dev/null || true)
+          [ -n "$path" ] || path="/configs/$SITE_KEY/production.json"
+          code=$(curl -sS -m 20 -o config.json -w '%{http_code}' "$PAGES$path?diag=$GITHUB_RUN_ID" || true)
+          echo "config $path HTTP $code"
+          jq '{siteKey, configVersion, generatedAt: (.generatedAt // .publishedAt), status, immediatePause, servingMode, allowedHostnames,
+               controls, privacy, trafficGate: (.trafficGate | if . then {enabled, readiness, provider, policy, gateOrigin, timings, activityRecoveryEnabled, siteKeyPresent: (.siteKey != null)} else null end),
+               gpt, prebid: (.prebid | if . then {enabled, mode, buildUrl: .build.url} else null end),
+               directDemand: (.directDemand | if . then {enabled, placements: (.placements | keys? // [])} else null end),
+               loader, placementCount: (.placements | length)}' config.json || head -c 2000 config.json
+          echo "## placements"
+          jq -c '.placements[]? | {code, type, enabled, status, renderer, adUnitPath, sizes, selector: (.selector // .containerSelector // null), format: .format}' config.json || true
+          echo "## top-level keys"
+          jq -c 'keys' config.json || true
+          echo "## live loader on Pages"
+          curl -sS -m 20 -o loader.js -w 'hm-loader.js HTTP %{http_code} bytes %{size_download}\n' "$PAGES/hm-loader.js?diag=$GITHUB_RUN_ID" || true
+          echo "new preparation code present: $(grep -c 'GOOGLE_AD_PATH_CONNECTIONS\|startGptEnginePreparation\|pubads_impl' loader.js || true)"
