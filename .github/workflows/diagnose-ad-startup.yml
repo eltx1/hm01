@@ -15,9 +15,9 @@ on:
   workflow_dispatch:
     inputs:
       urls:
-        description: 'Space-separated https publisher pages'
+        description: 'Space-separated https pages; prefix a home page with article: to trace its first article'
         required: false
-        default: 'https://natega.bluekl.com/'
+        default: 'article:https://natega.bluekl.com/'
       runs:
         description: 'Runs per page and profile (1-5)'
         required: false
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      TRACE_URLS: ${{ github.event.inputs.urls || 'https://natega.bluekl.com/' }}
+      TRACE_URLS: ${{ github.event.inputs.urls || 'article:https://natega.bluekl.com/' }}
       TRACE_RUNS: ${{ github.event.inputs.runs || '5' }}
     steps:
       - uses: actions/checkout@v6
@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a urls <<< "$TRACE_URLS"
-          for url in "${urls[@]}"; do [[ "$url" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?$ ]] || { echo "Invalid URL: $url"; exit 1; }; done
+          for url in "${urls[@]}"; do [[ "$url" =~ ^(article:)?https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?$ ]] || { echo "Invalid URL: $url"; exit 1; }; done
           [[ "$TRACE_RUNS" =~ ^[1-5]$ ]] || { echo "Invalid runs"; exit 1; }
           node ops/audit/ad-startup-field-trace.mjs trace-out "${urls[@]}"
           cat trace-out/ad-startup-summary.md >> "$GITHUB_STEP_SUMMARY"

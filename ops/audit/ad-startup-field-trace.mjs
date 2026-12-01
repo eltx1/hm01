@@ -28,7 +28,7 @@ if (!outDir || urls.length === 0) {
     process.exit(2);
 }
 for (const url of urls) {
-    const parsed = new URL(url);
+    const parsed = new URL(url.replace(/^article:/, ''));
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password) throw new Error(`Refusing non-https or credentialed URL: ${url}`);
 }
 
@@ -191,9 +191,39 @@ function logRun(result) {
     if (!result.trace && result.console.length) process.stdout.write(`  console: ${result.console.slice(0, 12).map((c) => c.text).join(' | ')}\n`);
 }
 
+// "article:<home>" means: open the home page once (ads aborted) and trace the
+// first same-site link that looks like an article, since articles carry the
+// in-content placements publishers complain about.
+async function resolveArticle(browser, home) {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: 'block' });
+    await context.route('**/*', (route) => (classify(route.request().url()) === 'block' ? route.abort('blockedbyclient') : route.continue()));
+    const page = await context.newPage();
+    try {
+        await page.goto(home, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        const host = new URL(home).hostname;
+        const links = await page.evaluate((origin) => [...document.querySelectorAll('a[href]')]
+            .map((a) => a.href).filter((href) => href.startsWith(origin)), new URL(home).origin);
+        const skip = /\/(category|tag|tags|author|page|search|wp-admin|wp-login|feed|about|contact|privacy|terms)(\/|$)|#|\?/i;
+        const candidates = [...new Set(links)].filter((href) => {
+            const path = new URL(href).pathname;
+            return new URL(href).hostname === host && path.length > 12 && !skip.test(href) && /[-\d]/.test(path);
+        }).sort((a, b) => new URL(b).pathname.length - new URL(a).pathname.length);
+        return candidates[0] || null;
+    } finally {
+        await context.close();
+    }
+}
+
 const browser = await chromium.launch();
 const results = [];
 try {
+    for (let i = 0; i < urls.length; i += 1) {
+        if (!urls[i].startsWith('article:')) continue;
+        const home = urls[i].slice('article:'.length);
+        const article = await resolveArticle(browser, home);
+        process.stdout.write(`ARTICLE ${home} -> ${article || 'none found, using home'}\n`);
+        urls[i] = article || home;
+    }
     for (const url of urls) {
         for (const profile of PROFILES) {
             for (let run = 1; run <= RUNS; run += 1) {
