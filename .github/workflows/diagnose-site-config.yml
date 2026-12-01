@@ -1,0 +1,89 @@
+name: Diagnose site serving config (read-only)
+
+# Reads one site's PUBLIC static serving config (the same files every visitor's
+# browser loads) from the production Cloudflare Pages deployment and prints a
+# summary. No secrets, no writes, no ad requests.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/diagnose-site-config.yml'
+  workflow_dispatch:
+    inputs:
+      site_key:
+        description: 'Public site key from the publisher tag (data-site-key)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  config:
+    if: github.repository == 'eltx1/hm01'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE_KEY: ${{ github.event.inputs.site_key || 'hm_4d3w9vwlxnyudvz18m1zcas8' }}
+      PAGES: https://horus-media-cdn.pages.dev
+      PAGE_HOST: snorvideo.com
+    steps:
+      - name: Read public config and summarize
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SITE_KEY" =~ ^[A-Za-z0-9_-]{3,64}$ ]] || { echo "Invalid site key"; exit 1; }
+          base="$PAGES/configs/$SITE_KEY"
+          echo "## manifest"
+          code=$(curl -sS -m 20 -o manifest.json -w '%{http_code}' "$base/manifest.json?diag=$GITHUB_RUN_ID" || true)
+          echo "manifest HTTP $code"; head -c 1500 manifest.json || true; echo
+          path=$(jq -r '.environments.production.path // empty' manifest.json 2>/dev/null || true)
+          [ -n "$path" ] || path="/configs/$SITE_KEY/production.json"
+          code=$(curl -sS -m 20 -o config.json -w '%{http_code}' "$PAGES$path?diag=$GITHUB_RUN_ID" || true)
+          echo "config $path HTTP $code"
+          jq '{siteKey, configVersion, generatedAt: (.generatedAt // .publishedAt), status, immediatePause, servingMode, allowedHostnames,
+               controls, privacy, trafficGate: (.trafficGate | if . then {enabled, readiness, provider, policy, gateOrigin, timings, activityRecoveryEnabled, siteKeyPresent: (.siteKey != null)} else null end),
+               gpt, prebid: (.prebid | if . then {enabled, mode, buildUrl: .build.url} else null end),
+               directDemand: (.directDemand | if . then {enabled, placements: (.placements | keys? // [])} else null end),
+               loader, placementCount: (.placements | length)}' config.json || head -c 2000 config.json
+          echo "## placements"
+          jq -c '.placements[]? | {code, type, enabled, status, renderer, adUnitPath, sizes, selector: (.selector // .containerSelector // null), format: .format}' config.json || true
+          echo "## direct demand candidates per placement"
+          jq -c '.directDemand.placements // {} | to_entries[] | {placement: .key, enabled: .value.enabled, candidates: ((.value.candidates // []) | map({gamManaged, enabled, provider: (.provider // .network // null), scriptHosts: ((.tag.scripts // []) | map(.url | capture("^https://(?<h>[^/]+)").h)), hasHtml: ((.tag.html // .tag.markup // "") != "")}))}' config.json || true
+          echo "## first display candidate (full) and its runtime script"
+          jq '.directDemand.placements.quick_responsive_display' config.json || true
+          js=$(jq -r '.directDemand.placements.quick_responsive_display.candidates[0].tag.scripts[0].url // empty' config.json)
+          if [ -n "$js" ]; then
+            rel="${js#https://cdn.horusmedia.net}"
+            curl -sS -m 20 -o cand.js -w "candidate script via Pages $rel HTTP %{http_code} bytes %{size_download}\n" "$PAGES$rel?diag=$GITHUB_RUN_ID" || true
+            head -c 2500 cand.js | sed 's/^/    /'; echo
+            echo "hosts referenced: $(grep -oE 'https://[a-zA-Z0-9.-]+' cand.js | sort -u | head -20 | tr '\n' ' ')"
+          fi
+          echo "## engines / native"
+          jq -c '{engines, nativeDemandEnabled, directDemandEnabled, houseAdTesting, gamNetworkCode}' config.json || true
+          echo "## top-level keys"
+          jq -c 'keys' config.json || true
+          echo "## publisher page markup (apex and www)"
+          for host in "${PAGE_HOST#www.}" "www.${PAGE_HOST#www.}"; do
+            code=$(curl -sS -m 25 -L -o "page-$host.html" -w '%{http_code} final=%{url_effective}' -A 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' "https://$host/" || true)
+            echo "### https://$host/ -> HTTP $code bytes $(wc -c < "page-$host.html" 2>/dev/null || echo 0)"
+            grep -o '<script[^>]*hm-loader[^>]*>' "page-$host.html" | head -3 || true
+            echo "ad containers (.hm-ad / .hm-native / data-placement):"
+            grep -oE '<[a-z]+[^>]*(hm-ad|hm-native|data-placement|data-hm-)[^>]*>' "page-$host.html" | head -20 || true
+            echo "placement codes used on page: $(grep -oE 'data-placement="[^"]*"' "page-$host.html" | sort -u | tr '\n' ' ')"
+            echo "other horus mentions: $(grep -oiE '[^<>"]{0,40}horus[^<>"]{0,60}' "page-$host.html" | sort -u | head -10 | tr '\n' '|')"
+          done
+          echo "### full apex page (first 6000 bytes)"
+          head -c 6000 "page-${PAGE_HOST#www.}.html" | sed 's/^/    /'
+          echo
+          echo "### publisher scripts touching ad containers"
+          for js in $(grep -oE 'src="\./[^"]+\.js"' "page-${PAGE_HOST#www.}.html" | sed -E 's/src="\.\/(.*)"/\1/'); do
+            curl -sS -m 25 -o pub.js -w "#### $js HTTP %{http_code} bytes %{size_download}\n" "https://${PAGE_HOST#www.}/$js" || true
+            for needle in gptslot ad-container hm-ad data-placement googletag adsbygoogle innerHTML remove\( display:none 'style.display' hidden; do
+              n=$(grep -o -- "$needle" pub.js | wc -l || true); if [ "$n" -gt 0 ]; then echo "  $needle: $n"; fi
+            done
+            grep -oE '.{0,300}(gptslot|ad-container|hm-ad|adIndex|data-ad-index).{0,1400}' pub.js | head -3 | sed 's/^/    > /' || true
+            grep -oE '.{0,260}(googletag|adsbygoogle).{0,360}' pub.js | head -6 | sed 's/^/    G> /' || true
+          done
+          echo "config placement codes: $(jq -r '[.placements[]?.code] | join(" ")' config.json)"
+          echo "## live loader on Pages"
+          curl -sS -m 20 -o loader.js -w 'hm-loader.js HTTP %{http_code} bytes %{size_download}\n' "$PAGES/hm-loader.js?diag=$GITHUB_RUN_ID" || true
+          echo "new preparation code present: $(grep -c 'GOOGLE_AD_PATH_CONNECTIONS\|startGptEnginePreparation\|pubads_impl' loader.js || true)"

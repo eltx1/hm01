@@ -86,6 +86,9 @@ class InventoryConfigurationTest extends TestCase
         $this->assertSame('GAM', $config['placements'][0]['renderer']);
         $this->assertSame('/'.$connection->network_code.'/article_top', $config['placements'][0]['adUnitPath']);
         $this->assertContains($site->primary_domain, $config['allowedHostnames']);
+        // The same site is served with and without www; both are authorized.
+        $counterpart = str_starts_with($site->primary_domain, 'www.') ? substr($site->primary_domain, 4) : 'www.'.$site->primary_domain;
+        $this->assertContains($counterpart, $config['allowedHostnames']);
         $this->assertStringContainsString('hm-loader.js', $site->installationCode());
         $this->assertStringContainsString('data-site-key="'.$site->public_key.'"', $site->installationCode());
     }

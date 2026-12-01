@@ -1,0 +1,43 @@
+name: Diagnose site serving evidence (read-only)
+
+# Aggregate, read-only evidence for one site: state, authorized domains, the
+# published hostnames, and stored request/impression totals. No writes.
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/diagnose-site-serving.yml, ops/audit/site-serving-evidence.php]
+  workflow_dispatch:
+    inputs:
+      site_key:
+        description: 'Public site key (data-site-key)'
+        required: true
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.repository == 'eltx1/hm01' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read-only site serving evidence
+        env:
+          SSH_KEY: ${{ secrets.HORUS_PRODUCTION_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.HORUS_PRODUCTION_KNOWN_HOSTS }}
+          HOST: ${{ secrets.HORUS_PRODUCTION_HOST }}
+          USER: ${{ secrets.HORUS_PRODUCTION_SSH_USER }}
+          SSH_PORT: ${{ vars.HORUS_PRODUCTION_SSH_PORT || '22' }}
+          REMOTE_HOME: ${{ vars.HORUS_PRODUCTION_HOME || '/home/horusapp' }}
+          SITE_KEY: ${{ github.event.inputs.site_key || 'hm_4d3w9vwlxnyudvz18m1zcas8' }}
+        run: |
+          set -euo pipefail
+          [[ "$SITE_KEY" =~ ^[A-Za-z0-9_-]{3,64}$ ]] || { echo "Invalid site key"; exit 1; }
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          encoded="$(base64 -w0 ops/audit/site-serving-evidence.php)"
+          ssh -p "$SSH_PORT" "$USER@$HOST" "tmp_file=\$(mktemp); printf '%s' '$encoded' | base64 -d > \"\$tmp_file\"; php \"\$tmp_file\" '$REMOTE_HOME/htdocs/app.horusmedia.net' '$SITE_KEY'; result=\$?; rm -f \"\$tmp_file\"; exit \$result"
