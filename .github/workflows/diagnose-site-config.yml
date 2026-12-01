@@ -71,7 +71,8 @@ jobs:
             for needle in gptslot ad-container hm-ad data-placement googletag adsbygoogle innerHTML remove\( display:none 'style.display' hidden; do
               n=$(grep -o -- "$needle" pub.js | wc -l || true); if [ "$n" -gt 0 ]; then echo "  $needle: $n"; fi
             done
-            grep -oE '.{0,220}(gptslot|ad-container|hm-ad|adIndex|data-ad-index).{0,260}' pub.js | head -12 | sed 's/^/    > /' || true
+            grep -oE '.{0,300}(gptslot|ad-container|hm-ad|adIndex|data-ad-index).{0,1400}' pub.js | head -3 | sed 's/^/    > /' || true
+            grep -oE '.{0,260}(googletag|adsbygoogle).{0,360}' pub.js | head -6 | sed 's/^/    G> /' || true
           done
           echo "config placement codes: $(jq -r '[.placements[]?.code] | join(" ")' config.json)"
           echo "## live loader on Pages"
