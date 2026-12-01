@@ -109,6 +109,17 @@ async function traceOnce(browser, url, profile, run) {
 
     let trace = null;
     let navigation = null;
+    let page_ = null;
+    try {
+        page_ = await page.evaluate(() => ({
+            title: String(document.title || '').slice(0, 80),
+            loaderTags: [...document.querySelectorAll('script[src]')].map((s) => s.src).filter((src) => /horus|hm-loader/i.test(src)).map((src) => src.replace(/\?.*$/, '')).slice(0, 5),
+            loaderGlobal: typeof window.HorusMediaLoader,
+            traceApi: typeof (window.HorusMediaLoader && window.HorusMediaLoader.getStartupTrace),
+            containers: document.querySelectorAll('[data-hm-placement], [data-horus-placement], .hm-ad, [id^="hm-"]').length,
+            gateFrames: document.querySelectorAll('iframe[src*="traffic-gate"]').length,
+        }));
+    } catch (caught) { page_ = { error: String(caught && caught.message || caught).slice(0, 120) }; }
     try {
         trace = await page.evaluate(() => {
             const loader = window.HorusMediaLoader;
@@ -122,7 +133,7 @@ async function traceOnce(browser, url, profile, run) {
         error = error || String(caught && caught.message || caught).slice(0, 160);
     }
     await context.close();
-    return { url, profile: profile.name, run, status, error, navigation, trace, resources, blocked: blocked.slice(0, 40), console: hmConsole.slice(0, 80) };
+    return { url, profile: profile.name, run, status, error, navigation, page: page_, trace, resources, blocked: blocked.slice(0, 40), console: hmConsole.slice(0, 80) };
 }
 
 // Phase boundaries reported for each run (first occurrence of each Loader phase).
@@ -172,13 +183,23 @@ function summarize(results) {
     return { rows, markdown: md };
 }
 
+function logRun(result) {
+    const names = [...new Set(result.resources.map((r) => r.resource))].join(',') || 'none';
+    const phases = (result.trace?.events || []).map((e) => `${e.phase}@${e.ms}`).slice(0, 30).join(' | ') || 'no trace';
+    process.stdout.write(`RUN ${result.profile}#${result.run} status=${result.status} page=${JSON.stringify(result.page)} resources=${names} blocked=${result.blocked.length} hmConsole=${result.console.length}\n  phases: ${phases}\n`);
+    if (result.blocked.length) process.stdout.write(`  blocked: ${result.blocked.slice(0, 6).map((b) => `${b.host}${b.path}@${b.ms}`).join(' ; ')}\n`);
+    if (!result.trace && result.console.length) process.stdout.write(`  console: ${result.console.slice(0, 12).map((c) => c.text).join(' | ')}\n`);
+}
+
 const browser = await chromium.launch();
 const results = [];
 try {
     for (const url of urls) {
         for (const profile of PROFILES) {
             for (let run = 1; run <= RUNS; run += 1) {
-                results.push(await traceOnce(browser, url, profile, run));
+                const result = await traceOnce(browser, url, profile, run);
+                logRun(result);
+                results.push(result);
             }
         }
     }
