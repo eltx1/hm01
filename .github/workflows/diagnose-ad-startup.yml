@@ -1,0 +1,73 @@
+name: Diagnose ad startup (field trace)
+
+# Read-only field measurement. Opens public publisher pages in Chromium and
+# records the Loader's own startup trace and critical-path resource timing.
+# Every ad, bid, impression and viewability request is aborted inside the
+# browser (see ops/audit/ad-request-classifier.mjs), so no ad is served and no
+# auction runs. The Traffic Gate, Turnstile and server verification are used
+# exactly as for a normal visitor; nothing is configured, bypassed or retried.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/diagnose-ad-startup.yml'
+      - 'ops/audit/ad-startup-field-trace.mjs'
+      - 'ops/audit/ad-request-classifier.mjs'
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: 'Space-separated https publisher pages'
+        required: false
+        default: 'https://natega.bluekl.com/ https://bluekl.com/'
+      runs:
+        description: 'Runs per page and profile (1-5)'
+        required: false
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diagnose-ad-startup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trace:
+    if: github.repository == 'eltx1/hm01'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TRACE_URLS: ${{ github.event.inputs.urls || 'https://natega.bluekl.com/ https://bluekl.com/' }}
+      TRACE_RUNS: ${{ github.event.inputs.runs || '3' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install trace tooling
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.62.1
+          sudo bash scripts/normalize-ubuntu-mirrors.sh
+          npx playwright install --with-deps chromium
+      - name: Classifier never lets ad requests out
+        run: node --test tests/Deployment/ad-startup-field-trace.test.mjs
+      - name: Trace publisher pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a urls <<< "$TRACE_URLS"
+          for url in "${urls[@]}"; do [[ "$url" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?$ ]] || { echo "Invalid URL: $url"; exit 1; }; done
+          [[ "$TRACE_RUNS" =~ ^[1-5]$ ]] || { echo "Invalid runs"; exit 1; }
+          node ops/audit/ad-startup-field-trace.mjs trace-out "${urls[@]}"
+          cat trace-out/ad-startup-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep trace
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ad-startup-trace
+          path: trace-out/
+          retention-days: 14
+          if-no-files-found: ignore
