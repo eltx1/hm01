@@ -19,6 +19,7 @@ use App\Services\Prebid\PrebidConfigurationBuilder;
 use App\Services\Serving\SiteEngineStateResolver;
 use App\Services\SupplyChain\SupplyChainStandardsContract;
 use App\Services\SupplyChain\SupplyChainObjectValidator;
+use App\Support\AuthorizedHostnames;
 
 final class SiteConfigurationBuilder
 {
@@ -399,17 +400,20 @@ final class SiteConfigurationBuilder
             ->all();
     }
 
+    /**
+     * Hostnames the Loader, the Traffic Gate and the diagnostics endpoint
+     * accept for this site: every authorized domain plus its www counterpart.
+     *
+     * @return list<string>
+     */
+    public function allowedHostnames(Site $site): array
+    {
+        return AuthorizedHostnames::expand(collect([$site->primary_domain])->merge($site->domains->pluck('domain')));
+    }
+
     private function hostnames(Site $site): array
     {
-        return collect([$site->primary_domain])
-            ->merge($site->domains->pluck('domain'))
-            ->map(fn ($domain) => strtolower(preg_replace('#^https?://#i', '', trim((string) $domain))))
-            ->map(fn ($domain) => explode('/', $domain)[0])
-            ->map(fn ($domain) => explode(':', $domain)[0])
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        return $this->allowedHostnames($site);
     }
 
     private function origin(string $url): string

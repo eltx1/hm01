@@ -18,6 +18,7 @@ use App\Services\Serving\SiteEngineStateResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use App\Support\AuthorizedHostnames;
 
 final class PrivacyReadinessService
 {
@@ -520,8 +521,10 @@ final class PrivacyReadinessService
     /** @return array<int, string> */
     private function siteHostnames(Site $site): array
     {
-        return collect([$site->primary_domain])->merge($site->domains->pluck('domain'))
-            ->map(fn ($hostname) => $this->normalizeHostname((string) $hostname))->filter()->unique()->values()->all();
+        $hostnames = collect([$site->primary_domain])->merge($site->domains->pluck('domain'))
+            ->map(fn ($hostname) => $this->normalizeHostname((string) $hostname))->filter()->values();
+
+        return AuthorizedHostnames::expand($hostnames);
     }
 
     private function originHostname(string $origin): ?string

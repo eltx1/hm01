@@ -314,6 +314,29 @@ class TrafficGateFoundationTest extends TestCase
         $this->assertSame($before + 1, $site->configVersions()->count());
     }
 
+    public function test_refresh_republishes_sites_whose_authorized_hostnames_gained_the_www_counterpart(): void
+    {
+        [$site, $admin] = $this->fixture(active: true);
+        $this->configureReadyGlobal($admin);
+        app(SiteConfigPublisher::class)->publishActiveProduction($site, $admin);
+        $latest = $site->configVersions()->orderByDesc('version')->firstOrFail();
+        $payload = $latest->payload;
+        // A config published before www counterparts were authorized.
+        $payload['allowedHostnames'] = [$site->primary_domain];
+        $latest->update(['payload' => $payload]);
+        $before = $site->configVersions()->count();
+        $this->artisan('traffic-gate:refresh-configs')->assertSuccessful();
+        $this->assertSame($before, $site->configVersions()->count());
+        $this->artisan('traffic-gate:refresh-configs', ['--apply' => true])->assertSuccessful();
+        $this->assertSame($before + 1, $site->configVersions()->count());
+        $next = $site->configVersions()->orderByDesc('version')->firstOrFail()->payload;
+        $this->assertContains($site->primary_domain, $next['allowedHostnames']);
+        $this->assertContains('www.'.preg_replace('/^www\./', '', $site->primary_domain), $next['allowedHostnames']);
+        $this->assertEquals($payload['placements'], $next['placements']);
+        $this->artisan('traffic-gate:refresh-configs', ['--apply' => true])->assertSuccessful();
+        $this->assertSame($before + 1, $site->configVersions()->count(), 'idempotent once current');
+    }
+
     public function test_fifteen_second_default_and_persisted_upgrade_reconcile_static_configs_without_inventory_changes(): void
     {
         $defaults = require config_path('traffic_gate.php');
