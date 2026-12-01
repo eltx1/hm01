@@ -17,7 +17,7 @@ on:
       urls:
         description: 'Space-separated https pages; prefix a home page with article: to trace its first article'
         required: false
-        default: 'article:https://natega.bluekl.com/'
+        default: 'article:https://natega.bluekl.com/ article:https://lordai.net/'
       runs:
         description: 'Runs per page and profile (1-5)'
         required: false
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      TRACE_URLS: ${{ github.event.inputs.urls || 'article:https://natega.bluekl.com/' }}
+      TRACE_URLS: ${{ github.event.inputs.urls || 'article:https://natega.bluekl.com/ article:https://lordai.net/' }}
       TRACE_RUNS: ${{ github.event.inputs.runs || '3' }}
     steps:
       - uses: actions/checkout@v6
