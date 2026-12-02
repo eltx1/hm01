@@ -19,10 +19,10 @@ test('GPT stays gated by physical GAM placement ownership rather than site-level
     // Task 15 partitions all three renderer families explicitly. The decisive
     // GAM invariant is still physical adUnitPath ownership, and the no-GAM
     // branch completes standalone/native work before the first loadGpt call.
-    const standalonePartition = loaderSource.indexOf('var standaloneItems = prebidServingAllowed(config)');
+    const standalonePartition = loaderSource.indexOf('var standaloneItems = INCLUDE_PREBID_ENGINE && prebidServingAllowed(config)');
     const nativePartition = loaderSource.indexOf('var nativeOnly = directJsServingAllowed(config)', standalonePartition);
     const gamPartition = loaderSource.indexOf('var gamItems = gamServingAllowed(config)', nativePartition);
-    const noGamReturn = loaderSource.indexOf('if (!gamItems.length) return Promise.all([nativePromise, standalonePromise])', gamPartition);
+    const noGamReturn = loaderSource.indexOf('if (!gamItems.length) return independentPromise', gamPartition);
     const loadGpt = loaderSource.indexOf('return loadGpt(config)', gamPartition);
 
     assert.ok(standalonePartition >= 0, 'Loader must identify standalone Prebid placements explicitly.');

@@ -44,7 +44,7 @@ function config(overrides = {}) {
     };
 }
 
-function harness(selectedConfig, { prebid = 'success' } = {}) {
+function harness(selectedConfig, { prebid = 'success', source = loaderSource } = {}) {
     const metrics = { gptLoads: 0, prebidLoads: 0, refreshes: 0, addAdUnits: [], targeting: 0, requests: 0, prebidConfig: null };
     const element = {
         id: '',
@@ -150,7 +150,7 @@ function harness(selectedConfig, { prebid = 'success' } = {}) {
         __HM_DISABLE_AUTOBOOT__: true,
     };
     sandbox.window = sandbox;
-    vm.runInNewContext(loaderSource, sandbox, { filename: 'hm-loader.js' });
+    vm.runInNewContext(source, sandbox, { filename: 'hm-loader.js' });
 
     return { sandbox, metrics, element };
 }
@@ -208,4 +208,22 @@ test('canonical schain is attached to Prebid ORTB2 without publisher code change
     assert.deepEqual(metrics.prebidConfig.ortb2.source.ext.schain, schain);
     assert.equal(metrics.requests, 1);
     assert.equal(metrics.refreshes, 1);
+});
+
+test('published loader cannot auction even when an old site config requests Prebid', async () => {
+    const source = await readFile(new URL('../../public/assets/hm-loader.min.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /requestBids|setTargetingForGPTAsync|prebid_ads_iframe_|data-hm-prebid-frame/);
+    for (const renderer of ['GAM', 'PREBID_STANDALONE']) {
+        const selected = config();
+        selected.placements[0].renderer = renderer;
+        selected.placements[0].prebidStandaloneEnabled = true;
+        const { sandbox, metrics } = harness(selected, { source });
+        // A simulated page has no unload event to release background observers.
+        sandbox.setInterval = (...args) => setInterval(...args).unref();
+        sandbox.setTimeout = (...args) => setTimeout(...args).unref();
+        await sandbox.HorusMediaLoader.boot();
+        assert.equal(metrics.prebidLoads, 0);
+        assert.equal(metrics.requests, 0);
+        assert.equal(metrics.refreshes, renderer === 'GAM' ? 1 : 0);
+    }
 });
