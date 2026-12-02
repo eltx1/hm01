@@ -1,6 +1,8 @@
 (function (window, document) {
     'use strict';
 
+    // The production build strips the legacy auction engine before publication.
+    const INCLUDE_PREBID_ENGINE = true;
     var VERSION = '2.0.0';
     var STATE_KEY = '__HORUS_MEDIA_LOADER_STATE__';
     var state = window[STATE_KEY] = window[STATE_KEY] || {
@@ -683,11 +685,14 @@
         return window.googletag;
     }
 
+    // #region future-prebid
     function ensurePrebidQueue() {
         window.pbjs = window.pbjs || {};
         window.pbjs.que = window.pbjs.que || [];
         return window.pbjs;
     }
+
+    // #endregion future-prebid
 
     function gptScriptCrossOrigin(url) {
         try {
@@ -755,6 +760,7 @@
         return state.gptPromise;
     }
 
+    // #region future-prebid
     function loadPrebid(config) {
         if (!prebidServingAllowed(config)) return Promise.resolve(null);
         var selected = config.prebid || {};
@@ -774,6 +780,8 @@
         });
         return state.prebidPromise;
     }
+
+    // #endregion future-prebid
 
     function normalizeSizes(sizes) {
         if (!Array.isArray(sizes)) return [];
@@ -839,7 +847,8 @@ function nativeDefinition(config, code) {
             var placement = placements[code];
             var native = nativeDefinition(config, code);
             var hasNative = native && native.enabled && ((native.candidates || []).length || native.house);
-            var standalonePrebid = placement && placement.renderer === 'PREBID_STANDALONE' && placement.prebidStandaloneEnabled === true;
+            if (!INCLUDE_PREBID_ENGINE && placement && placement.renderer === 'PREBID_STANDALONE') return;
+            var standalonePrebid = INCLUDE_PREBID_ENGINE && placement && placement.renderer === 'PREBID_STANDALONE' && placement.prebidStandaloneEnabled === true;
             if (!placement || !placement.enabled || placement.status !== 'active') return;
             if (!placement.adUnitPath && !hasNative && !standalonePrebid) return;
             if (element.getAttribute('data-hm-defined') === '1' || element.getAttribute('data-hm-defining') === '1') return;
@@ -860,6 +869,7 @@ function nativeDefinition(config, code) {
         };
     }
 
+    // #region future-prebid
     function clone(value) {
         return JSON.parse(JSON.stringify(value));
     }
@@ -927,6 +937,8 @@ function nativeDefinition(config, code) {
         });
     }
 
+    // #endregion future-prebid
+
     function requestGam(config, pubads, entries) {
         if (!gamServingAllowed(config) || !entries.length || !pubads || !pubads.refresh) return;
         pubads.refresh(entries.map(function (entry) { return entry.slot; }));
@@ -935,6 +947,10 @@ function nativeDefinition(config, code) {
 
     function requestEntries(config, googletag, pubads, entries) {
         if (!gamServingAllowed(config) || !entries.length) return Promise.resolve([]);
+        if (!INCLUDE_PREBID_ENGINE) {
+            requestGam(config, pubads, entries);
+            return Promise.resolve(entries);
+        }
         var prebid = config.prebid || {};
         if (!prebid.enabled || !prebidServingAllowed(config)) {
             requestGam(config, pubads, entries);
@@ -1018,6 +1034,7 @@ function nativeDefinition(config, code) {
         } catch (error) { /* Local diagnostics cannot change delivery. */ }
     }
 
+    // #region future-prebid
     function standaloneBidValid(winner, auctionId, responseBids) {
         if (!winner || !winner.adId || String(winner.mediaType || '').toLowerCase() !== 'banner') return false;
         if (winner.auctionId && auctionId && String(winner.auctionId) !== String(auctionId)) return false;
@@ -1232,6 +1249,8 @@ function nativeDefinition(config, code) {
             return rendered;
         });
     }
+
+    // #endregion future-prebid
 
     function directDemandConfig(config) {
         return config.directDemand || config.nativeDemand || {};
@@ -1729,7 +1748,7 @@ function nativeDefinition(config, code) {
 
     function defineItems(config, items) {
         if (!canRequestAds(config) || !items.length) return Promise.resolve([]);
-        var standaloneItems = prebidServingAllowed(config)
+        var standaloneItems = INCLUDE_PREBID_ENGINE && prebidServingAllowed(config)
             ? items.filter(function (item) { return item.placement.renderer === 'PREBID_STANDALONE'; })
             : [];
         var nativeOnly = directJsServingAllowed(config)
@@ -1752,19 +1771,20 @@ function nativeDefinition(config, code) {
         }
 
         standaloneItems.forEach(function (item) { ensureElementId(item.element, config, item.placement); });
-        var standalonePromise = Promise.all(standaloneItems.map(function (item) { return startIndependentEntry(config, item, runStandaloneEntry); }));
+        var standalonePromise = INCLUDE_PREBID_ENGINE ? Promise.all(standaloneItems.map(function (item) { return startIndependentEntry(config, item, runStandaloneEntry); })) : null;
         nativeOnly.forEach(function (item) {
             ensureElementId(item.element, config, item.placement);
             item.element.setAttribute('data-hm-defined', '1');
             item.element.setAttribute('data-hm-status', 'direct-demand');
         });
         var nativePromise = Promise.all(nativeOnly.map(function (item) { return startIndependentEntry(config, item, runDirectEntry); }));
-        if (!gamItems.length) return Promise.all([nativePromise, standalonePromise]).then(function () { diagnostics(config, standaloneItems); return nativeOnly.concat(standaloneItems); });
+        var independentPromise = INCLUDE_PREBID_ENGINE ? Promise.all([nativePromise, standalonePromise]) : nativePromise;
+        if (!gamItems.length) return independentPromise.then(function () { diagnostics(config, standaloneItems); return nativeOnly.concat(standaloneItems); });
 
         return loadGpt(config).then(function (googletag) {
             if (!googletag || !gamServingAllowed(config)) {
                 releaseGamReservations(gamItems);
-                return Promise.all([nativePromise, standalonePromise]).then(function () { return nativeOnly.concat(standaloneItems); });
+                return independentPromise.then(function () { return nativeOnly.concat(standaloneItems); });
             }
             return new Promise(function (resolve) {
                 googletag.cmd.push(function () {
@@ -1856,7 +1876,7 @@ function nativeDefinition(config, code) {
 
                         requestEntries(config, googletag, pubads, defined).then(function () {
                             defined.forEach(function (entry) { scheduleRefresh(config, googletag, pubads, entry); });
-                            Promise.all([nativePromise, standalonePromise]).then(function () {
+                            independentPromise.then(function () {
                                 diagnostics(config, defined.concat(standaloneItems));
                                 resolve(defined.concat(nativeOnly).concat(standaloneItems));
                             });
@@ -1864,7 +1884,7 @@ function nativeDefinition(config, code) {
                     } catch (error) {
                         releaseGamReservations(gamItems);
                         log(config, 'Slot definition failed', error);
-                        Promise.all([nativePromise, standalonePromise]).then(function () { resolve(nativeOnly.concat(standaloneItems)); });
+                        independentPromise.then(function () { resolve(nativeOnly.concat(standaloneItems)); });
                     }
                 });
             });
@@ -1929,8 +1949,8 @@ function nativeDefinition(config, code) {
             hostname: currentHostname(),
             servingMode: config.servingMode,
             gamNetworkCode: config.gamNetworkCode,
-            prebidEnabled: Boolean(config.prebid && config.prebid.enabled),
-            prebidBuild: config.prebid && config.prebid.build && config.prebid.build.version,
+            prebidEnabled: INCLUDE_PREBID_ENGINE && Boolean(config.prebid && config.prebid.enabled),
+            prebidBuild: INCLUDE_PREBID_ENGINE && config.prebid && config.prebid.build && config.prebid.build.version,
             nativeDemandEnabled: Boolean(config.nativeDemand && config.nativeDemand.enabled),
             nativeRendered: Object.assign({}, state.nativeRendered),
             clickGuard: {

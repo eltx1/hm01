@@ -290,7 +290,7 @@ class StaticDeliveryTest extends TestCase
             'directJsDisabled' => true,
             'gamDisabled' => true,
             'nativeDemandDisabled' => false,
-            'prebidDisabled' => false,
+            'prebidDisabled' => true,
         ], $artifact['controls']);
         $this->assertSame($first->files['configs/_global/control.json'], $second->files['configs/_global/control.json']);
         $this->assertSame($first->manifestHash, $second->manifestHash);
