@@ -1,0 +1,52 @@
+name: Diagnose GAM API version (read-only)
+
+# Which Google Ad Manager API version production really calls, why, and whether
+# each connected network answers a read on it. Also lists every copy of the
+# official library on the server and the scheduler entries, to find a process
+# that runs from an old copy. No writes, no secrets, network codes masked.
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/diagnose-gam-api-version.yml, ops/audit/gam-api-version-evidence.php]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: horus-readonly-gam-api-version
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.repository == 'eltx1/hm01' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: production
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read-only GAM API version evidence
+        env:
+          SSH_KEY: ${{ secrets.HORUS_PRODUCTION_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.HORUS_PRODUCTION_KNOWN_HOSTS }}
+          HOST: ${{ secrets.HORUS_PRODUCTION_HOST }}
+          USER: ${{ secrets.HORUS_PRODUCTION_SSH_USER }}
+          SSH_PORT: ${{ vars.HORUS_PRODUCTION_SSH_PORT || '22' }}
+          REMOTE_HOME: ${{ vars.HORUS_PRODUCTION_HOME || '/home/horusapp' }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          encoded="$(base64 -w0 ops/audit/gam-api-version-evidence.php)"
+          ssh -p "$SSH_PORT" "$USER@$HOST" "app='$REMOTE_HOME/htdocs/app.horusmedia.net'
+            echo '## live app path'; readlink -f \"\$app\" || true
+            echo '## every official library copy on the server (newest SOAP version in each)'
+            find '$REMOTE_HOME' -maxdepth 9 -type d -path '*googleads-php-lib/src/Google/AdsApi/AdManager' 2>/dev/null | while read -r d; do
+              echo \"\$(ls \"\$d\" | grep -E '^v[0-9]{6}\$' | sort | tail -1)  \$d\"; done || true
+            echo '## scheduler entries that run PHP (paths only)'
+            crontab -l 2>/dev/null | grep -E 'php|artisan' | grep -v '^#' | sed -E 's/(token|key|secret|password)=[^ ]*/\\1=REDACTED/Ig' || true
+            echo '## running PHP processes'
+            ps -eo lstart,args 2>/dev/null | grep -E '[a]rtisan|[q]ueue:work' | cut -c1-220 || true
+            echo '## application evidence'
+            tmp_file=\$(mktemp); printf '%s' '$encoded' | base64 -d > \"\$tmp_file\"; php \"\$tmp_file\" \"\$app\" 2>/dev/null; result=\$?; rm -f \"\$tmp_file\"; exit \$result"

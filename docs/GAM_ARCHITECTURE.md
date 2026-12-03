@@ -145,8 +145,17 @@ when a downstream SOAP object needs a numeric reference.
 
 No dated API version is embedded in business code. `GamSoapVersionResolver`
 discovers the newest generated version installed by the Composer-locked official
-library. `GAM_SOAP_VERSION_OVERRIDE` is empty by default and exists only for an
-emergency rollback. When Google publishes and Horus verifies a missing REST
+library, so upgrading `googleads/googleads-php-lib` moves every SOAP call,
+reports included, to Google's newest API version with no code change.
+`GAM_SOAP_VERSION_OVERRIDE` is empty by default and exists only for an
+emergency rollback of one step: it is honoured only while it names the newest
+or the previous installed version. An older or uninstalled value is ignored
+(the admin connection page shows "stale override ignored"), so a forgotten
+override can never keep Horus on a deprecated version or stop reporting after a
+library upgrade. Google deprecates each SOAP version about a year after release
+and emails "Deprecated API in use"; the answer is a library upgrade, never a pin.
+`Diagnose GAM API version` (read-only) shows the version production resolves and
+checks each connected network with a read. When Google publishes and Horus verifies a missing REST
 write, its capability route and connector implementation can be promoted without
 changing publisher code, CDN files, connection credentials, or business flows.
 

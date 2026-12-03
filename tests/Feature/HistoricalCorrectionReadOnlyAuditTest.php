@@ -266,16 +266,21 @@ if ($argv[2] === 'legacy') {
 $loadingSdk = false;
 try {
     require $argv[1].'/vendor/autoload.php';
-    if (Composer\InstalledVersions::getReference('googleads/googleads-php-lib') !== 'f82e7c63cc3fd3fd60a47dd157868a60b75eff24') exit(21);
+    if (Composer\InstalledVersions::getReference('googleads/googleads-php-lib') !== $argv[4]) exit(21);
     $loadingSdk = true;
     exit(class_exists($argv[3]) ? 0 : 22);
 } catch (Throwable $error) {
     exit($loadingSdk && $error instanceof RuntimeException && $error->getMessage() === 'AUDIT_FAILED' ? 19 : 20);
 }
 PHP;
+        // The installed SDK must be exactly the one composer.lock pins, so the
+        // proof follows every reviewed library upgrade instead of a stale hash.
+        $lock = json_decode((string) file_get_contents(dirname(__DIR__, 2).'/composer.lock'), true, flags: JSON_THROW_ON_ERROR);
+        $locked = collect($lock['packages'])->firstWhere('name', 'googleads/googleads-php-lib');
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{40}$/', (string) ($locked['source']['reference'] ?? ''));
         foreach (['Google\AdsApi\Common\AdsSoapClientFactory', 'Google\AdsApi\Common\ConfigurationLoader'] as $class) {
             foreach (['legacy', 'actual'] as $mode) {
-                $process = $this->errorHandlerProcess($script, [$mode, $class]);
+                $process = $this->errorHandlerProcess($script, [$mode, $class, $locked['source']['reference']]);
                 $expected = $mode === 'legacy' && PHP_VERSION_ID >= 80400 ? 19 : 0;
                 $this->assertSame($expected, $process->getExitCode(), $mode.' first load of '.$class);
                 $this->assertSame('', $process->getOutput());

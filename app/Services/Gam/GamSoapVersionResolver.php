@@ -6,15 +6,19 @@ use App\Services\Gam\Exceptions\GamTransportException;
 
 final class GamSoapVersionResolver
 {
+    /**
+     * The newest generated SOAP version installed by the Composer-locked
+     * official library. Upgrading the library is the only step needed to move
+     * every GAM call (reports included) to Google's newest API version.
+     *
+     * GAM_SOAP_VERSION_OVERRIDE is an emergency rollback of one step: it is
+     * honoured only while it names the newest or the previous installed
+     * version. A forgotten override can therefore never keep Horus on a
+     * version Google has deprecated, and an override whose version a library
+     * upgrade removed never stops reporting.
+     */
     public function resolve(): string
     {
-        $override = trim((string) config('gam.soap.version_override', ''));
-        if ($override !== '') {
-            $this->assertAvailable($override);
-
-            return $override;
-        }
-
         $versions = $this->installedVersions();
         if ($versions === []) {
             throw new GamTransportException(
@@ -23,7 +27,33 @@ final class GamSoapVersionResolver
             );
         }
 
-        return $versions[0];
+        $override = $this->override();
+
+        return $override !== null && $this->overrideStatus($override, $versions) === 'APPLIED' ? $override : $versions[0];
+    }
+
+    /**
+     * Operator-facing state of the rollback setting: NONE, APPLIED, or IGNORED
+     * (a version that is not installed or is older than the previous one).
+     */
+    public function overrideState(): string
+    {
+        $override = $this->override();
+
+        return $override === null ? 'NONE' : $this->overrideStatus($override, $this->installedVersions());
+    }
+
+    public function override(): ?string
+    {
+        $override = trim((string) config('gam.soap.version_override', ''));
+
+        return $override === '' ? null : $override;
+    }
+
+    /** @param list<string> $versions */
+    private function overrideStatus(string $override, array $versions): string
+    {
+        return in_array($override, array_slice($versions, 0, 2), true) ? 'APPLIED' : 'IGNORED';
     }
 
     /** @return list<string> */
@@ -46,16 +76,5 @@ final class GamSoapVersionResolver
     public function namespaceFor(string $version): string
     {
         return "Google\\AdsApi\\AdManager\\{$version}";
-    }
-
-    private function assertAvailable(string $version): void
-    {
-        if (preg_match('/^v\d{6}$/', $version) !== 1
-            || ! class_exists($this->namespaceFor($version).'\\ServiceFactory')) {
-            throw new GamTransportException(
-                "The configured GAM SOAP fallback version {$version} is not installed.",
-                'SOAP_VERSION_UNAVAILABLE',
-            );
-        }
     }
 }

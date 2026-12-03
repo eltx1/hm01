@@ -65,6 +65,8 @@ Set the production environment variables:
 ```dotenv
 GAM_REST_BASE_URL=https://admanager.googleapis.com/v1
 GAM_REST_TIMEOUT=30
+# Leave empty. Emergency rollback to the previous installed version only;
+# older values are ignored so a deprecated version can never be pinned.
 GAM_SOAP_VERSION_OVERRIDE=
 GAM_APPLICATION_NAME="Horus Media Platform"
 GAM_HORUS_NETWORK_CODE=123456789

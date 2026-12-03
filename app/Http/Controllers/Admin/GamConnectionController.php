@@ -78,7 +78,8 @@ class GamConnectionController extends Controller
             'connection' => $gamConnection,
             'sites' => Site::withoutGlobalScopes()->with('publisher')->orderBy('display_name')->get(),
             'capabilityMatrix' => $capabilities->matrix(),
-            'soapFallbackVersion' => $soapVersions->installedVersions()[0] ?? null,
+            'soapFallbackVersion' => $soapVersions->installedVersions() === [] ? null : $soapVersions->resolve(),
+            'soapOverrideState' => $soapVersions->overrideState(),
         ]);
     }
 
