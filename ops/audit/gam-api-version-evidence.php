@@ -38,7 +38,10 @@ foreach (preg_split('/\R/', (string) @file_get_contents('.env')) as $line) {
         $envOverride = $m[1] === '' ? '(empty)' : (preg_match('/^v\d{6}$/', $m[1]) ? $m[1] : '(non-version value)');
     }
 }
-$override = $resolver->override();
+// Read from config directly: on push this runs before the deploy finishes,
+// against the previous release, whose resolver has no override() method.
+$override = trim((string) config('gam.soap.version_override', ''));
+$override = $override === '' ? null : $override;
 $out = [
     'release' => trim((string) preg_replace('/^release_id=/m', '', (string) @file_get_contents('.horus-release'))),
     'php' => PHP_VERSION,
