@@ -29,7 +29,7 @@
 </div>
 
 <article style="margin-top:1rem">
-    <div class="section-heading"><div><h3>REST-first execution matrix</h3></div><span class="pill">SOAP {{ $soapFallbackVersion ?: 'not installed' }}</span></div>
+    <div class="section-heading"><div><h3>REST-first execution matrix</h3></div><span class="pill">SOAP {{ $soapFallbackVersion ?: 'not installed' }}@if (($soapOverrideState ?? 'NONE') === 'APPLIED') · rollback override @elseif (($soapOverrideState ?? 'NONE') === 'IGNORED') · stale override ignored @endif</span></div>
     <p class="muted">The transport is selected before each request. A failed REST write is never replayed through SOAP.</p>
     <div class="table-wrap"><table><thead><tr><th>Operation</th><th>Transport</th></tr></thead><tbody>
         @foreach($capabilityMatrix as $operation => $transport)<tr><td>{{ $operation }}</td><td><span class="pill">{{ $transport }}</span></td></tr>@endforeach
