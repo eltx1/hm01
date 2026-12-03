@@ -1,3 +1,4 @@
+import { publisherLoaderSource } from './publisher-loader-source.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { transformWithEsbuild } from 'vite';
@@ -13,7 +14,7 @@ import './build-performance-observer.mjs';
 
 const sourcePath = new URL('../public/assets/hm-loader.js', import.meta.url);
 const outputPath = new URL('../public/assets/hm-loader.min.js', import.meta.url);
-const baseSource = await readFile(sourcePath, 'utf8');
+const baseSource = publisherLoaderSource(await readFile(sourcePath, 'utf8'));
 const source = applyAdPathPreparationTransform(applyVideoPreparationTransform(applyDirectPreparationTransform(applyPlacementPresetTransform(
     applyShadowClickGuardTransform(applyTrafficGateTransform(baseSource)),
 ))));
@@ -25,6 +26,7 @@ const runtimeBuild = 'sha256:' + createHash('sha256').update(source).digest('hex
 const identifiedSource = source.replace(marker, JSON.stringify(runtimeBuild));
 const result = await transformWithEsbuild(identifiedSource, 'hm-loader.js', {
     minify: true,
+    treeShaking: true,
     target: 'es2018',
     legalComments: 'none',
 });

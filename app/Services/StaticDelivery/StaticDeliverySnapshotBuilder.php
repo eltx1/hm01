@@ -201,7 +201,8 @@ final class StaticDeliverySnapshotBuilder
         $controls = [
             'adServingDisabled' => (bool) $records->get('AD_SERVING')?->is_disabled,
             'gamDisabled' => (bool) $records->get('GAM')?->is_disabled,
-            'prebidDisabled' => (bool) $records->get('PREBID')?->is_disabled,
+            // Archived loader pins also consume this control on every boot.
+            'prebidDisabled' => true,
             'directJsDisabled' => (bool) $records->get('DIRECT_JS')?->is_disabled || $legacyNativeDisabled,
             'nativeDemandDisabled' => $legacyNativeDisabled,
         ];
