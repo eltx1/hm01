@@ -99,17 +99,6 @@ async function open(page, options = {}) {
         // Never transmit paid auctions, impressions, clicks or arbitrary traffic.
         return route.abort('blockedbyclient');
     });
-    // The token-gated engine-version read is a fetch() that real browsers answer
-    // from the finished gpt.js preload's HTTP cache. Request routing disables that
-    // cache here, so the page records those reads to keep SDK downloads exact.
-    await page.addInitScript(sdkUrl => {
-        const original = window.fetch;
-        window.__gptEngineReads = 0;
-        window.fetch = function (input) {
-            if (String(input && input.url || input) === sdkUrl) window.__gptEngineReads++;
-            return original.apply(this, arguments);
-        };
-    }, 'https://securepubads.g.doubleclick.net/tag/js/gpt.js');
     await page.goto('https://reader.example/article');
     await page.evaluate(initializeTestMedia, settings);
     await page.evaluate(options => {
@@ -174,8 +163,7 @@ for (const mode of ['composed', 'minified']) {
         run.release();
         await expect.poll(() => page.evaluate(() => window.dependencyMetrics.requests)).toBe(1);
         expect(await page.evaluate(() => window.dependencyMetrics.sdkExecutions)).toBe(1);
-        expect(run.counts.gpt - await page.evaluate(() => window.__gptEngineReads)).toBe(1);
-        expect(await page.evaluate(() => window.__gptEngineReads)).toBeLessThanOrEqual(1);
+        expect(run.counts.gpt).toBe(1);
         expect(await page.evaluate(() => window.videoMetrics.starts)).toBe(0);
     });
 
@@ -221,7 +209,7 @@ for (const mode of ['composed', 'minified']) {
     test(`${mode}: preload does not execute GPT or internal SDK before PASS`, async ({ page }) => {
         const run = await open(page, { delay: 'verification', minified: mode === 'minified' });
         await expect.poll(() => run.counts.verifies).toBe(1);
-        await expect.poll(async () => run.counts.gpt - await page.evaluate(() => window.__gptEngineReads)).toBe(1);
+        await expect.poll(() => run.counts.gpt).toBe(1);
         expect(run.counts.internal).toBe(0);
         expect(await page.evaluate(() => window.dependencyMetrics.sdkExecutions)).toBe(0);
         expect(await page.evaluate(() => window.dependencyMetrics.requests)).toBe(0);
@@ -229,8 +217,7 @@ for (const mode of ['composed', 'minified']) {
         run.release();
         await expect.poll(() => page.evaluate(() => window.dependencyMetrics.requests)).toBe(1);
         expect(await page.evaluate(() => window.dependencyMetrics.sdkExecutions)).toBe(1);
-        expect(run.counts.gpt - await page.evaluate(() => window.__gptEngineReads)).toBe(1);
-        expect(await page.evaluate(() => window.__gptEngineReads)).toBeLessThanOrEqual(1);
+        expect(run.counts.gpt).toBe(1);
         await expect(page.locator('script[src="' + sdk + '"]')).toHaveCount(1);
     });
 

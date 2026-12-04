@@ -147,13 +147,14 @@ export function applyAdPathPreparationTransform(input) {
     // HORUS_DIRECT sites render Google demand through the trusted Direct GPT
     // adapter, not the GAM engine. Their reviewed preparation point (after the
     // same host/status/control/gate checks, where gpt.js is preloaded) gets the
-    // same connections and token-gated engine preparation as the GAM path.
+    // same ad/creative connections as the GAM path. The engine read is not used
+    // here: in WebKit it made the adapter fetch gpt.js a second time.
     const directGptPreload = "                    addPreparationHint('preload', 'https://securepubads.g.doubleclick.net/tag/js/gpt.js', 'script', 'anonymous');";
     if (source.split(directGptPreload).length !== 2) {
         throw new Error('Ad path preparation requires the reviewed Direct GPT preparation boundary');
     }
     source = source.replace(declaration, () => HELPER + declaration);
     source = source.replace(directGptPreload, () => directGptPreload
-        + "\n                    prepareGoogleAdPath(config);\n                    prepareGptEngine('https://securepubads.g.doubleclick.net/tag/js/gpt.js');");
+        + "\n                    prepareGoogleAdPath(config);");
     return source.replace(gptPreload, () => gptPreload + '\n            prepareGoogleAdPath(config);\n            prepareGptEngine(url.href);');
 }

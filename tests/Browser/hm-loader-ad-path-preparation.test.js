@@ -206,24 +206,14 @@ test('Direct GPT sites get the same ad path connections, after the adapter and g
     assert.equal(h.context.__HORUS_MEDIA_LOADER_STATE__.adInitializationStarted, false);
 });
 
-test('Direct GPT engine bytes also wait for the Turnstile token and are never executed', async () => {
+test('Direct GPT sites never read or preload the GPT engine (no second gpt.js request in any browser)', async () => {
     const h = engineHarness();
     h.context.prep(directConfig());
-    h.finish(); await h.settle();
-    assert.equal(h.fetches.length, 0, 'nothing is read while Turnstile is still running');
     h.context.gateToken(); h.finish(); await h.settle();
-    assert.deepEqual(h.fetches.map(f => [f.url, f.options.cache]), [[GPT, 'force-cache']]);
-    assert.equal(h.engine().length, 1);
-    assert.equal(h.scripts.length, 0);
-    assert.equal(h.context.googletag, undefined);
-});
-
-test('no Direct engine hint once the adapter has inserted gpt.js itself (GPT owns that request)', async () => {
-    const h = engineHarness();
-    h.context.document.getElementsByTagName = tag => tag === 'script' ? [{ src: GPT }] : [];
-    h.context.prep(directConfig()); h.context.gateToken(); h.finish(); await h.settle();
+    assert.equal(h.fetches.length, 0);
     assert.equal(h.engine().length, 0);
-    assert.deepEqual(adPathHints(h), AD_PATH, 'connections are unaffected');
+    assert.deepEqual(adPathHints(h), AD_PATH, 'connections are still opened');
+    assert.equal(h.scripts.length, 0);
 });
 
 for (const variant of ['direct-js-stop', 'video-only', 'host', 'global-stop', 'invalid-gate', 'gpt-already-running']) {
