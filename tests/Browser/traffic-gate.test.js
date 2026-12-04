@@ -45,6 +45,7 @@ function createHarness({
     libraryError = false,
     documentPreparation = false,
     hideReferrer = false,
+    ancestorOrigins,
     deferVerification = false,
 } = {}) {
     const messages = [];
@@ -158,7 +159,7 @@ function createHarness({
     });
     context.window = {
         crypto: cryptoOverride ?? { randomUUID: () => 'd4b420a9-217b-413b-bf1d-8bf0a1825a7d' },
-        location: { origin: GATE_ORIGIN, hash: documentPreparation ? '#prepare' : '' },
+        location: { origin: GATE_ORIGIN, ancestorOrigins, hash: documentPreparation ? '#prepare' : '' },
         parent,
         turnstile: undefined,
         addEventListener(type, callback) {
@@ -412,6 +413,24 @@ test('parked document readiness sends no secret and does not start a challenge o
     assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
 });
 
+
+test('parked frame with no referrer addresses only the immediate HTTPS parent', async () => {
+    const h = createHarness({ documentPreparation: true, hideReferrer: true,
+        allowedHostname: 'different.example', ancestorOrigins: ['https://publisher.example', 'https://outer.example'] });
+    assert.equal(h.messages.length, 1);
+    assert.equal(h.messages[0].targetOrigin, 'https://publisher.example');
+    assert.equal(h.messages[0].payload.type, 'HORUS_TRAFFIC_GATE_DOCUMENT_READY');
+    assert.equal(h.scriptRequests.length, 0);
+    await h.hello();
+    assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_DENIED');
+    assert.equal(h.verificationCalls.length, 0);
+});
+
+test('opaque immediate parent does not fall through to an outer origin', () => {
+    const h = createHarness({ documentPreparation: true, hideReferrer: true,
+        ancestorOrigins: ['null', 'https://outer.example'] });
+    assert.equal(h.messages.length, 0);
+});
 
 test('missing preparation referrer sends no wildcard message and preserves normal HELLO', async () => {
     const h = createHarness({documentPreparation:true, hideReferrer:true});
