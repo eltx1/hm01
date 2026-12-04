@@ -55,11 +55,7 @@ async function open(page, options = {}) {
         if (url.origin === 'https://reader.example') return route.fulfill({ contentType: 'text/html', body: publisherPage(options) });
         if (url.origin === 'https://securepubads.g.doubleclick.net' && url.pathname === '/tag/js/gpt.js') {
             // Match the public SDK response, including its anonymous CORS support.
-            // The token-gated engine-version read is a fetch() that real browsers
-            // answer from the finished preload's HTTP cache; routing disables that
-            // cache here, so it is counted separately from SDK downloads.
-            if (request.resourceType() === 'fetch') counts.gptReads = (counts.gptReads || 0) + 1;
-            else counts.gpt = (counts.gpt || 0) + 1;
+            counts.gpt = (counts.gpt || 0) + 1;
             return route.fulfill({ headers: { ...headers, 'Access-Control-Allow-Origin': '*' }, contentType: 'application/javascript', body: '(' + installGptFixture.toString() + ')();' });
         }
         if (url.origin === 'https://cdn.horusmedia.net') {
@@ -89,6 +85,17 @@ async function open(page, options = {}) {
         if (url.origin === 'https://creative.example') return route.fulfill({ contentType: 'text/html', body: '<html><body>Offline creative</body></html>' });
         return route.abort('blockedbyclient');
     });
+    // The token-gated engine-version read is a fetch() that real browsers answer
+    // from the finished gpt.js preload's HTTP cache. Request routing disables that
+    // cache here, so the page records those reads to keep SDK downloads exact.
+    await page.addInitScript(sdkUrl => {
+        const original = window.fetch;
+        window.__gptEngineReads = 0;
+        window.fetch = function (input) {
+            if (String(input && input.url || input) === sdkUrl) window.__gptEngineReads++;
+            return original.apply(this, arguments);
+        };
+    }, 'https://securepubads.g.doubleclick.net/tag/js/gpt.js');
     await page.goto('https://reader.example/article');
     await page.evaluate(initializeTestMedia, options);
     await page.evaluate(parallel => {
@@ -268,7 +275,7 @@ for (const mode of ['composed', 'minified']) {
     test(`${mode}: Direct GPT reuses its anonymous preload after PASS without a second SDK fetch`, async ({ page }) => {
         const run = await open(page, { parallel: true, delay: 'verification', minified: mode === 'minified' });
         await expect.poll(() => run.counts.verifies).toBe(1);
-        await expect.poll(() => run.counts.gpt).toBe(1);
+        await expect.poll(async () => run.counts.gpt - await page.evaluate(() => window.__gptEngineReads)).toBe(1);
         const hint = page.locator('link[rel="preload"][href="https://securepubads.g.doubleclick.net/tag/js/gpt.js"]');
         await expect(hint).toHaveCount(1);
         await expect(hint).toHaveAttribute('crossorigin', 'anonymous');
@@ -278,8 +285,8 @@ for (const mode of ['composed', 'minified']) {
         run.release();
         await expect.poll(() => page.evaluate(() => window.displayMetrics.requests)).toBe(1);
         await expect.poll(() => page.evaluate(() => window.videoMetrics.starts)).toBe(1);
-        expect(run.counts.gpt).toBe(1);
-        expect(run.counts.gptReads || 0).toBeLessThanOrEqual(mode === 'minified' ? 1 : 0);
+        expect(run.counts.gpt - await page.evaluate(() => window.__gptEngineReads)).toBe(1);
+        expect(await page.evaluate(() => window.__gptEngineReads)).toBeLessThanOrEqual(1);
         await expect(page.locator('script[data-hm-gpt-library]')).toHaveAttribute('crossorigin', 'anonymous');
     });
 }
