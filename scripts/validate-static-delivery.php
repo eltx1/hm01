@@ -105,6 +105,23 @@ foreach ($files as $path => $contents) {
     }
 }
 
+foreach ($files as $path => $contents) {
+    if (! preg_match('#^configs/([^/]+)/gate\.json$#', $path, $match)) continue;
+    $production = $files["configs/{$match[1]}/production.json"] ?? null;
+    $view = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+    $source = is_string($production) ? json_decode($production, true, 512, JSON_THROW_ON_ERROR) : null;
+    $expected = ['schemaVersion' => 1];
+    foreach (['siteKey', 'configVersion', 'allowedHostnames', 'trafficGate'] as $key) {
+        if (is_array($source) && array_key_exists($key, $source)) $expected[$key] = $source[$key];
+    }
+    if (is_array($view)) ksort($view, SORT_STRING);
+    ksort($expected, SORT_STRING);
+    if (! is_array($source) || $view !== $expected) {
+        fwrite(STDERR, "Traffic Gate view {$path} diverges from its production configuration.\n");
+        exit(1);
+    }
+}
+
 $gateHtml = $files['traffic-gate/index.html'];
 $gateJs = $files['assets/traffic-gate/horus-traffic-gate.js'];
 $gateCombined = strtolower($gateHtml."\n".$gateJs);
@@ -176,7 +193,10 @@ foreach (['Access-Control-Allow-Origin: *', 'X-Content-Type-Options: nosniff', '
     }
 }
 
-$mutableLoaderCachePolicy = 'Cache-Control: public, no-cache, max-age=0, must-revalidate, no-transform';
+// Short browser cache: kill switches live in control.json and release pins in
+// the site config, so a stale permanent Loader (at most ~5 minutes) cannot
+// bypass a control. Anything longer, or no-store, is rejected.
+$mutableLoaderCachePolicy = 'Cache-Control: public, max-age=60, stale-while-revalidate=240, no-transform';
 foreach (['/hm-loader.js', '/assets/hm-loader.min.js'] as $mutableLoaderPath) {
     $pattern = '~(?:^|\\n)'.preg_quote($mutableLoaderPath, '~').'\\n((?:  [^\\n]*(?:\\n|$))*)~';
     if (! preg_match($pattern, $headers, $matches)) {
@@ -184,8 +204,8 @@ foreach (['/hm-loader.js', '/assets/hm-loader.min.js'] as $mutableLoaderPath) {
         exit(1);
     }
     $block = $matches[1];
-    if (! str_contains($block, $mutableLoaderCachePolicy) || str_contains($block, 'stale-while-revalidate')) {
-        fwrite(STDERR, "Mutable Loader must revalidate on every navigation without stale serving: {$mutableLoaderPath}.\\n");
+    if (! str_contains($block, $mutableLoaderCachePolicy) || substr_count($block, 'Cache-Control:') !== 1 || str_contains($block, 'immutable')) {
+        fwrite(STDERR, "Mutable Loader must use the short bounded browser cache policy: {$mutableLoaderPath}.\\n");
         exit(1);
     }
 }

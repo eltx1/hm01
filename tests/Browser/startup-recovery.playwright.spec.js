@@ -55,7 +55,11 @@ async function open(page, options = {}) {
         if (url.origin === 'https://reader.example') return route.fulfill({ contentType: 'text/html', body: publisherPage(options) });
         if (url.origin === 'https://securepubads.g.doubleclick.net' && url.pathname === '/tag/js/gpt.js') {
             // Match the public SDK response, including its anonymous CORS support.
-            counts.gpt = (counts.gpt || 0) + 1;
+            // The token-gated engine-version read is a fetch() that real browsers
+            // answer from the finished preload's HTTP cache; routing disables that
+            // cache here, so it is counted separately from SDK downloads.
+            if (request.resourceType() === 'fetch') counts.gptReads = (counts.gptReads || 0) + 1;
+            else counts.gpt = (counts.gpt || 0) + 1;
             return route.fulfill({ headers: { ...headers, 'Access-Control-Allow-Origin': '*' }, contentType: 'application/javascript', body: '(' + installGptFixture.toString() + ')();' });
         }
         if (url.origin === 'https://cdn.horusmedia.net') {
@@ -275,6 +279,7 @@ for (const mode of ['composed', 'minified']) {
         await expect.poll(() => page.evaluate(() => window.displayMetrics.requests)).toBe(1);
         await expect.poll(() => page.evaluate(() => window.videoMetrics.starts)).toBe(1);
         expect(run.counts.gpt).toBe(1);
+        expect(run.counts.gptReads || 0).toBeLessThanOrEqual(mode === 'minified' ? 1 : 0);
         await expect(page.locator('script[data-hm-gpt-library]')).toHaveAttribute('crossorigin', 'anonymous');
     });
 }

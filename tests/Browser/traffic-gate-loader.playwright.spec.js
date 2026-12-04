@@ -327,6 +327,11 @@ for (const verifiedAt of [15000, 24999, 25000]) {
             if (url.origin === PUBLISHER) return route.fulfill({ contentType: 'text/html', body: publisherHtml() });
             if (url.origin === CDN && url.pathname === '/hm-loader.js') return js(productionLoader);
             if ([CDN, GATE].includes(url.origin) && url.pathname === `/configs/${SITE}/production.json`) return json(selected);
+            // The snapshot's minimal gate view: the exact authorization subset of production.json.
+            if (url.origin === GATE && url.pathname === `/configs/${SITE}/gate.json`) {
+                return json({ schemaVersion: 1, siteKey: selected.siteKey, configVersion: selected.configVersion,
+                    allowedHostnames: selected.allowedHostnames, trafficGate: selected.trafficGate });
+            }
             if (url.origin === CDN && url.pathname === '/configs/_global/control.json') return json({ controls: selected.controls });
             if (url.origin === GATE && url.pathname === '/traffic-gate/') return route.fulfill({ contentType: 'text/html', body: gateHtml });
             if (url.origin === GATE && url.pathname === '/assets/traffic-gate/horus-traffic-gate.js') return js(gateJs);

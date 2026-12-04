@@ -90,6 +90,30 @@ class StaticDeliveryTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('event', 'site.config.delivery.queued')->exists());
     }
 
+    public function test_traffic_gate_view_is_the_exact_authorization_subset_of_production_config(): void
+    {
+        [$site, $admin] = $this->siteWithPrimaryHorus();
+        app(SiteConfigPublisher::class)->publish($site, ConfigEnvironment::Production, $admin);
+        app(StaticDeliveryManager::class)->processPending();
+        $files = $this->driver->snapshots[0]->files;
+        $production = json_decode($files["configs/{$site->public_key}/production.json"], true, flags: JSON_THROW_ON_ERROR);
+        $view = json_decode($files["configs/{$site->public_key}/gate.json"], true, flags: JSON_THROW_ON_ERROR);
+
+        $expected = ['schemaVersion' => 1];
+        foreach (['siteKey', 'configVersion', 'allowedHostnames', 'trafficGate'] as $key) {
+            if (array_key_exists($key, $production)) {
+                $expected[$key] = $production[$key];
+            }
+        }
+        ksort($expected);
+        ksort($view);
+        $this->assertSame($expected, $view);
+        $this->assertSame($site->public_key, $view['siteKey']);
+        $this->assertArrayNotHasKey('placements', $view);
+        $this->assertArrayNotHasKey('directDemand', $view);
+        $this->assertLessThan(strlen($files["configs/{$site->public_key}/production.json"]), strlen($files["configs/{$site->public_key}/gate.json"]));
+    }
+
     public function test_gate_document_embeds_exact_runtime_with_hash_csp_and_keeps_legacy_asset(): void
     {
         [$site, $admin] = $this->siteWithPrimaryHorus();
@@ -235,17 +259,18 @@ class StaticDeliveryTest extends TestCase
         $this->assertFileExists($this->dist.'/sellers.json');
     }
 
-    public function test_mutable_loader_aliases_revalidate_while_hashed_loader_remains_immutable(): void
+    public function test_mutable_loader_aliases_use_a_short_bounded_cache_while_hashed_loader_remains_immutable(): void
     {
         $headers = app(StaticDeliverySnapshotBuilder::class)->build()->files['_headers'];
-        $policy = 'Cache-Control: public, no-cache, max-age=0, must-revalidate, no-transform';
+        $policy = 'Cache-Control: public, max-age=60, stale-while-revalidate=240, no-transform';
 
         foreach (['/hm-loader.js', '/assets/hm-loader.min.js'] as $path) {
             $pattern = '~(?:^|\\n)'.preg_quote($path, '~').'\\n((?:  [^\\n]*(?:\\n|$))*)~';
             $this->assertMatchesRegularExpression($pattern, $headers);
             preg_match($pattern, $headers, $matches);
             $this->assertStringContainsString($policy, $matches[1]);
-            $this->assertStringNotContainsString('stale-while-revalidate', $matches[1]);
+            $this->assertSame(1, substr_count($matches[1], 'Cache-Control:'));
+            $this->assertStringNotContainsString('immutable', $matches[1]);
         }
 
         $this->assertStringContainsString(

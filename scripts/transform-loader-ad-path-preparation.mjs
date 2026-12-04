@@ -86,6 +86,17 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
         } catch (error) {}
     }
 
+    function gptScriptInPage(gptHref) {
+        try {
+            var scripts = document.getElementsByTagName ? document.getElementsByTagName('script') || [] : [];
+            for (var i = 0; i < scripts.length; i += 1) {
+                var src = scripts[i] && (typeof scripts[i].src === 'string' ? scripts[i].src : scripts[i].getAttribute && scripts[i].getAttribute('src')) || '';
+                if (src === gptHref || src.indexOf(gptHref + '?') === 0) return true;
+            }
+        } catch (error) { return true; }
+        return false;
+    }
+
     function readGptEngine(gptHref) {
         if (state.gptEnginePreparation !== 'waiting') return;
         state.gptEnginePreparation = 'reading';
@@ -94,7 +105,9 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
                 return response && response.ok ? response.text() : '';
             }).then(function (text) {
                 // After PASS GPT already requests its engine; never add a second request.
-                if (state.gptPromise || (window.googletag && window.googletag.apiReady)) return;
+                // The Direct GPT adapter injects gpt.js itself, so a GPT script
+                // element in the page also means the engine request is GPT's own.
+                if (state.gptPromise || (window.googletag && window.googletag.apiReady) || gptScriptInPage(gptHref)) return;
                 var href = gptEngineUrlFromSource(text);
                 if (!href) return;
                 var parent = document.head || document.documentElement;
@@ -131,6 +144,16 @@ export function applyAdPathPreparationTransform(input) {
         throw new Error('Ad path preparation requires the reviewed Traffic Gate progress boundary');
     }
     source = source.replace(tokenProgress, () => tokenProgress + "\n            if (message.phase === 'token') startGptEnginePreparation();");
+    // HORUS_DIRECT sites render Google demand through the trusted Direct GPT
+    // adapter, not the GAM engine. Their reviewed preparation point (after the
+    // same host/status/control/gate checks, where gpt.js is preloaded) gets the
+    // same connections and token-gated engine preparation as the GAM path.
+    const directGptPreload = "                    addPreparationHint('preload', 'https://securepubads.g.doubleclick.net/tag/js/gpt.js', 'script', 'anonymous');";
+    if (source.split(directGptPreload).length !== 2) {
+        throw new Error('Ad path preparation requires the reviewed Direct GPT preparation boundary');
+    }
     source = source.replace(declaration, () => HELPER + declaration);
+    source = source.replace(directGptPreload, () => directGptPreload
+        + "\n                    prepareGoogleAdPath(config);\n                    prepareGptEngine('https://securepubads.g.doubleclick.net/tag/js/gpt.js');");
     return source.replace(gptPreload, () => gptPreload + '\n            prepareGoogleAdPath(config);\n            prepareGptEngine(url.href);');
 }

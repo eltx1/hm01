@@ -47,6 +47,8 @@ function createHarness({
     hideReferrer = false,
     ancestorOrigins,
     deferVerification = false,
+    missingGateView = false,
+    configUrls = [],
 } = {}) {
     const messages = [];
     const verificationCalls = [];
@@ -57,6 +59,7 @@ function createHarness({
     let renderCount = 0;
     let resetCount = 0;
     const scriptRequests = [];
+    const preloads = [];
     let releaseConfig;
     let releaseLibrary;
     let releaseVerification;
@@ -94,6 +97,7 @@ function createHarness({
         documentElement: { dataset: {} },
         head: {
             appendChild(script) {
+                if (script.tag === 'link') { preloads.push({ rel: script.rel, as: script.as, href: script.href }); return script; }
                 elements.set(script.id, script);
                 scriptRequests.push(script.src);
                 releaseLibrary = () => {
@@ -112,6 +116,7 @@ function createHarness({
             return elements.get(id) ?? null;
         },
         createElement(tag) {
+            if (tag === 'link') return { tag };
             assert.equal(tag, 'script');
             return {
                 listeners: {},
@@ -151,6 +156,9 @@ function createHarness({
                 if (deferVerification) return new Promise(resolve => { releaseVerification = () => resolve(response); });
                 return response;
             }
+            configUrls.push(url);
+            if (missingGateView === 'unreachable' && url.endsWith('/gate.json')) throw new TypeError('network');
+            if (missingGateView && url.endsWith('/gate.json')) return { ok: false, status: 404, json: async () => ({}) };
             const status = configReplies?.shift() ?? (config !== null ? 200 : 404);
             const response = { ok: status === 200, status, json: async () => config };
             if (deferConfig) return new Promise(resolve => { releaseConfig = () => resolve(response); });
@@ -205,6 +213,7 @@ function createHarness({
         runTimer,
         flush,
         scriptRequests,
+        preloads,
         releaseConfig: () => releaseConfig(),
         releaseLibrary: () => releaseLibrary(),
         releaseVerification: () => releaseVerification(),
@@ -406,7 +415,9 @@ test('parked document readiness sends no secret and does not start a challenge o
     assert.equal(h.messages[0].payload.type, 'HORUS_TRAFFIC_GATE_DOCUMENT_READY');
     assert.equal(h.messages[0].targetOrigin, 'https://publisher.example');
     assert.deepEqual(Object.keys(h.messages[0].payload).sort(), ['protocolVersion','type']);
-    assert.equal(h.scriptRequests.length, 0);
+    assert.equal(h.scriptRequests.length, 0, 'the library is not executed before HELLO');
+    // Download only: the library bytes are preloaded, never run.
+    assert.deepEqual(h.preloads, [{ rel: 'preload', as: 'script', href: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit' }]);
     assert.equal(h.renderCount, 0);
     assert.equal(h.verificationCalls.length, 0);
     await h.hello();
@@ -421,8 +432,10 @@ test('parked frame with no referrer addresses only the immediate HTTPS parent', 
     assert.equal(h.messages[0].targetOrigin, 'https://publisher.example');
     assert.equal(h.messages[0].payload.type, 'HORUS_TRAFFIC_GATE_DOCUMENT_READY');
     assert.equal(h.scriptRequests.length, 0);
+    assert.equal(h.preloads.length, 1);
     await h.hello();
     assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_DENIED');
+    assert.equal(h.renderCount, 0, 'a preloaded library never lets an unauthorized parent render');
     assert.equal(h.verificationCalls.length, 0);
 });
 
@@ -536,4 +549,63 @@ test('secure UUID fallback works without randomUUID, but absent secure crypto fa
     await unavailable.hello();
     assert.equal(unavailable.messages.at(-1).payload.category, 'CRYPTO_UNAVAILABLE');
     assert.equal(unavailable.verificationCalls.length, 0);
+});
+
+
+test('parked preload stays inert until a bound HELLO; the challenge still loads the library once', async () => {
+    const h = createHarness({ documentPreparation: true });
+    assert.equal(h.preloads.length, 1);
+    assert.equal(h.scriptRequests.length, 0);
+    assert.equal(h.renderCount, 0);
+    assert.equal(h.verificationCalls.length, 0);
+    assert.equal(h.timers.length, 0, 'no deadline or challenge timer before HELLO');
+    await h.hello();
+    assert.equal(h.scriptRequests.length, 1);
+    assert.equal(h.renderCount, 1);
+    assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+});
+
+test('a parked document without a valid parent origin preloads nothing', () => {
+    const h = createHarness({ documentPreparation: true, hideReferrer: true, ancestorOrigins: ['null'] });
+    assert.equal(h.preloads.length, 0);
+    assert.equal(h.messages.length, 0);
+});
+
+test('a normal (non-parked) gate document does not preload', async () => {
+    const h = createHarness();
+    assert.equal(h.preloads.length, 0);
+    await h.hello();
+    assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+});
+
+test('the frame reads the small gate view first and authorizes from it', async () => {
+    const configUrls = [];
+    const h = createHarness({ configUrls });
+    await h.hello();
+    assert.deepEqual(configUrls, ['/configs/HM_TASK49_SITE/gate.json']);
+    assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+});
+
+test('an older snapshot without gate.json falls back to production.json with the same checks', async () => {
+    const configUrls = [];
+    const h = createHarness({ configUrls, missingGateView: true });
+    await h.hello();
+    assert.deepEqual(configUrls, ['/configs/HM_TASK49_SITE/gate.json', '/configs/HM_TASK49_SITE/production.json']);
+    assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+    const denied = createHarness({ missingGateView: true, allowedHostname: 'other.example' });
+    await denied.hello();
+    assert.equal(denied.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_DENIED');
+    assert.equal(denied.renderCount, 0);
+});
+
+test('an unreachable gate view falls back to production.json without granting anything by itself', async () => {
+    const configUrls = [];
+    const h = createHarness({ configUrls, missingGateView: 'unreachable' });
+    await h.hello();
+    assert.deepEqual(configUrls, ['/configs/HM_TASK49_SITE/gate.json', '/configs/HM_TASK49_SITE/production.json']);
+    assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+    const unavailable = createHarness({ missingGateView: 'unreachable', config: null });
+    await unavailable.hello();
+    assert.notEqual(unavailable.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+    assert.equal(unavailable.renderCount, 0);
 });
