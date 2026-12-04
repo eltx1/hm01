@@ -53,7 +53,7 @@ page. The Cloudflare `respect_origin` browser-TTL rule is unchanged.
 
 - `node --test tests/Browser/*.test.js` — 1209 pass.
 - `node --test tests/Deployment/*.test.mjs` — 133 pass.
-- Playwright Traffic Gate + responsive configs on local Chrome (Chromium projects only):
+- Playwright Traffic Gate + responsive configs on local Chrome (Chromium projects only); also fixes the two early-verification expectations mis-edited in #357 (they failed on main):
   262 + 10 pass; 4 `early-verification` cases (`silent pending`, `noReferrer`) fail
   identically on the unchanged baseline in this environment and are not affected.
 - PHP feature tests (`StaticDeliveryTest`) run in CI.
