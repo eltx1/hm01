@@ -509,7 +509,11 @@
     // send the ordinary bound HELLO after its configuration is authorized.
     if (window.location.origin === GATE_ORIGIN && window.location.hash === '#prepare') {
         try {
-            const preparationOrigin = parsedHttpsOrigin(new URL(document.referrer).origin);
+            // Only address the immediate parent. This hint carries no admission decision.
+            const parentOrigin = document.referrer
+                ? new URL(document.referrer).origin
+                : window.location.ancestorOrigins?.[0];
+            const preparationOrigin = parsedHttpsOrigin(parentOrigin);
             if (preparationOrigin) window.parent.postMessage({ type: 'HORUS_TRAFFIC_GATE_DOCUMENT_READY', protocolVersion: PROTOCOL_VERSION }, preparationOrigin.origin);
         } catch { /* Warming is optional; normal verification remains authoritative. */ }
     }
