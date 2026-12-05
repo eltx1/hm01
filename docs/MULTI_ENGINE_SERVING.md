@@ -166,7 +166,7 @@ eligible PREBID_STANDALONE placement
   -> master / PREBID control gate
   -> privacy / consent gate
   -> Click Guard gate
-  -> lazy visibility gate when configured
+  -> (no lazy visibility gate: lazy loading is retired platform-wide since 2026-12-05)
   -> load pinned Horus Prebid build
   -> add the placement ad unit
   -> bounded pbjs.requestBids auction
@@ -203,6 +203,8 @@ The direct-render iframe is isolated and grants only the bounded capabilities re
 Standalone Prebid configuration disables top-window renderers and enables stale/expired rendering protections. A winner that is not part of the current callback auction, is expired, is stale, has an invalid media type, or otherwise cannot be safely rendered is rejected.
 
 ## Refresh, lazy loading, SPA, and duplicate safety
+
+Lazy loading is retired platform-wide (2026-12-05): legacy `lazyLoad` / `lazyLoading` flags are ignored and every eligible placement is requested right after PASS, visible tab or not.
 
 Standalone refresh:
 

@@ -90,7 +90,7 @@
             <label>Responsive rules<textarea class="hm-input" name="responsive_text" placeholder="1024x0-1920x1200|DESKTOP|728x90&#10;0x0-767x1200|MOBILE|300x250"></textarea></label>
             <label>Format settings JSON<textarea class="hm-input" name="format_settings_json">{}</textarea></label><label>Targeting<textarea class="hm-input" name="targeting_text" placeholder="position=article_top"></textarea></label>
             <input type="hidden" name="lazy_fetch_margin_percent" value="500"><input type="hidden" name="lazy_render_margin_percent" value="200"><input type="hidden" name="lazy_mobile_scaling" value="2">
-            <label><input type="checkbox" name="lazy_load_enabled" value="1" checked> Lazy load</label><label><input type="checkbox" name="collapse_empty_div" value="1" checked> Collapse empty</label>
+            <label><input type="checkbox" name="collapse_empty_div" value="1" checked> Collapse empty</label>
             <button class="hm-button-secondary">Create advanced placement</button>
         </form>
     </details>

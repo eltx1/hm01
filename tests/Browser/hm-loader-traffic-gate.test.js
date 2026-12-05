@@ -824,7 +824,9 @@ for (const policy of ['STRICT', 'BALANCED', 'PERMISSIVE']) {
             await new Promise(resolve => setTimeout(resolve, 30));
             await runtime.flush();
             assertNoMonetization(runtime.metrics);
-            assert.ok(['ERROR', 'TIMEOUT', 'UNAVAILABLE'].includes(runtime.sandbox.HorusMediaLoader.getTrafficGateState().state));
+            // A recoverable failure may already be inside its automatic fresh
+            // attempt; that attempt is still unauthorized until its own PASS.
+            assert.ok(['ERROR', 'TIMEOUT', 'UNAVAILABLE', 'BOOTING', 'PENDING'].includes(runtime.sandbox.HorusMediaLoader.getTrafficGateState().state));
             await runtime.sandbox.HorusMediaLoader.refresh();
             assertNoMonetization(runtime.metrics);
         }
@@ -1029,9 +1031,13 @@ test('pending video runtime never blocks GAM, standalone Prebid or another Direc
 
 test('one placement initialization exception cannot cancel the other independent engines', async () => {
     const c = baseConfig({ gam: true, standalone: true, direct: true });
-    c.placements.find(p => p.code === 'direct_slot').lazyLoad = { enabled: true };
     const h = createHarness(c);
-    h.sandbox.IntersectionObserver = class { observe() { throw new Error('Publisher observer failed'); } disconnect() {} };
+    const direct = h.elements.find(e => e.getAttribute('data-placement') === 'direct_slot');
+    const setAttribute = direct.setAttribute;
+    direct.setAttribute = function (name, value) {
+        if (name === 'data-hm-direct-started') throw new Error('Publisher DOM wrapper failed');
+        return setAttribute.call(this, name, value);
+    };
     const boot = h.sandbox.HorusMediaLoader.boot(); await h.flush(); h.sendGate('PASS'); await boot;
     assert.equal(h.metrics.gamRequests, 1); assert.equal(h.metrics.prebidAuctions, 1);
     assert.equal(h.metrics.directScripts, 0, 'failed slot is not retried as a side effect of another engine');
@@ -1485,4 +1491,64 @@ test('a ready parked frame receives only the public site key before configuratio
     assertNoMonetization(runtime.metrics);
     runtime.sendGate('PASS'); await boot;
     assert.equal(runtime.metrics.gamRequests, 1);
+});
+
+test('a timed-out attempt retries automatically in a hidden tab and still needs a fresh server PASS', async () => {
+    const h = createHarness(baseConfig(), { timerScale: 1 });
+    const pending = h.sandbox.HorusMediaLoader.boot(); await h.flush();
+    const old = h.sandbox.__HORUS_MEDIA_LOADER_STATE__.trafficGate;
+    const oldNonce = h.metrics.hellos.at(-1).payload.pageNonce;
+    h.sandbox.document.visibilityState = 'hidden';
+    h.fireTimer(old.maxTimer); await pending;
+    assertNoMonetization(h.metrics);
+    // No tab switch, online or pageshow event: the retry is already scheduled.
+    assert.ok(old.initialTimer !== null, 'automatic retry must be scheduled');
+    assert.equal(old.initialTimer._idleTimeout, 500);
+    h.fireTimer(old.initialTimer); await h.flush();
+    const current = h.sandbox.__HORUS_MEDIA_LOADER_STATE__.trafficGate;
+    assert.notEqual(current, old);
+    assert.equal(h.metrics.gateFrames, 2);
+    const newNonce = h.metrics.hellos.at(-1).payload.pageNonce;
+    assert.notEqual(newNonce, oldNonce);
+    h.sendGate('PASS', {}, { nonce: oldNonce }); await h.flush();
+    assertNoMonetization(h.metrics);
+    h.sendGate('PASS'); await h.flush();
+    assert.equal(h.metrics.gamRequests, 1);
+});
+
+test('automatic retry is bounded to two fresh attempts after the first', async () => {
+    const h = createHarness(baseConfig(), { timerScale: 1 });
+    const pending = h.sandbox.HorusMediaLoader.boot(); await h.flush();
+    let gate = h.sandbox.__HORUS_MEDIA_LOADER_STATE__.trafficGate;
+    h.fireTimer(gate.maxTimer); await pending;
+    for (let attempt = 2; attempt <= 3; attempt++) {
+        h.fireTimer(gate.initialTimer); await h.flush();
+        gate = h.sandbox.__HORUS_MEDIA_LOADER_STATE__.trafficGate;
+        assert.equal(h.metrics.gateFrames, attempt);
+        h.fireTimer(gate.maxTimer); await h.flush();
+    }
+    assert.equal(gate.initialTimer, null, 'no third automatic retry');
+    h.dispatchTrusted('online'); await h.flush();
+    assert.equal(gate.initialTimer, null, 'activity cannot exceed the same bound');
+    assert.equal(h.metrics.gateFrames, 3);
+    assertNoMonetization(h.metrics);
+});
+
+test('automatic retry follows the recovery switch and never retries a terminal rejection', async () => {
+    const disabled = baseConfig();
+    disabled.trafficGate.activityRecoveryEnabled = false;
+    const off = createHarness(disabled, { timerScale: 1 });
+    const offPending = off.sandbox.HorusMediaLoader.boot(); await off.flush();
+    const offGate = off.sandbox.__HORUS_MEDIA_LOADER_STATE__.trafficGate;
+    off.fireTimer(offGate.maxTimer); await offPending;
+    assert.equal(offGate.initialTimer, null);
+    assert.equal(off.metrics.gateFrames, 1);
+
+    const h = createHarness(baseConfig(), { timerScale: 1 });
+    const pending = h.sandbox.HorusMediaLoader.boot(); await h.flush();
+    const gate = h.sandbox.__HORUS_MEDIA_LOADER_STATE__.trafficGate;
+    h.sendGate('ERROR', { category: 'VERIFICATION_REJECTED' }); await pending;
+    assert.equal(gate.initialTimer, null);
+    assert.equal(h.metrics.gateFrames, 1);
+    assertNoMonetization(h.metrics);
 });

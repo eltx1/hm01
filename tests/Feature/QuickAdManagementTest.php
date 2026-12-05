@@ -128,6 +128,15 @@ final class QuickAdManagementTest extends TestCase
         $this->assertSame('DIRECT_JS', $resumed['renderer']);
     }
 
+    public function test_published_configuration_never_enables_lazy_loading_even_for_a_legacy_stored_flag(): void
+    {
+        $this->top->forceFill(['lazy_load_enabled' => true])->save();
+        $payload = $this->payload($this->site);
+        foreach ($payload['placements'] as $placement) {
+            $this->assertFalse($placement['lazyLoad']['enabled'], $placement['code']);
+        }
+    }
+
     public function test_remove_and_restore_preserve_identity_and_resume_requires_a_ready_provider(): void
     {
         $ids = DemandPlacement::query()->where('placement_id', $this->top->id)->pluck('id')->all();

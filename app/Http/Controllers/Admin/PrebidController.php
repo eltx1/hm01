@@ -53,7 +53,7 @@ class PrebidController extends Controller
                 'currency' => config('prebid.default_currency', 'USD'),
                 'bidder_sequence' => 'fixed',
                 'consent_behavior' => [],
-                'lazy_loading' => ['enabled' => true],
+                'lazy_loading' => ['enabled' => false],
                 'refresh_behavior' => ['enabled' => true, 'minimumIntervalSeconds' => 30],
                 'bidder_timeout_reporting' => true,
                 'gam_fallback' => true,
@@ -155,7 +155,8 @@ class PrebidController extends Controller
         ]);
         $data['enabled'] = $request->boolean('enabled');
         $data['consent_behavior'] = $this->jsonObject($data['consent_json'] ?? '', 'consent_json');
-        $data['lazy_loading'] = ['enabled' => $request->boolean('lazy_loading')];
+        // Lazy loading is retired platform-wide and cannot be re-enabled.
+        $data['lazy_loading'] = ['enabled' => false];
         $data['refresh_behavior'] = ['enabled' => $request->boolean('refresh_enabled'), 'minimumIntervalSeconds' => (int) $data['refresh_minimum_seconds']];
         $data['bidder_timeout_reporting'] = $request->boolean('bidder_timeout_reporting');
         $data['gam_fallback'] = $request->boolean('gam_fallback');

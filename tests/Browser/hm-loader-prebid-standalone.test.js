@@ -362,14 +362,12 @@ test('expired winning bid is rejected before renderAd', async () => {
     assert.equal(metrics.renders.length, 0);
 });
 
-test('lazy standalone waits for visibility but does not hold Loader boot open', async () => {
+test('a legacy lazyLoad flag is ignored: standalone requests at once without any observer', async () => {
     const selected = standaloneConfig({ placements: [{ ...standaloneConfig().placements[0], lazyLoad: { enabled: true, fetchMarginPercent: 100, renderMarginPercent: 50, mobileScaling: 1 } }] });
     const { sandbox, metrics } = harness(selected);
     await sandbox.HorusMediaLoader.boot();
-    assert.equal(metrics.requests.length, 0);
-    assert.equal(metrics.intersectionObservers.length, 1);
-    metrics.intersectionObservers[0].trigger(true);
     await settle();
+    assert.equal(metrics.intersectionObservers.length, 0);
     assert.equal(metrics.requests.length, 1);
     assert.equal(metrics.renders.length, 1);
 });

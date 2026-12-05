@@ -107,7 +107,7 @@ final class PlacementPresetCatalog
                 $this->responsive('TABLET', 768, 0, 1023, 65535, $tablet),
                 $this->responsive('DESKTOP', 1024, 0, null, null, $desktop),
             ),
-            'format_settings' => ['reserveSpace' => true, 'autoMount' => false], 'lazy_load_enabled' => true, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false,
+            'format_settings' => ['reserveSpace' => true, 'autoMount' => false], 'lazy_load_enabled' => false, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false,
         ];
     }
 
@@ -115,7 +115,7 @@ final class PlacementPresetCatalog
     {
         return [
             'sizes' => array_merge($this->fixed([[300, 250], [336, 280], [728, 90], [970, 250], [320, 100], [320, 50]]), $this->responsive('MOBILE', 0, 0, 767, 65535, [[300, 250], [320, 100], [320, 50]]), $this->responsive('TABLET', 768, 0, 1023, 65535, [[728, 90], [336, 280], [300, 250]]), $this->responsive('DESKTOP', 1024, 0, null, null, [[970, 250], [728, 90], [336, 280], [300, 250]])),
-            'format_settings' => ['reserveSpace' => true, 'autoMount' => false], 'lazy_load_enabled' => true, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false,
+            'format_settings' => ['reserveSpace' => true, 'autoMount' => false], 'lazy_load_enabled' => false, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false,
         ];
     }
 
@@ -155,7 +155,7 @@ final class PlacementPresetCatalog
     {
         return [
             'sizes' => array_merge($this->fixed([[970, 250], [970, 90], [728, 90], [300, 600], [300, 250]]), $this->responsive('MOBILE', 0, 0, 767, 65535, [[300, 250]]), $this->responsive('TABLET', 768, 0, 1023, 65535, [[728, 90], [300, 600], [300, 250]]), $this->responsive('DESKTOP', 1024, 0, null, null, [[970, 250], [970, 90], [728, 90], [300, 600]])),
-            'format_settings' => ['reserveSpace' => true, 'autoMount' => false], 'lazy_load_enabled' => true, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false,
+            'format_settings' => ['reserveSpace' => true, 'autoMount' => false], 'lazy_load_enabled' => false, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false,
         ];
     }
 
@@ -163,7 +163,7 @@ final class PlacementPresetCatalog
     {
         return [
             'sizes' => array_merge($this->fixed([[320, 50], [320, 100], [300, 250]]), $this->responsive('MOBILE', 0, 0, 767, 65535, [[300, 250], [320, 100], [320, 50]])),
-            'format_settings' => ['reserveSpace' => true, 'autoMount' => false, 'maxViewportWidth' => 767], 'lazy_load_enabled' => true, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false,
+            'format_settings' => ['reserveSpace' => true, 'autoMount' => false, 'maxViewportWidth' => 767], 'lazy_load_enabled' => false, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false,
         ];
     }
 
@@ -207,7 +207,7 @@ final class PlacementPresetCatalog
 
     private function nativeSurface(string $contentPosition): array
     {
-        return ['sizes' => [['size_type' => 'FLUID', 'width' => null, 'height' => null, 'device' => 'ALL']], 'format_settings' => ['autoMount' => false, 'reserveSpace' => true, 'contentPosition' => $contentPosition], 'lazy_load_enabled' => true, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false];
+        return ['sizes' => [['size_type' => 'FLUID', 'width' => null, 'height' => null, 'device' => 'ALL']], 'format_settings' => ['autoMount' => false, 'reserveSpace' => true, 'contentPosition' => $contentPosition], 'lazy_load_enabled' => false, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false];
     }
 
     private function videoOutstream(bool $floating): array
@@ -226,7 +226,7 @@ final class PlacementPresetCatalog
                 'singleActiveVideo' => true,
                 'minimumVisibleRatio' => 0.5,
                 'mutedAutoplay' => true,
-            ], 'lazy_load_enabled' => ! $floating, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false,
+            ], 'lazy_load_enabled' => false, 'collapse_empty_div' => true, 'safeframe_enabled' => false, 'refresh_enabled' => false,
         ];
     }
 

@@ -40,5 +40,11 @@
     "runtimeBuild": "sha256:6d66ce7f155b5af7ba34f3791c6f2e3923b8bdd06ce44f38d04fa755d459635c",
     "version": "2.0.0",
     "protocol": 2
+  },
+  "dd5f8b9ce6f4119b6b2b1f7a72e65452bdc81f5b90bca0943c25775b7d439b3a": {
+    "file": "hm-loader.dd5f8b9ce6f4119b.min.js",
+    "runtimeBuild": "sha256:53b0432924c4f4c443b0c56a5707ba964ee7b2b82b22a762f7a43778a52d7104",
+    "version": "2.0.0",
+    "protocol": 2
   }
 }

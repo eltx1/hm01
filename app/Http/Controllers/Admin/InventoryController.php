@@ -166,7 +166,8 @@ class InventoryController extends Controller
             'refresh_limit' => ['nullable', 'integer', 'between:1,100'], 'collapse_empty_div' => ['sometimes', 'boolean'],
             'safeframe_enabled' => ['sometimes', 'boolean'], 'sort_order' => ['nullable', 'integer', 'between:0,100000'], 'format_settings_json' => ['nullable', 'string', 'max:20000'],
         ]);
-        $data['lazy_load_enabled'] = $request->boolean('lazy_load_enabled');
+        // Lazy loading is retired platform-wide and cannot be re-enabled.
+        $data['lazy_load_enabled'] = false;
         $data['refresh_enabled'] = $request->boolean('refresh_enabled');
         $data['collapse_empty_div'] = $request->boolean('collapse_empty_div');
         $data['safeframe_enabled'] = $request->boolean('safeframe_enabled');

@@ -233,12 +233,15 @@ test('a pending GPT request rechecks the viewport, and rendered slots never rede
     expect(observations.pageWidth).toBeLessThanOrEqual(observations.usableWidth);
 });
 
-test('a hidden conditional lazy DIV makes no provider request until it is revealed', async ({ page }, testInfo) => {
+test('a CSS-hidden conditional DIV makes no provider request until it is revealed, then starts without scrolling', async ({ page }, testInfo) => {
+    // A legacy lazy flag is ignored; only a container with no layout box waits.
     const { requests } = await open(page, { hiddenOnly: true, lazy: true });
     await page.waitForTimeout(350);
     expect(requests.filter(url => url === GPT || url.endsWith('/runtime/gpt/viewport.js'))).toEqual([]);
     expect(await page.evaluate(() => window.testSlots || [])).toHaveLength(0);
     await page.locator('#position-3').evaluate(node => { node.style.display = 'flow-root'; });
+    await expect.poll(() => page.evaluate(() => (window.testDisplays || []).length)).toBe(1);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await page.locator('#position-3').scrollIntoViewIfNeeded();
     await expect(page.locator('[data-hm-status="rendered"]')).toHaveCount(1);
     await expectBuckets(page, page.viewportSize().width, 1);

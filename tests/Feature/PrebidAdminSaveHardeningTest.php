@@ -75,6 +75,8 @@ class PrebidAdminSaveHardeningTest extends TestCase
 
         $site = $site->refresh()->load('servingSettings');
         $this->assertTrue($site->prebid_enabled);
+        // The payload still posts lazy_loading=1 (legacy form); it cannot turn lazy loading on.
+        $this->assertSame(['enabled' => false], \App\Models\PrebidSetting::query()->latest('updated_at')->firstOrFail()->lazy_loading);
         $this->assertSame(PrebidConfiguredMode::GamBridge, $site->servingSettings->prebid_configured_mode);
 
         $audit = AuditLog::query()->where('event', 'prebid.site_configuration.updated')->latest('created_at')->firstOrFail();

@@ -141,7 +141,7 @@ Task 48 publishes these policy identifiers only. Their browser behavior is defer
 
 `max_wait_ms` must be greater than or equal to `initial_wait_ms`. Zero, negative, arbitrary-string, unbounded, and minutes-long waits are rejected by the typed settings layer. Corrupt or invalid persisted timing state still resolves to `INVALID_CONFIGURATION` rather than activating the browser gate.
 
-`activity_recovery_enabled` defaults to `true`; Task 48 does not implement activity recovery.
+`activity_recovery_enabled` defaults to `true`; Task 48 does not implement activity recovery. (Current behaviour: it now enables bounded automatic recovery after a technical failure, visible tab or not, plus the online/visible-return/pageshow triggers; see `docs/TRAFFIC_GATE_RESILIENCE_20261112.md`.)
 
 ## Per-Site overrides
 

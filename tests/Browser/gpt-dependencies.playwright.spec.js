@@ -20,7 +20,7 @@ const internalSdk = 'https://securepubads.g.doubleclick.net/pagead/managed/js/gp
 
 function installGptFixture(options = {}) {
     // Only the provider boundary is fake. Both Horus adapters and the Loader,
-    // its real gate frame, Click Guard, layout and lazy eligibility run intact.
+    // its real gate frame, Click Guard and layout run intact (lazy loading is retired).
     const queue = window.googletag?.cmd || [], slots = new Map(), listeners = new Map();
     const pubads = { addEventListener(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); },
         removeEventListener(name, fn) { listeners.get(name)?.delete(fn); } };
@@ -225,13 +225,11 @@ for (const mode of ['composed', 'minified']) {
         await expect(page.locator('script[src="' + sdk + '"]')).toHaveCount(1);
     });
 
-    test(`${mode}: lazy GPT retains its own below-fold eligibility`, async ({ page }) => {
+    test(`${mode}: no lazy loading: a far below-fold GPT placement with a legacy lazy flag requests at once without scrolling`, async ({ page }) => {
         await open(page, { belowFoldGpt: true, minified: mode === 'minified' });
-        await expect.poll(() => page.evaluate(() => window.videoMetrics.requests)).toBe(1);
-        expect(await page.evaluate(() => window.dependencyMetrics.sdkExecutions)).toBe(0);
-        expect(await page.evaluate(() => window.dependencyMetrics.requests)).toBe(0);
-        await page.locator('[data-placement="display"]').scrollIntoViewIfNeeded();
         await expect.poll(() => page.evaluate(() => window.dependencyMetrics.requests)).toBe(1);
+        await expect.poll(() => page.evaluate(() => window.videoMetrics.requests)).toBe(1);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
     });
 }
 

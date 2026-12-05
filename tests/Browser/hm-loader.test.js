@@ -266,6 +266,7 @@ test('loads GPT once, defines the slot, applies mappings and targeting', async (
     assert.equal(metrics.singleRequest, 1);
     assert.equal(metrics.services, 1);
     assert.equal(metrics.displayed.length, 1);
+    assert.equal(metrics.lazy, null, 'GPT lazy loading is never enabled, even for a legacy lazyLoad flag');
     assert.equal(metrics.fetches.length, 3);
     assert.match(metrics.fetches[1], /\/manifest\.json$/);
     assert.match(metrics.fetches[2], /production\.v5\.[a-f0-9]+\.json$/);
