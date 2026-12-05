@@ -11,6 +11,12 @@
     "version": "2.0.0",
     "protocol": 2
   },
+  "699841556185a51e5be1d2ca8ab5f2faf716b4cd61ef1696afd90fc93d55c8a1": {
+    "file": "hm-loader.699841556185a51e.min.js",
+    "runtimeBuild": "sha256:680e5c6dbade9b3372ec8c408e4e72eeca5e53ad727506c290ba9a3b416b8ba0",
+    "version": "2.0.0",
+    "protocol": 2
+  },
   "71ffa4895ee22cc6b5807d4008cf4569f86187ae1542946ac23e5b349436b722": {
     "file": "hm-loader.71ffa4895ee22cc6.min.js",
     "runtimeBuild": "sha256:81a38b776a35f37bf1608011ad5a73e8188e0a580c9efb4de715bf88a65164c1",

@@ -271,6 +271,31 @@ test('loads GPT once, defines the slot, applies mappings and targeting', async (
     assert.match(metrics.fetches[2], /production\.v5\.[a-f0-9]+\.json$/);
 });
 
+test('one live interstitial serves repeated scans; a rejected or destroyed slot remains replaceable', async () => {
+    const config = activeConfig();
+    config.placements.push({ ...config.placements[0], code: 'inter', type: 'INTERSTITIAL', outOfPageFormat: 'INTERSTITIAL' });
+    const { sandbox, metrics } = createHarness(config, { placementCodes: ['inter', 'inter', 'article_top'] });
+    const live = [];
+    let attempts = 0;
+    sandbox.googletag.pubads().getSlots = () => live.slice();
+    sandbox.googletag.defineOutOfPageSlot = () => {
+        attempts++;
+        if (attempts === 1 || live.length) return null;
+        const slot = { addService() { live.push(slot); } };
+        return slot;
+    };
+    await sandbox.HorusMediaLoader.boot();
+    assert.equal(attempts, 2);
+    for (let i = 0; i < 10; i++) await sandbox.HorusMediaLoader.scan();
+    assert.equal(attempts, 2);
+    assert.equal(metrics.displayed.filter(id => id === 'out-of-page').length, 1);
+    assert.equal(metrics.defined.length, 1);
+    live.length = 0;
+    await sandbox.HorusMediaLoader.scan();
+    assert.equal(attempts, 3);
+    assert.equal(metrics.displayed.filter(id => id === 'out-of-page').length, 2);
+});
+
 test('built release mismatch hands boot to the delegated Loader without sharing runtime Promises', async () => {
     const selected = activeConfig({
         loader: {
