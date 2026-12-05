@@ -229,10 +229,14 @@ async function resolveArticle(browser, home) {
         const host = new URL(home).hostname;
         const links = await page.evaluate((origin) => [...document.querySelectorAll('a[href]')]
             .map((a) => a.href).filter((href) => href.startsWith(origin)), new URL(home).origin);
-        const skip = /\/(category|tag|tags|author|page|search|wp-admin|wp-login|feed|about|contact|privacy|terms)(\/|$)|#|\?/i;
+        const skip = /\/(category|tag|tags|author|page|search|wp-admin|wp-login|feed|about|contact|privacy|terms)(\/|$)|#/i;
+        // Static files are never articles; game/detail pages often use ?id=N.
+        const asset = /\.(css|js|mjs|json|xml|txt|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|mp4|webm|pdf|zip)$/i;
         const candidates = [...new Set(links)].filter((href) => {
             const path = new URL(href).pathname;
-            return new URL(href).hostname === host && path.length > 12 && !skip.test(href) && /[-\d]/.test(path);
+            const u = new URL(href);
+            return u.hostname === host && !skip.test(href) && !asset.test(path)
+                && ((path.length > 12 && /[-\d]/.test(path)) || /^\?[a-z_]*id=\d+$/i.test(u.search));
         }).sort((a, b) => new URL(b).pathname.length - new URL(a).pathname.length);
         return candidates[0] || null;
     } finally {
