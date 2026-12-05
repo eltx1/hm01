@@ -62,6 +62,28 @@ same token-gated engine preload as GAM sites, at the same reviewed preparation p
 - Startup field trace: the article picker now accepts `?id=` article links and skips
   static assets; the workflow accepts URLs with a query string.
 
+## 5. Faster token check after Turnstile (phase 1 of 2)
+
+After Turnstile returns a token, the frame POSTs it to `siteverify.horusmedia.net`.
+On a first page view that request paid, in sequence: a new connection (DNS, TCP,
+TLS), a CORS preflight (`OPTIONS`, because the body is sent as `application/json`),
+then the POST.
+
+- The verification frame now opens that connection itself (`preconnect`,
+  `crossorigin=anonymous`, matching the credentials-omitted POST): while parked,
+  and at HELLO otherwise. The Loader's existing preconnect from the publisher page
+  stays, but browsers partition connections between a page and a cross-site
+  frame, so it cannot serve the frame's request. Connection only: nothing is
+  sent, and a denied parent never gets a verification.
+- The siteverify Worker also accepts `text/plain` (a CORS-safelisted type that
+  needs no preflight). Same JSON body, same exact-Origin check, size bound, field
+  validation, Siteverify call and hostname/action/cdata binding. Other types are
+  still refused (415).
+
+Phase 2, after this Worker is live: the frame sends `text/plain`, removing the
+preflight round trip. It ships separately so the frame never sends a type the
+deployed Worker would refuse.
+
 ## Validation
 
 - `node --test tests/Browser/*.test.js` — 1218 pass.
