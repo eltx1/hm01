@@ -1,16 +1,23 @@
-name: tmp gpt.js format probe
+name: tmp gpt read cache lab
 on:
   push:
     branches: [claude/horus-media-ad-format-breakdown-ih0rn5]
-    paths: [.github/workflows/tmp-gpt-format.yml]
+    paths: [.github/workflows/tmp-gpt-format.yml, ops/audit/gpt-read-cache-lab.mjs]
 permissions:
   contents: read
 jobs:
-  probe:
+  lab:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
       - run: |
-          echo "=== gpt.js (anonymous CORS request)"; curl -sS -m 20 -D - -o g.js -H 'Origin: https://tocsgame.com' https://securepubads.g.doubleclick.net/tag/js/gpt.js | grep -iE '^(HTTP|cache-control|expires|age|vary|access-control|timing-allow|content-type|etag|last-modified)'
-          v=$(grep -oE 'ie\([A-Za-z_$]+,"m20[0-9]{10}"\)' g.js | head -1 | grep -oE 'm20[0-9]{10}')
-          echo "=== pubads_impl $v"; curl -sS -m 20 -D - -o /dev/null -H 'Origin: https://tocsgame.com' "https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/$v/pubads_impl.js" | grep -iE '^(HTTP|cache-control|expires|age|vary|access-control|timing-allow|content-type|content-length)'
+          npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.62.1
+          sudo bash scripts/normalize-ubuntu-mirrors.sh || true
+          npx playwright install --with-deps chromium webkit firefox
+          LAB_RUNS=3 node ops/audit/gpt-read-cache-lab.mjs
