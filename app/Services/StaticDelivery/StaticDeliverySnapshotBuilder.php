@@ -85,6 +85,14 @@ final class StaticDeliverySnapshotBuilder
             $current = $this->canonicalJson->encode($latest->payload);
             $immutablePath = "configs/{$siteKey}/{$environment}.v{$latest->version}.".substr($latest->checksum, 0, 16).'.json';
             $files[$this->pathGuard->path("configs/{$siteKey}/{$environment}.json")] = $current;
+            if ($environment === 'production') {
+                // The verification frame only needs these fields. It is derived
+                // from the same payload in the same snapshot, so it can never
+                // authorize a host or gate setting that production.json does not.
+                $files[$this->pathGuard->path("configs/{$siteKey}/gate.json")] = $this->canonicalJson->encode(
+                    self::trafficGateView(is_array($latest->payload) ? $latest->payload : []),
+                );
+            }
             $siteManifests[$siteKey]['siteKey'] = $siteKey;
             $siteManifests[$siteKey]['generatedAt'] = $latest->created_at->utc()->toIso8601String();
             $siteManifests[$siteKey]['environments'][$environment] = [
@@ -259,7 +267,7 @@ final class StaticDeliverySnapshotBuilder
   X-Content-Type-Options: nosniff
 
 /hm-loader.js
-  Cache-Control: public, no-cache, max-age=0, must-revalidate, no-transform
+  Cache-Control: public, max-age=60, stale-while-revalidate=240, no-transform
   Content-Type: application/javascript; charset=utf-8
 
 /assets/loader/*
@@ -267,7 +275,7 @@ final class StaticDeliverySnapshotBuilder
   Content-Type: application/javascript; charset=utf-8
 
 /assets/hm-loader.min.js
-  Cache-Control: public, no-cache, max-age=0, must-revalidate, no-transform
+  Cache-Control: public, max-age=60, stale-while-revalidate=240, no-transform
   Content-Type: application/javascript; charset=utf-8
 
 /assets/hm-gpt-direct.js
@@ -361,6 +369,25 @@ final class StaticDeliverySnapshotBuilder
 HEADERS;
 
         return str_replace("script-src 'self' https://challenges.cloudflare.com;", "script-src 'self' https://challenges.cloudflare.com '{$gateScriptHash}';", $headers);
+    }
+
+    /**
+     * Minimal public view read by the Traffic Gate frame: exactly the fields it
+     * uses to authorize a parent origin and its gate settings.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public static function trafficGateView(array $payload): array
+    {
+        $view = ['schemaVersion' => 1];
+        foreach (['siteKey', 'configVersion', 'allowedHostnames', 'trafficGate'] as $key) {
+            if (array_key_exists($key, $payload)) {
+                $view[$key] = $payload[$key];
+            }
+        }
+
+        return $view;
     }
 
     private function performanceAssets(): array

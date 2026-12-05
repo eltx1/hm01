@@ -182,3 +182,51 @@ test('no engine preparation without browser support, for non-standard GPT, or wh
     off.context.prep(stopped); off.context.gateToken(); off.finish(); await off.settle();
     assert.equal(off.fetches.length, 0);
 });
+
+// HORUS_DIRECT sites: Google demand rendered by the trusted Direct GPT adapter.
+const DIRECT_GPT_ASSET = 'https://cdn.horusmedia.net/runtime/gpt/hm-gpt-direct.0123456789abcdef.js';
+function directConfig(kind = 'gpt') {
+    return { siteKey: 'ADPATH', status: 'active', allowedHostnames: ['reader.example'], controls: {}, trafficGate: gate(),
+        placements: [{ code: 'test', type: kind === 'video' ? 'VIDEO' : 'DISPLAY', enabled: true, status: 'active', renderer: 'DIRECT_JS' }],
+        directDemand: { enabled: true, placements: { test: { enabled: true, candidates: [{
+            tag: { executionMode: 'STRUCTURED', scripts: [{ url: `https://cdn.horusmedia.net/runtime/${kind}/hm-${kind}-direct.0123456789abcdef.js` }],
+                container: { attributes: { [`data-hm-${kind}-direct`]: '1' } } },
+        }] } } } };
+}
+
+test('Direct GPT sites get the same ad path connections, after the adapter and gpt.js preloads', () => {
+    const h = harness();
+    h.context.prep(directConfig());
+    const list = h.list();
+    const at = href => list.findIndex(([, value]) => value === href);
+    assert.ok(at(DIRECT_GPT_ASSET) >= 0 && at(DIRECT_GPT_ASSET) < at(GPT) && at(GPT) < at(AD_PATH[0][1]));
+    assert.deepEqual(adPathHints(h), AD_PATH);
+    assert.equal(h.scripts.length, 0);
+    assert.equal(h.context.googletag, undefined);
+    assert.equal(h.context.__HORUS_MEDIA_LOADER_STATE__.adInitializationStarted, false);
+});
+
+test('Direct GPT sites never read or preload the GPT engine (no second gpt.js request in any browser)', async () => {
+    const h = engineHarness();
+    h.context.prep(directConfig());
+    h.context.gateToken(); h.finish(); await h.settle();
+    assert.equal(h.fetches.length, 0);
+    assert.equal(h.engine().length, 0);
+    assert.deepEqual(adPathHints(h), AD_PATH, 'connections are still opened');
+    assert.equal(h.scripts.length, 0);
+});
+
+for (const variant of ['direct-js-stop', 'video-only', 'host', 'global-stop', 'invalid-gate', 'gpt-already-running']) {
+    test(`no Direct ad path preparation when ${variant}`, async () => {
+        const c = directConfig(variant === 'video-only' ? 'video' : 'gpt'), h = engineHarness();
+        if (variant === 'direct-js-stop') c.controls.directJsDisabled = true;
+        if (variant === 'host') c.allowedHostnames = ['other.example'];
+        if (variant === 'global-stop') c.controls.adServingDisabled = true;
+        if (variant === 'invalid-gate') c.trafficGate.readiness = 'PENDING';
+        if (variant === 'gpt-already-running') h.context.googletag = { apiReady: true };
+        h.context.prep(c); h.context.gateToken(); h.finish(); await h.settle();
+        assert.deepEqual(adPathHints(h), []);
+        assert.equal(h.fetches.length, 0);
+        assert.equal(h.scripts.length, 0);
+    });
+}

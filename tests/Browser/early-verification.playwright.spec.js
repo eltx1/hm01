@@ -117,7 +117,8 @@ for (const mode of ['composed','minified']) {
     test(`${mode}: parked document loads during config; no SDK execution, HELLO, challenge, verification or ads`, async ({page}) => {
         const run = await open(page, {loader:mode==='composed'?composed:minified,holdConfig:true,holdVerification:true,duplicate:true});
         await expect.poll(()=>page.evaluate(()=>window.__HORUS_MEDIA_LOADER_STATE__.trafficGateDocumentPreparation?.ready===true)).toBe(true);
-        expect(run.counts.sdkDownloads).toBe(0);
+        // The parked document preloads the library bytes (download only, never executed).
+        await expect.poll(()=>run.counts.sdkDownloads).toBe(1);
         await expect.poll(()=>page.frames().some(f=>f.url().startsWith(G))).toBe(true);
         const frame = page.frames().find(f=>f.url().startsWith(G));
         expect(await frame.evaluate(()=>({executions:window.cfExecutions||0,renders:window.cfRenders||0,state:document.documentElement.dataset.gateState})))
@@ -133,7 +134,7 @@ for (const mode of ['composed','minified']) {
         await expect.poll(()=>run.counts.verifies).toBe(1);
         expect(await page.evaluate(()=>window.adCalls||0)).toBe(0);
         expect(run.counts.documents).toBe(1);
-        expect(run.counts.sdkDownloads).toBe(1);
+        expect(run.counts.sdkDownloads).toBe(1, 'the challenge reuses the preloaded bytes');
         run.releaseVerification();
         await expect.poll(()=>page.evaluate(()=>window.adCalls||0)).toBe(1);
         expect(run.counts.configs).toBe(1);
@@ -181,8 +182,7 @@ for (const mode of ['composed','minified']) {
     test(`${mode}: silent pending document falls back once and its late readiness cannot request ads again`, async ({page}) => {
         const run = await open(page,{loader:mode==='composed'?composed:minified,holdDocument:true,holdVerification:true});
         await expect.poll(()=>run.counts.verifies).toBe(1);
-        expect(run.counts.documents).toBe(compatibility === 'legacyGate' ? 2 : 1);
-            expect(run.counts.sdkDownloads).toBe(1);
+        expect(run.counts.documents).toBe(2); expect(run.counts.sdkDownloads).toBe(1);
         expect(await page.evaluate(()=>window.adCalls||0)).toBe(0);
         const events = await page.evaluate(()=>window.HorusMediaLoader.getStartupTrace().events);
         expect(events.filter(e=>e.phase==='CF start')).toHaveLength(1);
@@ -196,7 +196,8 @@ for (const mode of ['composed','minified']) {
         test(`${mode}: ${compatibility} uses one verified handshake without duplicate challenges`, async ({page}) => {
             const run = await open(page,{loader:mode==='composed'?composed:minified,[compatibility]:true,holdVerification:true});
             await expect.poll(()=>run.counts.verifies).toBe(1);
-            expect(run.counts.documents).toBe(2); expect(run.counts.sdkDownloads).toBe(1);
+            // A referrer-free page reuses the prepared frame via location.ancestorOrigins (#356).
+            expect(run.counts.documents).toBe(compatibility === 'noReferrer' ? 1 : 2); expect(run.counts.sdkDownloads).toBe(1);
             expect(await page.evaluate(()=>window.adCalls||0)).toBe(0);
             run.releaseVerification();
             await expect.poll(()=>page.evaluate(()=>window.adCalls||0)).toBe(1);

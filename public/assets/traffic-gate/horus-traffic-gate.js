@@ -223,10 +223,20 @@
                 // deadline still bounds the challenge and never grants a PASS.
                 return await Promise.race([
                     (async () => {
-                        const response = await fetch(`/configs/${encodeURIComponent(sitePublicKey)}/production.json`, {
+                        const read = (name) => fetch(`/configs/${encodeURIComponent(sitePublicKey)}/${name}`, {
                             method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error',
                             signal: controller.signal, headers: { Accept: 'application/json' },
                         });
+                        // gate.json is the exact authorization subset of
+                        // production.json from the same snapshot (hosts and
+                        // gate settings only). If it is missing (an older
+                        // snapshot) or unreachable, the full configuration is
+                        // read instead; both are equally authoritative and are
+                        // checked identically below. Other HTTP errors keep the
+                        // existing single-retry behavior.
+                        let response = null;
+                        try { response = await read('gate.json'); } catch (error) { if (controller.signal.aborted) throw error; }
+                        if (!response || response.status === 404) response = await read('production.json');
                         if (!response.ok) {
                             // An HTTP error may be an edge/proxy response, not
                             // an authorization decision. Retry once, then stay
@@ -264,6 +274,21 @@
             const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
             return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
         } catch { return null; }
+    }
+
+    // Download only, never execute: a parked document fetches the library
+    // bytes while the parent is still reading its configuration. The script
+    // element created after HELLO reuses them. No widget, token or verification
+    // can exist before the bound HELLO and an authorizing configuration.
+    function preloadTurnstileLibrary() {
+        try {
+            if (typeof window.turnstile?.render === 'function' || document.getElementById('horus-turnstile-api')) return;
+            const link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'script';
+            link.href = TURNSTILE_SCRIPT_URL;
+            document.head.appendChild(link);
+        } catch { /* Optional warming; normal loading is unchanged. */ }
     }
 
     function loadTurnstileScript() {
@@ -514,7 +539,10 @@
                 ? new URL(document.referrer).origin
                 : window.location.ancestorOrigins?.[0];
             const preparationOrigin = parsedHttpsOrigin(parentOrigin);
-            if (preparationOrigin) window.parent.postMessage({ type: 'HORUS_TRAFFIC_GATE_DOCUMENT_READY', protocolVersion: PROTOCOL_VERSION }, preparationOrigin.origin);
+            if (preparationOrigin) {
+                window.parent.postMessage({ type: 'HORUS_TRAFFIC_GATE_DOCUMENT_READY', protocolVersion: PROTOCOL_VERSION }, preparationOrigin.origin);
+                preloadTurnstileLibrary();
+            }
         } catch { /* Warming is optional; normal verification remains authoritative. */ }
     }
 })();
