@@ -1,0 +1,37 @@
+name: OVH migration source inventory
+on:
+  push:
+    branches: [ops/ovh-source-inventory-20261205]
+    paths: ['.github/workflows/ovh-source-inventory.yml']
+permissions: {}
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 3
+    steps:
+      - name: Verify existing Horus access and measure source
+        shell: bash
+        env:
+          HOST: ${{ secrets.HORUS_PRODUCTION_HOST }}
+          SSH_USER: ${{ secrets.HORUS_PRODUCTION_SSH_USER }}
+          SSH_KEY: ${{ secrets.HORUS_PRODUCTION_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.HORUS_PRODUCTION_KNOWN_HOSTS }}
+          SSH_PORT: ${{ vars.HORUS_PRODUCTION_SSH_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          ssh -T -p "$SSH_PORT" -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" -o ConnectTimeout=12 "$SSH_USER@$HOST" 'sh -s' <<'REMOTE'
+          set -eu
+          if [ "$(id -u)" = 0 ]; then echo 'direct_root=yes'
+          elif [ "$(sudo -n id -u 2>/dev/null || true)" = 0 ]; then echo 'sudo_root=yes'
+          else echo 'root_access=unconfirmed'; exit 3
+          fi
+          df -B1 --output=size,used,avail /
+          printf 'mounted_disk_filesystems='
+          findmnt -n -r -t ext4,xfs,btrfs -o TARGET | wc -l
+          REMOTE
