@@ -22,7 +22,12 @@ export async function verifyRequest(request, env, upstream = fetch) {
         return new Response(null, { status: 204, headers });
     }
     if (request.method !== 'POST') return respond(405, { success: false });
-    if (!request.headers.get('Content-Type')?.startsWith('application/json')) return respond(415, { success: false });
+    // application/json needs a CORS preflight (one extra round trip before every
+    // first verification); text/plain is a CORS-safelisted type that does not.
+    // Both carry the same JSON body and get exactly the same checks: the exact
+    // Origin above, the size bound and field validation below, and Siteverify.
+    const type = String(request.headers.get('Content-Type') || '').toLowerCase();
+    if (!type.startsWith('application/json') && !type.startsWith('text/plain')) return respond(415, { success: false });
     // Bound the actual body, including chunked requests. Never log tokens or IPs.
     const reader = request.body?.getReader();
     if (!reader) return respond(400, { success: false });

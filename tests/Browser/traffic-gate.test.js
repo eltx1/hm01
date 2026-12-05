@@ -32,6 +32,8 @@ function configFor(hostname, turnstileSiteKey = '0x4AAAAA_task49_public_key') {
     };
 }
 
+const VERIFY_CONNECTION = { rel: 'preconnect', as: undefined, href: 'https://siteverify.horusmedia.net', crossOrigin: 'anonymous' };
+
 function createHarness({
     parentOrigin = 'https://publisher.example',
     allowedHostname = 'publisher.example',
@@ -97,7 +99,7 @@ function createHarness({
         documentElement: { dataset: {} },
         head: {
             appendChild(script) {
-                if (script.tag === 'link') { preloads.push({ rel: script.rel, as: script.as, href: script.href }); return script; }
+                if (script.tag === 'link') { preloads.push({ rel: script.rel, as: script.as, href: script.href, ...(script.crossOrigin ? { crossOrigin: script.crossOrigin } : {}) }); return script; }
                 elements.set(script.id, script);
                 scriptRequests.push(script.src);
                 releaseLibrary = () => {
@@ -417,7 +419,9 @@ test('parked document readiness sends no secret and does not start a challenge o
     assert.deepEqual(Object.keys(h.messages[0].payload).sort(), ['protocolVersion','type']);
     assert.equal(h.scriptRequests.length, 0, 'the library is not executed before HELLO');
     // Download only: the library bytes are preloaded, never run.
-    assert.deepEqual(h.preloads, [{ rel: 'preload', as: 'script', href: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit' }]);
+    // The token check connection is opened (connection only, nothing sent).
+    assert.deepEqual(h.preloads, [{ rel: 'preload', as: 'script', href: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit' },
+        VERIFY_CONNECTION]);
     assert.equal(h.renderCount, 0);
     assert.equal(h.verificationCalls.length, 0);
     await h.hello();
@@ -432,7 +436,7 @@ test('parked frame with no referrer addresses only the immediate HTTPS parent', 
     assert.equal(h.messages[0].targetOrigin, 'https://publisher.example');
     assert.equal(h.messages[0].payload.type, 'HORUS_TRAFFIC_GATE_DOCUMENT_READY');
     assert.equal(h.scriptRequests.length, 0);
-    assert.equal(h.preloads.length, 1);
+    assert.equal(h.preloads.length, 2);
     await h.hello();
     assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_DENIED');
     assert.equal(h.renderCount, 0, 'a preloaded library never lets an unauthorized parent render');
@@ -554,7 +558,7 @@ test('secure UUID fallback works without randomUUID, but absent secure crypto fa
 
 test('parked preload stays inert until a bound HELLO; the challenge still loads the library once', async () => {
     const h = createHarness({ documentPreparation: true });
-    assert.equal(h.preloads.length, 1);
+    assert.equal(h.preloads.length, 2);
     assert.equal(h.scriptRequests.length, 0);
     assert.equal(h.renderCount, 0);
     assert.equal(h.verificationCalls.length, 0);
@@ -576,6 +580,19 @@ test('a normal (non-parked) gate document does not preload', async () => {
     assert.equal(h.preloads.length, 0);
     await h.hello();
     assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+    assert.deepEqual(h.preloads, [VERIFY_CONNECTION], 'after HELLO only the token check connection is opened, once');
+});
+
+test('the token check connection is opened once and never sends or decides anything', async () => {
+    const parked = createHarness({ documentPreparation: true });
+    await parked.hello();
+    assert.equal(parked.preloads.filter(link => link.rel === 'preconnect').length, 1, 'parked + HELLO open it once');
+    const denied = createHarness({ allowedHostname: 'different.example' });
+    await denied.hello();
+    assert.deepEqual(denied.preloads, [VERIFY_CONNECTION]);
+    assert.equal(denied.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_DENIED');
+    assert.equal(denied.renderCount, 0);
+    assert.equal(denied.verificationCalls.length, 0, 'a connection is not a verification');
 });
 
 test('the frame reads the small gate view first and authorizes from it', async () => {

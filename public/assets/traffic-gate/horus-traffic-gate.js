@@ -47,6 +47,7 @@
     let terminal = false;
     let verificationPending = false;
     let verificationController = null;
+    let verificationConnectionPrepared = false;
 
     const widgetContainer = document.getElementById('horus-turnstile');
 
@@ -291,6 +292,24 @@
         } catch { /* Optional warming; normal loading is unchanged. */ }
     }
 
+    // Connection only (DNS, TCP, TLS) to the token check endpoint, opened from
+    // this frame so it lands in the frame's own network partition: browsers do
+    // not hand a connection opened by the publisher page to a request made in
+    // this cross-site frame. Nothing is sent and nothing is decided here; the
+    // token, nonce and server checks are unchanged. crossorigin=anonymous
+    // matches the credentials-omitted verification request.
+    function prepareVerificationConnection() {
+        if (verificationConnectionPrepared) return;
+        verificationConnectionPrepared = true;
+        try {
+            const link = document.createElement('link');
+            link.rel = 'preconnect';
+            link.href = 'https://siteverify.horusmedia.net';
+            link.crossOrigin = 'anonymous';
+            document.head.appendChild(link);
+        } catch { /* Optional warming; verification is unchanged. */ }
+    }
+
     function loadTurnstileScript() {
         if (typeof window.turnstile?.render === 'function') {
             return Promise.resolve();
@@ -422,6 +441,7 @@
         // with the independent config read. Never render a challenge or verify a
         // token until that config authorizes the parent and gate settings.
         const configuration = loadSiteConfiguration(boundParent.sitePublicKey);
+        prepareVerificationConnection();
         // Observe rejection immediately, even if config is slow/denied or the
         // deadline expires first. Library availability is not authorization.
         const turnstileReady = loadTurnstileScript().then(() => true, () => false);
@@ -542,6 +562,7 @@
             if (preparationOrigin) {
                 window.parent.postMessage({ type: 'HORUS_TRAFFIC_GATE_DOCUMENT_READY', protocolVersion: PROTOCOL_VERSION }, preparationOrigin.origin);
                 preloadTurnstileLibrary();
+                prepareVerificationConnection();
             }
         } catch { /* Warming is optional; normal verification remains authoritative. */ }
     }

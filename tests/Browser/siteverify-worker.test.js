@@ -4,9 +4,9 @@ import { verifyRequest } from '../../workers/siteverify/index.mjs';
 const nonce = '0123456789abcdef0123456789abcdef';
 const body = { token: 'test-token', pageNonce: nonce, requestId: 'd4b420a9-217b-413b-bf1d-8bf0a1825a7d' };
 const env = { TURNSTILE_SECRET: 'unit-test-secret' };
-function request(data = body, origin = 'https://verify.horusmedia.net') {
+function request(data = body, origin = 'https://verify.horusmedia.net', type = 'application/json') {
     return new Request('https://siteverify.horusmedia.net/verify', {
-        method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.1' }, body: JSON.stringify(data),
+        method: 'POST', headers: { Origin: origin, 'Content-Type': type, 'CF-Connecting-IP': '192.0.2.1' }, body: JSON.stringify(data),
     });
 }
 const result = { success: true, hostname: 'verify.horusmedia.net', action: 'horus_ads', cdata: nonce };
@@ -86,4 +86,29 @@ test('cached CORS permission never caches verification or skips the next token c
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
         assert.equal(response.headers.get('Access-Control-Max-Age'), null);
     }
+});
+
+test('a preflight-free text/plain request gets exactly the same checks as application/json', async () => {
+    for (const type of ['text/plain;charset=UTF-8', 'text/plain']) {
+        let calls = 0;
+        const spy = async () => { calls++; return Response.json(result); };
+        const ok = await verifyRequest(request(body, 'https://verify.horusmedia.net', type), env, spy);
+        assert.equal(ok.status, 200);
+        assert.deepEqual(await ok.json(), { success: true, pageNonce: nonce });
+        assert.equal(ok.headers.get('Access-Control-Allow-Origin'), 'https://verify.horusmedia.net');
+        assert.equal(calls, 1);
+        // Same origin restriction, binding checks and validation as before.
+        assert.equal((await verifyRequest(request(body, 'https://evil.example', type), env, spy)).status, 403);
+        assert.equal((await verifyRequest(request({ ...body, pageNonce: 'x' }, 'https://verify.horusmedia.net', type), env, spy)).status, 400);
+        assert.equal((await verifyRequest(request(body, 'https://verify.horusmedia.net', type), env, upstream({ ...result, cdata: 'wrong' }))).status, 422);
+        assert.equal(calls, 1, 'rejected requests never reach Siteverify');
+    }
+});
+test('other content types are still refused before Siteverify', async () => {
+    let calls = 0;
+    const spy = async () => { calls++; return Response.json(result); };
+    for (const type of ['application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'text/html', '']) {
+        assert.equal((await verifyRequest(request(body, 'https://verify.horusmedia.net', type), env, spy)).status, 415, type);
+    }
+    assert.equal(calls, 0);
 });
