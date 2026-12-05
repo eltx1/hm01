@@ -1,6 +1,6 @@
 # Horus Media Current Product Truth
 
-**Effective:** 2026-08-24
+**Effective:** 2026-08-24, with the current capabilities in section 14 (updated 2026-12-05)
 
 This document is the product-flow authority for current Horus Media development. Historical task documents may describe earlier onboarding, contract-file, email-verification, pre-approval website, or AI-review flows. When those documents disagree with this file and the current executable tests, this file and the current code win.
 
@@ -249,6 +249,68 @@ The next product milestone is not another broad feature expansion. It is one rea
 11. finalize one statement and prove rollback/stop controls.
 
 Only after this trace is proven should Horus broaden traffic, providers, Publishers, or advertiser-campaign scope.
+
+## 14. Current capabilities (August–December 2026)
+
+Added after the original effective date. Each item names the controlling document;
+the code and tests remain authoritative.
+
+**Ad delivery and protection**
+- Every monetized page view passes the Client Traffic Gate: Cloudflare Turnstile
+  in an isolated `verify.horusmedia.net` frame, server-verified by the siteverify
+  Worker, before any ad request. Verification budget is 25 seconds. Per-site
+  overrides (`traffic_gate_state`, `traffic_gate_policy`) are Admin-only.
+  ([Client Traffic Gate](CLIENT_TRAFFIC_GATE.md))
+- Ad startup after PASS was shortened without weakening admission: parked
+  verification frame, early connections and `gpt.js` preload, token-time GPT
+  engine preparation (Chromium), CORS-preflight-free token check, and an early
+  gate configuration read. ([Ad startup speed](AD_STARTUP_SPEED_20261205.md))
+- The published Loader runs no Prebid auction (since 2026-12-02); GAM, the Direct
+  GPT adapter and Direct JS serve. ([Architecture](ARCHITECTURE.md))
+- A site's www and apex hostnames are authorized together.
+- Optional, default-off, Admin-only reCAPTCHA v3 observation after PASS; it never
+  blocks ads. ([reCAPTCHA observation](RECAPTCHA_OBSERVATION.md))
+- Optional per-site performance observation exists in the control plane but is
+  not collecting: its observation service is not provisioned.
+- Immutable Loader pilots: an Admin can pin a site to a reviewed Loader archive;
+  the default remains the permanent Loader. ([Immutable Loader pilots](IMMUTABLE_LOADER_PILOTS.md))
+- Per-website rewarded message language: automatic (browser), English or Arabic.
+
+**Publisher workspace**
+- Redesigned console for staff and publishers (dark/light themes, command palette,
+  mobile navigation). ([Brand system](BRAND_SYSTEM.md))
+- Optional Arabic interface for client workspaces (`users.locale`); English stays
+  the default.
+- Website installation check: publishers and staff can check a page for its
+  assigned Loader tag (bounded, SSRF-safe; WAF blocks are explained, not reported
+  as Loader failures).
+- Setup reminders: a publisher-owned website left in Draft or Pending verification
+  for seven days gets a next-action reminder, through existing notification
+  preferences.
+- Publisher affiliate referrals and commissions.
+- Mobile app monetization with app-ads.txt and net publisher reports.
+  ([Mobile app monetization](MOBILE_APP_MONETIZATION.md))
+
+**Reporting and finance**
+- Breakdown by ad format for publishers and admins, in navigation and inside each
+  website report. ([Ad format breakdown](AD_FORMAT_BREAKDOWN.md))
+- Reporting insights: previous-period comparison, daily trend by format, daily
+  drop alerts, revenue opportunities, website ranking by eCPM (admin), country and
+  device breakdowns, daily/weekly earnings emails. ([Reporting insights](REPORTING_INSIGHTS.md))
+- Report finality labels keep finalized rows distinct from complete source
+  coverage; missing reconciliation evidence is shown apart from a real zero.
+  ([Report finality display](REPORT_FINALITY_DISPLAY.md))
+- Monthly payout summary per publisher (gross, publisher net, Horus commission).
+  ([Admin Finance Operations](FINANCE_OPERATIONS.md#monthly-payout-summary))
+- Exact-site GAM reporting is independent of delivery, including optional Video
+  GAM and Unfilled. ([GAM ad unit reporting](GAM_AD_UNIT_REPORTING.md))
+
+**Operations**
+- Site health triage, an attention queue of stored findings and evidence gaps,
+  read-only configuration history, historical Direct Demand recipe review, local
+  startup and protection diagnostics. ([Platform evolution progress](PLATFORM_EVOLUTION_PROGRESS.md))
+- GAM SOAP uses the newest installed API version; `GAM_SOAP_VERSION_OVERRIDE` is a
+  one-step emergency rollback only. ([GAM architecture](GAM_ARCHITECTURE.md))
 
 ## 13. Development rule
 

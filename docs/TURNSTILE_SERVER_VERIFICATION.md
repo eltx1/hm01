@@ -17,7 +17,8 @@ A disabled gate or explicit emergency disable retains its existing administrativ
 meaning. An enabled but invalid gate configuration suppresses ads rather than
 silently behaving as disabled.
 
-The default total deadline is 10 seconds (configurable 2–15 seconds). Existing
+The default total deadline is 25 seconds (configurable 2–25 seconds; raised from
+10 seconds on 2026-11-12, see [Traffic gate resilience](TRAFFIC_GATE_RESILIENCE_20261112.md)). Existing
 explicit timing overrides remain unchanged. The deadline starts before iframe
 creation. Temporary verification failures receive at most one retry using the
 same token and UUID idempotency key. Upstream attempts have a 3.5 second timeout,
@@ -66,3 +67,12 @@ Official references:
 - https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
 - https://developers.cloudflare.com/turnstile/get-started/widget-management/api/
 - https://developers.cloudflare.com/workers/configuration/routing/custom-domains/
+
+## Token request format (2026-12)
+
+The gate posts the same JSON body with `Content-Type: text/plain;charset=UTF-8`,
+a CORS-safelisted type, so the browser sends no preflight. The Worker accepts
+`application/json` and `text/plain` and applies identical checks to both: exact
+origin, 4 KB bound, field validation and Siteverify. The Worker change shipped
+first (#360) so the gate change (#361) never sends a type the live Worker rejects.
+

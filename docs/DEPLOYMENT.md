@@ -22,6 +22,43 @@ publishes `horus-media-platform-<sha>`.
 A production host must deploy that validated ZIP rather than rebuilding
 application code in place.
 
+## Automatic production release chain
+
+Every merge to `main` runs this chain in GitHub Actions; nothing is built on the
+host:
+
+```text
+push to main
+  -> Production release validation   (production-release.yml)
+  -> Deploy production               (deploy-production.yml, workflow_run on success)
+  -> Verify production live          (verify-production-live.yml, workflow_run)
+  -> Sync production static edge     (sync-production-static-edge.yml, workflow_run;
+                                      also every 5 minutes)
+```
+
+- **Production release validation** runs on pull requests and on pushes to
+  `main`. On `main` it publishes the validated artifact `horus-media-platform-<sha>`.
+- **Deploy production** deploys only a successful validation of a `main` push
+  from this repository (see "Existing production upgrades"). It can also be run
+  by hand (`workflow_dispatch`) with the `run_id` of a successful validation and
+  its `release_sha`: this is the supported way to redeploy, or roll the
+  application back to, an earlier validated release. A rollback is a production
+  change and needs the owner's explicit approval.
+- **Verify production live** checks the deployed release identity and the public
+  surfaces after a successful deploy.
+- **Sync production static edge** publishes the release's Loader, runtime files,
+  site configurations and Traffic Gate documents to `cdn.horusmedia.net` and
+  `verify.horusmedia.net` (Cloudflare). Browser caches for the Loader are short
+  (`max-age=60`, `stale-while-revalidate=240`), so a change reaches visitors
+  within minutes.
+- The **siteverify Worker** (`siteverify.horusmedia.net`) deploys separately from
+  `workers/siteverify/` on push to `main` (`deploy-siteverify.yml`). A change that
+  the Traffic Gate depends on must ship in the Worker first, then in the gate
+  (see [Ad startup speed, section 5](AD_STARTUP_SPEED_20261205.md)).
+
+Workflows named `diagnose-*`, `observe-*` and `*-audit` are read-only operator
+diagnostics; they never deploy.
+
 ## First installation
 
 For a brand-new installation:

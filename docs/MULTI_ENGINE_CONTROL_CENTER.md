@@ -1,5 +1,13 @@
 # Unified Multi-Engine Serving Control Center
 
+> **Current state (2026-12-02, #354):** every published Loader build excludes the
+> Prebid library loader, the standalone renderer and the auction. GAM placements
+> take the immediate request path; legacy standalone Prebid slots are ignored.
+> The Prebid bundle is still published only for older immutable Loader archives,
+> and the global CDN control disables Prebid for those pins. The control-plane
+> configuration, bidders and ads.txt records below remain, but the current
+> Loader does not run them.
+
 Task 19 adds one Horus Admin operational projection over the existing independent `GAM`, `PREBID`, and `DIRECT_JS` engines. It does not introduce a fourth serving path and does not move advertising requests into Laravel.
 
 ## Site 360

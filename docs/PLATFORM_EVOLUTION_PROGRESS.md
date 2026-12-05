@@ -1,4 +1,16 @@
-# Verified production checkpoint — 2026-11-19 08:45 UTC
+# Platform evolution progress
+
+> **Update 2026-12-05:** work merged after the 2026-11-19 checkpoint below
+> (#338–#361: ad format breakdown and reporting insights, console redesign and
+> Arabic interface, monthly payout summary, rewarded message language, ads.txt
+> recheck, faster ad startup after PASS, www/apex authorization, Prebid removed
+> from the published Loader, GAM SOAP on the newest installed version, and the
+> early gate configuration read) is summarized in
+> [Current Product Truth, section 14](CURRENT_PRODUCT_TRUTH.md#14-current-capabilities-augustdecember-2026).
+> Every merge now deploys through the automatic release chain, whose runs are the
+> per-change evidence; this file keeps the 2026-11-19 checkpoint as recorded.
+
+## Verified production checkpoint — 2026-11-19 08:45 UTC
 
 **Current main and verified production SHA:** `23161dd0cec55039f05bb7f1e2bab61e6bbb1249` (merged PR #337; documentation-only). This supersedes the earlier `9d651544...` production checkpoint below, without changing the 16-task external acceptance boundaries.
 

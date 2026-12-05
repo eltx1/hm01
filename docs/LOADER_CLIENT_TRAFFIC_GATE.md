@@ -1,5 +1,11 @@
 # Horus Loader Client Traffic Gate Runtime
 
+> **Current state (2026-12-05):** the gate is server-verified and is the
+> admission step before any advertising. See
+> [Current verification flow](CLIENT_TRAFFIC_GATE.md#current-verification-flow-2026-12-05)
+> for the running protocol (parked frame, PREPARE, `gate.json`, `text/plain`
+> token check, 25-second budget). This document records the Task 50 Loader runtime; the soft-allow behavior once described for BALANCED and PERMISSIVE no longer applies.
+
 Status: Task 50 browser enforcement built on the Task 48 control-plane configuration and Task 49 pure-static Turnstile gate.
 
 ## Runtime boundary

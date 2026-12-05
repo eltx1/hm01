@@ -1,5 +1,13 @@
 # Multi-Engine Serving Architecture
 
+> **Current state (2026-12-02, #354):** every published Loader build excludes the
+> Prebid library loader, the standalone renderer and the auction. GAM placements
+> take the immediate request path; legacy standalone Prebid slots are ignored.
+> The Prebid bundle is still published only for older immutable Loader archives,
+> and the global CDN control disables Prebid for those pins. The control-plane
+> configuration, bidders and ads.txt records below remain, but the current
+> Loader does not run them.
+
 Status: authoritative product and engineering contract.
 
 This document defines the approved Horus Media serving architecture after Tasks 13–16. It preserves the established Google Ad Manager path while making GAM optional for Horus-managed serving.

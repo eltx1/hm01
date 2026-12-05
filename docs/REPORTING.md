@@ -173,3 +173,21 @@ php artisan test \
 The focused suite verifies duplicate and checksum protection, unified Horus GAM and alternative-source totals, revenue formulas and exact rounding, rule specificity and version history, reconciliation, closed-period immutability, statement thresholds and carry-forward, audited adjustments, private invoice upload, partial payment, advertiser balances, and publisher isolation.
 
 A reporting release must additionally pass PHP 8.2, PHP 8.3, PHP 8.4, SQLite and MySQL migrations, the complete backend suite, dependency audit, Horus Loader browser tests, production asset compilation, and browser distribution verification. Temporary transport or materialization files must never remain in the final tree.
+
+## Current reporting features (2026-12)
+
+- [Breakdown by ad format](AD_FORMAT_BREAKDOWN.md): per publisher, per website
+  and across all websites, reconciled with the main totals.
+- [Reporting insights](REPORTING_INSIGHTS.md): previous-period comparison,
+  daily trend by format, daily drop alerts (`reporting:ad-format-alerts`),
+  revenue opportunities, eCPM ranking (admin), country and device breakdowns
+  (`site_gam_dimension_reports`) and daily/weekly earnings emails.
+- [Website reporting through a GAM ad unit](GAM_AD_UNIT_REPORTING.md) and
+  [Video reporting](VIDEO_REPORTING.md): exact-site reporting independent of
+  delivery, including optional Video GAM and Unfilled.
+- [Report finality](REPORT_FINALITY_DISPLAY.md) and
+  [performance metrics](REPORT_PERFORMANCE_METRICS.md).
+- [GAM report currency recovery](GAM_REPORT_CURRENCY_RECOVERY.md).
+- Admin monthly payout summary:
+  [Admin Finance Operations](FINANCE_OPERATIONS.md#monthly-payout-summary).
+- Scheduled reporting commands and their times: [Cron jobs](../CRON_JOBS.md).
