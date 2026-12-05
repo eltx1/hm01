@@ -70,12 +70,6 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
         return match ? base + match[1] + GPT_ENGINE_FILE : null;
     }
 
-    // Armed during preparation; started only when the gate reports that
-    // Turnstile produced a token. By then the challenge has finished all of its
-    // own downloads and only the small server verification remains, so these
-    // bytes never compete with verification for bandwidth (measured: starting
-    // earlier slowed verification by ~1 s on a slow phone). A visitor that is
-    // denied or never gets a token downloads nothing.
     // The read must never cost a download. Measured in real browsers without
     // request interception (ops/audit/gpt-read-cache-lab.mjs, 2026-12-05):
     // Chromium answers it from the finished preload, WebKit fetched gpt.js
@@ -91,6 +85,12 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
         } catch (error) { return false; }
     }
 
+    // Armed during preparation; started only when the gate reports that
+    // Turnstile produced a token. By then the challenge has finished all of its
+    // own downloads and only the small server verification remains, so these
+    // bytes never compete with verification for bandwidth (measured: starting
+    // earlier slowed verification by ~1 s on a slow phone). A visitor that is
+    // denied or never gets a token downloads nothing.
     function prepareGptEngine(gptHref) {
         try {
             if (state.gptEnginePreparation || gptScriptCrossOrigin(gptHref) !== 'anonymous' || !gptEngineReadIsFree()
@@ -167,7 +167,7 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
 // experiment and the live gpt.js probe, so neither can drift from production.
 export function gptEngineParserSource() {
     const from = HELPER.indexOf('    var GPT_ENGINE_ORIGIN');
-    const to = HELPER.indexOf('    // Armed during preparation;');
+    const to = HELPER.indexOf('    // The read must never cost a download.');
     if (from < 0 || to < from) throw new Error('GPT engine parser boundary missing');
     return HELPER.slice(from, to);
 }
