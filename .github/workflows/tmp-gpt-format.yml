@@ -2,24 +2,15 @@ name: tmp gpt.js format probe
 on:
   push:
     branches: [claude/horus-media-ad-format-breakdown-ih0rn5]
-    paths: [.github/workflows/tmp-gpt-format.yml, scripts/transform-loader-ad-path-preparation.mjs]
+    paths: [.github/workflows/tmp-gpt-format.yml]
 permissions:
   contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
       - run: |
-          for i in 1 2 3 4 5 6; do curl -sS -m 20 -o g$i.js "https://securepubads.g.doubleclick.net/tag/js/gpt.js"; done
-          node -e "import('./scripts/transform-loader-ad-path-preparation.mjs').then(async (m) => {
-            const fs = await import('node:fs');
-            const parse = new Function(m.gptEngineParserSource() + '; return gptEngineUrlFromSource;')();
-            for (let i = 1; i <= 6; i++) { const t = fs.readFileSync('g' + i + '.js', 'utf8'); console.log(i, t.length, parse(t)); }
-          })"
+          echo "=== gpt.js (anonymous CORS request)"; curl -sS -m 20 -D - -o g.js -H 'Origin: https://tocsgame.com' https://securepubads.g.doubleclick.net/tag/js/gpt.js | grep -iE '^(HTTP|cache-control|expires|age|vary|access-control|timing-allow|content-type|etag|last-modified)'
+          v=$(grep -oE 'ie\([A-Za-z_$]+,"m20[0-9]{10}"\)' g.js | head -1 | grep -oE 'm20[0-9]{10}')
+          echo "=== pubads_impl $v"; curl -sS -m 20 -D - -o /dev/null -H 'Origin: https://tocsgame.com' "https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/$v/pubads_impl.js" | grep -iE '^(HTTP|cache-control|expires|age|vary|access-control|timing-allow|content-type|content-length)'
