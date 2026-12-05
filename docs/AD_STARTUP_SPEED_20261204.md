@@ -14,10 +14,11 @@ control and Traffic Gate validity checks, where `gpt.js` is already preloaded) n
 also calls `prepareGoogleAdPath()`: `preconnect`/`dns-prefetch` only, nothing is
 requested from an ad server, and nothing runs before the verified PASS.
 
-The token-gated GPT engine read is intentionally NOT enabled for the Direct path:
-in WebKit it caused the adapter to download `gpt.js` a second time. The GAM path is
-unchanged, except that it also skips the engine hint when a `gpt.js` script element
-is already in the page.
+The token-gated GPT engine read was initially NOT enabled for the Direct path:
+in WebKit it caused the adapter to download `gpt.js` a second time. The GAM path
+also skips the engine hint when a `gpt.js` script element is already in the page.
+Superseded on 2026-12-05: the read now runs only in Chromium-based browsers and is
+enabled for Direct GPT too — see `AD_STARTUP_SPEED_20261205.md`.
 
 ## 2. The parked gate document preloads the Turnstile library
 
