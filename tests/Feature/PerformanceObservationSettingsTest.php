@@ -70,6 +70,44 @@ class PerformanceObservationSettingsTest extends TestCase
         $this->assertStringNotContainsString('PRIVATE_FIELD', json_encode($payload));
     }
 
+    public function test_operator_command_matches_the_admin_switch_dry_run_first_and_audited(): void
+    {
+        $this->seedIdentity();
+        $admin = $this->makeUser($this->makeOrganization(OrganizationType::HorusMedia), RoleName::SuperAdmin);
+        $owner = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
+        $site = $this->makeSiteFor($this->makePublisherFor($owner), $owner);
+        $site->update(['status' => 'ACTIVE']);
+        $site->siteConfig->update(['observability_settings' => ['localDiagnostics' => true]]);
+        $serving = $site->servingSettings->toArray();
+        config(['diagnostics.collector_url' => 'https://metrics.horusmedia.net']);
+        app(SiteConfigPublisher::class)->publishActiveProduction($site->refresh(), $admin);
+        $versions = ConfigVersion::where('site_id', $site->id)->count();
+
+        $this->artisan('diagnostics:observation', ['sites' => [$site->public_key], '--sample-bp' => 500])->assertSuccessful();
+        $this->assertArrayNotHasKey('performance', $site->siteConfig->refresh()->observability_settings, 'dry-run changes nothing');
+        $this->assertSame($versions, ConfigVersion::where('site_id', $site->id)->count());
+
+        $this->artisan('diagnostics:observation', ['sites' => [$site->public_key], '--sample-bp' => 500, '--apply' => true])->assertSuccessful();
+        $settings = $site->siteConfig->refresh()->observability_settings;
+        $this->assertSame(['enabled' => true, 'sampleBp' => 500], $settings['performance']);
+        $this->assertTrue($settings['localDiagnostics']);
+        $this->assertSame($serving, $site->refresh()->servingSettings->toArray(), 'serving and protection settings untouched');
+        $this->assertSame(1, AuditLog::where('event', 'site.performance_observation.updated')->where('auditable_id', $site->id)->count());
+        $this->assertSame($versions + 1, ConfigVersion::where('site_id', $site->id)->count());
+        $payload = app(SiteConfigPublisher::class)->preview($site->refresh(), ConfigEnvironment::Production);
+        $this->assertSame(500, $payload['observability']['performance']['sampleBp']);
+
+        $this->artisan('diagnostics:observation', ['sites' => [$site->public_key], '--sample-bp' => 500, '--apply' => true])->assertSuccessful();
+        $this->assertSame($versions + 1, ConfigVersion::where('site_id', $site->id)->count(), 'idempotent');
+        $this->assertSame(1, AuditLog::where('event', 'site.performance_observation.updated')->count());
+
+        $this->artisan('diagnostics:observation', ['sites' => [$site->public_key], '--sample-bp' => 1001, '--apply' => true])->assertFailed();
+        $this->artisan('diagnostics:observation', ['sites' => ['unknown.example'], '--apply' => true])->assertFailed();
+        config(['diagnostics.collector_url' => null]);
+        $this->artisan('diagnostics:observation', ['sites' => [$site->public_key], '--sample-bp' => 100, '--apply' => true])->assertFailed();
+        $this->assertSame(['enabled' => true, 'sampleBp' => 500], $site->siteConfig->refresh()->observability_settings['performance']);
+    }
+
     public function test_access_validation_and_missing_setup_do_not_change_settings_or_make_api_calls(): void
     {
         $this->seedIdentity();

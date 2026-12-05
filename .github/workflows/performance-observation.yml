@@ -1,0 +1,59 @@
+name: Performance observation (operator)
+
+# Same effect as Admin > Site > Performance for several sites: validated rate,
+# audited change, normal static publication. Manual only; dry-run unless
+# "apply" is checked.
+on:
+  workflow_dispatch:
+    inputs:
+      sites:
+        description: 'Space-separated domains or public site keys'
+        required: true
+      sample_bp:
+        description: 'Sampled visitors per 10000 page views (1-1000)'
+        required: true
+        default: '100'
+      disable:
+        description: 'Turn observation off instead of on'
+        type: boolean
+        default: false
+      apply:
+        description: 'Save, audit and publish (unchecked = dry-run)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: horus-performance-observation
+  cancel-in-progress: false
+jobs:
+  observation:
+    if: github.repository == 'eltx1/hm01' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - name: Set observation
+        env:
+          SSH_KEY: ${{ secrets.HORUS_PRODUCTION_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.HORUS_PRODUCTION_KNOWN_HOSTS }}
+          HOST: ${{ secrets.HORUS_PRODUCTION_HOST }}
+          USER: ${{ secrets.HORUS_PRODUCTION_SSH_USER }}
+          SSH_PORT: ${{ vars.HORUS_PRODUCTION_SSH_PORT || '22' }}
+          REMOTE_HOME: ${{ vars.HORUS_PRODUCTION_HOME || '/home/horusapp' }}
+          SITES: ${{ inputs.sites }}
+          RATE: ${{ inputs.sample_bp }}
+          DISABLE: ${{ inputs.disable }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          set -euo pipefail
+          [[ "$SITES" =~ ^[A-Za-z0-9._\ -]{3,400}$ ]] || { echo "Invalid sites"; exit 1; }
+          [[ "$RATE" =~ ^[0-9]{1,4}$ ]] || { echo "Invalid sample_bp"; exit 1; }
+          flags="--sample-bp=$RATE"
+          [ "$DISABLE" = "true" ] && flags="$flags --disable"
+          [ "$APPLY" = "true" ] && flags="$flags --apply"
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          ssh -p "$SSH_PORT" "$USER@$HOST" "cd '$REMOTE_HOME/htdocs/app.horusmedia.net' && php artisan diagnostics:observation $flags $SITES"
