@@ -16,4 +16,6 @@ jobs:
           echo "pubads_impl occurrences: $(grep -o 'pubads_impl' gpt.js | wc -l)"
           grep -o '.\{200\}pubads_impl.\{400\}' gpt.js | head -4
           echo "--- m20 tokens:"; grep -oE 'm20[0-9]{10}' gpt.js | sort | uniq -c | head
-          echo "--- managed/js/gpt literal:"; grep -oE '.{60}pagead/managed/js/gpt/.{200}' gpt.js | head -3
+          echo "--- context of each version token:"; grep -oE '.{160}m20[0-9]{10}.{160}' gpt.js | head -8
+          echo "--- uses of the engine template Kk/Jk:"; for v in $(grep -oE '[A-Za-z_$]{1,3}=C\(\["https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/' gpt.js | cut -d= -f1); do echo "var $v"; grep -oE ".{200}[^A-Za-z_$]${v//$/\\$}[^A-Za-z0-9_$].{200}" gpt.js | head -4; done
+          for i in 1 2 3; do curl -sS -m 20 -o g$i.js "https://securepubads.g.doubleclick.net/tag/js/gpt.js?r=$i$RANDOM"; echo "fetch $i: $(grep -oE 'm20[0-9]{10}' g$i.js | sort | uniq -c | tr '\n' ' ')"; done
