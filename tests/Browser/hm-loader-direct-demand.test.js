@@ -603,3 +603,25 @@ test('display starts before video in the same turn and video is not delayed', as
     await settle();
     assert.deepEqual(runtime.metrics.directLoads.map((load) => load.network), ['BANNER', 'VIDEO']);
 });
+
+test('a CSS-hidden container (no layout box) waits only until revealed, then starts with no scroll condition', async () => {
+    const selected = config({ conditional: { enabled: true, candidates: [candidate('ONE', recipe())], house: null } });
+    selected.placements = [placement('conditional', { lazyLoad: { enabled: false } })];
+    const node = element('conditional');
+    let rendered = false;
+    node.getClientRects = () => (rendered ? [{}] : []);
+    const runtime = harness(selected, { intersectionObserver: true, elements: [node] });
+    await runtime.sandbox.HorusMediaLoader.boot();
+    await settle();
+    assert.equal(runtime.metrics.directLoads.length, 0, 'never serve into a display:none container');
+    assert.equal(runtime.metrics.intersectionObservers.length, 1);
+    assert.equal(runtime.metrics.intersectionObservers[0].options.rootMargin, '1000000px', 'position on the page never matters');
+    runtime.triggerIntersection(false);
+    await settle();
+    assert.equal(runtime.metrics.directLoads.length, 0, 'a record alone is not enough while still hidden');
+    rendered = true;
+    runtime.triggerIntersection(false);
+    await settle();
+    assert.equal(runtime.metrics.directLoads.length, 1);
+    assert.equal(node.getAttribute('data-hm-direct'), 'ONE');
+});

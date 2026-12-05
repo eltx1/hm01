@@ -1217,13 +1217,44 @@ function nativeDefinition(config, code) {
         entry.element.setAttribute('data-hm-status', 'defined');
         entry.element.setAttribute('data-hm-standalone-started', '1');
         // No lazy loading: request immediately, visible/focused tab or not.
-        return requestStandaloneEntry(config, entry).then(function (rendered) {
-            scheduleStandaloneRefresh(config, entry);
-            return rendered;
+        return whenPlacementRendered('standalone:' + key, entry.element, function () {
+            return requestStandaloneEntry(config, entry).then(function (rendered) {
+                scheduleStandaloneRefresh(config, entry);
+                return rendered;
+            });
         });
     }
 
     // #endregion future-prebid
+
+    // Not lazy loading: position, scrolling and tab visibility never matter.
+    // A placement whose container has no layout box at all (display:none on
+    // it or an ancestor, e.g. a publisher's conditional block) would receive an
+    // ad nobody can ever see, and its width-based size selection would fail.
+    // Such a container starts the moment it is revealed, wherever it is on the
+    // page. Every rendered container starts immediately.
+    function placementRendered(element) {
+        try {
+            if (!element || typeof element.getClientRects !== 'function') return true;
+            return element.getClientRects().length > 0;
+        } catch (error) {
+            return true;
+        }
+    }
+
+    function whenPlacementRendered(key, element, start) {
+        if (placementRendered(element) || typeof window.IntersectionObserver !== 'function') return start();
+        state.standaloneObservers = state.standaloneObservers || {};
+        var observer = new window.IntersectionObserver(function () {
+            if (!placementRendered(element)) return;
+            observer.disconnect();
+            delete state.standaloneObservers[key];
+            start();
+        }, { rootMargin: '1000000px' });
+        state.standaloneObservers[key] = observer;
+        observer.observe(element);
+        return Promise.resolve(false);
+    }
 
     function directDemandConfig(config) {
         return config.directDemand || config.nativeDemand || {};
@@ -1235,7 +1266,9 @@ function nativeDefinition(config, code) {
         if (entry.element.getAttribute('data-hm-direct-started') === '1') return Promise.resolve(Boolean(state.nativeRendered[key]));
         entry.element.setAttribute('data-hm-direct-started', '1');
         // No lazy loading: start immediately, visible/focused tab or not.
-        return runNativeFallback(config, entry);
+        return whenPlacementRendered('direct:' + key, entry.element, function () {
+            return runNativeFallback(config, entry);
+        });
     }
 
     function candidateRank(config, candidate) {
