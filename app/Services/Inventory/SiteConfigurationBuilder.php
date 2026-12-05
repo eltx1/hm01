@@ -371,7 +371,10 @@ final class SiteConfigurationBuilder
             'responsiveMappings' => $mappings,
             'targeting' => $targeting,
             'lazyLoad' => [
-                'enabled' => (bool) $placement->lazy_load_enabled,
+                // Lazy loading is retired platform-wide: every eligible slot is
+                // requested right after PASS. The stored margins are kept only
+                // for history; the Loader ignores this block.
+                'enabled' => false,
                 'fetchMarginPercent' => (int) $placement->lazy_fetch_margin_percent,
                 'renderMarginPercent' => (int) $placement->lazy_render_margin_percent,
                 'mobileScaling' => (float) $placement->lazy_mobile_scaling,

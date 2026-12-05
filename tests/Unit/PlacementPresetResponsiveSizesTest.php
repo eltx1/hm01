@@ -24,7 +24,7 @@ final class PlacementPresetResponsiveSizesTest extends TestCase
         $this->assertSame(['FIXED'], array_values(array_unique(array_column($preset['sizes'], 'size_type'))));
         $this->assertFalse($preset['format_settings']['autoMount']);
         $this->assertFalse($preset['refresh_enabled']);
-        $this->assertTrue($preset['lazy_load_enabled']);
+        $this->assertFalse($preset['lazy_load_enabled']);
     }
 
     public function test_existing_in_article_inventory_and_fluid_support_are_not_broadened(): void

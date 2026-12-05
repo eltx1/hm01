@@ -556,6 +556,22 @@ ${performanceObservationRuntime}
         });
     }
 
+    // A stalled or failed technical attempt must not leave the whole page view
+    // without ads until the visitor happens to switch tabs. Start the next
+    // bounded recovery automatically, visible tab or not. It is a brand-new
+    // attempt (fresh frame, nonce and deadline) that still needs its own
+    // server-verified PASS; terminal rejections are never retried.
+    function scheduleTrafficGateAutoRetry() {
+        var gate = trafficGateRuntimeState();
+        if (!gate.settings || !gate.settings.activityRecoveryEnabled || !trafficGateCanRecover()
+            || Number(state.gateRecoveryCount || 0) >= 2 || gate.initialTimer !== null) return;
+        gate.initialTimer = window.setTimeout(function () {
+            gate.initialTimer = null;
+            if (state.trafficGate !== gate || !trafficGateCanRecover()) return;
+            boot({ force: true });
+        }, gate.settings.retryIntervalMs);
+    }
+
     function trafficGateTechnicalFailure(stateName, reason, retryAtDomReady) {
         var gate = trafficGateRuntimeState();
         if (trafficGateAllowsMonetization() || gate.status === TRAFFIC_GATE_STATES.blocked) return;
@@ -565,6 +581,7 @@ ${performanceObservationRuntime}
         trafficGateCleanup();
         settleTrafficGateDecision();
         installTrafficGateRecovery();
+        scheduleTrafficGateAutoRetry();
     }
 
     function trafficGateOnInitialWait() {

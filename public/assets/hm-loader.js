@@ -857,18 +857,6 @@ function nativeDefinition(config, code) {
         return result;
     }
 
-    function lazyOptions(items, config) {
-        var globalSetting = config.prebid && config.prebid.delivery && config.prebid.delivery.lazyLoading;
-        if (globalSetting && globalSetting.enabled === false) return null;
-        var enabled = items.map(function (item) { return item.placement.lazyLoad || {}; }).filter(function (item) { return item.enabled; });
-        if (!enabled.length) return null;
-        return {
-            fetchMarginPercent: Math.max.apply(Math, enabled.map(function (item) { return Number(item.fetchMarginPercent || 0); })),
-            renderMarginPercent: Math.max.apply(Math, enabled.map(function (item) { return Number(item.renderMarginPercent || 0); })),
-            mobileScaling: Math.max.apply(Math, enabled.map(function (item) { return Number(item.mobileScaling || 1); }))
-        };
-    }
-
     // #region future-prebid
     function clone(value) {
         return JSON.parse(JSON.stringify(value));
@@ -1228,22 +1216,7 @@ function nativeDefinition(config, code) {
         entry.element.setAttribute('data-hm-defined', '1');
         entry.element.setAttribute('data-hm-status', 'defined');
         entry.element.setAttribute('data-hm-standalone-started', '1');
-        var lazy = entry.placement.lazyLoad || {};
-        if (lazy.enabled && typeof window.IntersectionObserver === 'function') {
-            var margin = Math.max(0, Number(lazy.fetchMarginPercent || 0));
-            var observer = new window.IntersectionObserver(function (records) {
-                var visible = (records || []).some(function (record) { return record && (record.isIntersecting || Number(record.intersectionRatio) > 0); });
-                if (!visible) return;
-                observer.disconnect();
-                delete state.standaloneObservers[key];
-                requestStandaloneEntry(config, entry).then(function () { scheduleStandaloneRefresh(config, entry); });
-            }, { rootMargin: margin + '% 0px ' + margin + '% 0px' });
-            state.standaloneObservers[key] = observer;
-            observer.observe(entry.element);
-            // Registration must not keep global Loader boot pending until the
-            // user eventually scrolls the placement into view.
-            return Promise.resolve(false);
-        }
+        // No lazy loading: request immediately, visible/focused tab or not.
         return requestStandaloneEntry(config, entry).then(function (rendered) {
             scheduleStandaloneRefresh(config, entry);
             return rendered;
@@ -1261,23 +1234,7 @@ function nativeDefinition(config, code) {
         var key = ensureElementId(entry.element, config, entry.placement);
         if (entry.element.getAttribute('data-hm-direct-started') === '1') return Promise.resolve(Boolean(state.nativeRendered[key]));
         entry.element.setAttribute('data-hm-direct-started', '1');
-        var lazy = entry.placement.lazyLoad || {};
-        if (lazy.enabled && typeof window.IntersectionObserver === 'function') {
-            var margin = Math.max(0, Number(lazy.fetchMarginPercent || 0));
-            var observer = new window.IntersectionObserver(function (records) {
-                var nearViewport = (records || []).some(function (record) { return record && (record.isIntersecting || Number(record.intersectionRatio) > 0); });
-                if (!nearViewport) return;
-                observer.disconnect();
-                if (state.directObservers) delete state.directObservers[key];
-                runNativeFallback(config, entry);
-            }, { rootMargin: margin + '% 0px ' + margin + '% 0px' });
-            state.directObservers = state.directObservers || {};
-            state.directObservers[key] = observer;
-            observer.observe(entry.element);
-            // Registering a below-fold Direct placement must not hold Loader
-            // boot open or start its candidate timeout before it is nearby.
-            return Promise.resolve(false);
-        }
+        // No lazy loading: start immediately, visible/focused tab or not.
         return runNativeFallback(config, entry);
     }
 
@@ -1344,6 +1301,13 @@ function nativeDefinition(config, code) {
         var container = tag && tag.container || {};
         var attributes = container.attributes || tag && tag.attributes || {};
         return String(attributes && attributes['data-hm-gpt-direct'] || '') === '1';
+    }
+
+    function directEntryIsVideo(item) {
+        if (!item || !item.placement) return false;
+        if (item.placement.type === 'VIDEO') return true;
+        var candidates = item.native && Array.isArray(item.native.candidates) ? item.native.candidates : [];
+        return candidates.some(function (candidate) { return Boolean(candidate && directVideoRecipe(candidate.tag)); });
     }
 
     function directVideoRecipe(tag) {
@@ -1773,6 +1737,11 @@ function nativeDefinition(config, code) {
         var nativeOnly = directJsServingAllowed(config)
             ? items.filter(function (item) { return !item.placement.adUnitPath && item.placement.renderer !== 'PREBID_STANDALONE'; })
             : [];
+        // Display and video start in the same turn, display first: its GPT
+        // request is dispatched before the heavier video SDK begins competing
+        // for the main thread. Video is not delayed or awaited.
+        nativeOnly = nativeOnly.filter(function (item) { return !directEntryIsVideo(item); })
+            .concat(nativeOnly.filter(directEntryIsVideo));
         var gamItems = gamServingAllowed(config)
             ? items.filter(function (item) { return Boolean(item.placement.adUnitPath); })
             : [];
@@ -1827,8 +1796,8 @@ function nativeDefinition(config, code) {
                         }
                         // Consent APIs and provider-owned settings remain untouched.
                         applyTargeting(pubads, config.pageTargeting || {});
-                        var lazy = lazyOptions(gamItems, config);
-                        if (lazy && pubads.enableLazyLoad) pubads.enableLazyLoad(lazy);
+                        // No lazy loading of any kind: every eligible slot is requested
+                        // right after PASS, visible/focused tab or not.
                         if (!unifiedConfig && config.gpt && config.gpt.singleRequest && pubads.enableSingleRequest && !state.servicesEnabled) pubads.enableSingleRequest();
                         if (!unifiedConfig && !state.initialLoadDisabled && pubads.disableInitialLoad) {
                             pubads.disableInitialLoad();

@@ -7,7 +7,7 @@
 - On slow static configuration reads, prepare one revalidated alias after 750 ms. This cannot authorize before the manifest path succeeds or fails. Manifest and immutable failures fall through immediately instead of retrying the same resource. A fallback older than a known manifest is rejected; a fresh newer alias supports propagation. Global emergency controls still independently fail closed.
 - Preload the exact approved delegated loader URL during verification. On handoff, the new runtime can adopt the exact current configuration object without a forced refetch if the transfer takes at most 5 seconds; slower transfers revalidate controls/config. Gate configuration binding is still checked; no persisted PASS or cross-document reuse.
 - Static edge snapshots inline the gate runtime after its container with a CSP SHA-256 authorizing only its exact bytes. Keep the external gate JS for cached legacy HTML. No unsafe-inline permission for scripts. This eliminates one serial script fetch; it does not shorten or omit Turnstile or server validation.
-- Placement priority, lazy loading and auction policies are unchanged (proposal 5 explicitly excluded).
+- Placement priority, lazy loading and auction policies are unchanged (proposal 5 explicitly excluded). (Superseded 2026-12-05: lazy loading is now retired platform-wide; see `docs/INVENTORY_AND_LOADER.md`.)
 
 ## Validation
 

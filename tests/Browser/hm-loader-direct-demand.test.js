@@ -241,7 +241,7 @@ test('structured Direct Demand loads multiple approved scripts and renders witho
     assert.equal(elements[0].getAttribute('data-hm-status'), 'rendered');
 });
 
-test('lazy Direct Demand waits until the placement is near the viewport without holding Loader boot open', async () => {
+test('a legacy lazyLoad flag is ignored: Direct starts at once without any observer', async () => {
     const selected = config({ article_video: { enabled: true, candidates: [candidate('ONE', recipe())], house: null } });
     selected.placements[0] = placement('article_video', {
         type: 'VIDEO',
@@ -250,12 +250,8 @@ test('lazy Direct Demand waits until the placement is near the viewport without 
     const runtime = harness(selected, { intersectionObserver: true });
 
     await runtime.sandbox.HorusMediaLoader.boot();
-    assert.equal(runtime.metrics.directLoads.length, 0);
-    assert.equal(runtime.metrics.intersectionObservers.length, 1);
-    assert.equal(runtime.metrics.intersectionObservers[0].options.rootMargin, '500% 0px 500% 0px');
-
-    runtime.triggerIntersection(true);
     await settle();
+    assert.equal(runtime.metrics.intersectionObservers.length, 0);
     assert.equal(runtime.metrics.directLoads.length, 1);
     assert.equal(runtime.elements[0].getAttribute('data-hm-direct'), 'ONE');
 });
@@ -558,4 +554,52 @@ test('Direct trace records only bounded local signals and thrown diagnostics do 
         if (!traceThrows) assert.deepEqual(metrics.trace.map(e=>e.phase),['Direct start','Direct render signal']);
         assert.equal(JSON.stringify(metrics.trace).includes('ads.example'),false);
     }
+});
+
+function placedElement(code, top) {
+    const node = element(code);
+    node.isConnected = true;
+    node.getClientRects = () => [{}];
+    node.getBoundingClientRect = () => ({ top, bottom: top + 250, left: 20, right: 320, width: 300, height: 250 });
+    return node;
+}
+
+test('no lazy loading: every Direct placement starts at once in a hidden, unfocused tab, far below the fold or not', async () => {
+    const codes = ['top', 'in_article', 'far_below'];
+    const definitions = {};
+    codes.forEach((code) => { definitions[code] = { enabled: true, candidates: [candidate('ONE', recipe())], house: null }; });
+    const selected = config(definitions);
+    selected.placements = codes.map((code) => placement(code, {
+        lazyLoad: { enabled: true, fetchMarginPercent: 500, renderMarginPercent: 200, mobileScaling: 1 },
+    }));
+    // Background tabs suspend IntersectionObserver delivery; nothing may depend on it.
+    const runtime = harness(selected, {
+        intersectionObserver: true,
+        elements: [placedElement('top', 0), placedElement('in_article', 1200), placedElement('far_below', 20000)],
+    });
+    runtime.sandbox.innerHeight = 800;
+    runtime.sandbox.document.visibilityState = 'hidden';
+    await runtime.sandbox.HorusMediaLoader.boot();
+    await settle();
+    assert.equal(runtime.metrics.intersectionObservers.length, 0);
+    assert.ok(runtime.elements.every((node) => node.getAttribute('data-hm-direct') === 'ONE'));
+});
+
+test('display starts before video in the same turn and video is not delayed', async () => {
+    const tag = recipe({ url: 'https://cdn.horusmedia.net/runtime/video/hm-video-direct.js', dedupeKey: 'video-runtime' });
+    tag.container.id = 'video-order';
+    tag.container.attributes = { 'data-hm-video-direct': '1' };
+    tag.containerId = 'video-order';
+    tag.render = { timeoutMs: 15000, assumeLoadedIsSuccess: false };
+    tag.assumeLoadedIsSuccess = false;
+    const selected = config({
+        video: { enabled: true, candidates: [candidate('VIDEO', tag)] },
+        banner: { enabled: true, candidates: [candidate('BANNER', recipe({ url: 'https://ads.example.com/banner.js' }))] },
+    });
+    // Publisher order lists video first; display must still be dispatched first.
+    selected.placements = [placement('video', { type: 'VIDEO' }), placement('banner')];
+    const runtime = harness(selected);
+    runtime.sandbox.HorusMediaLoader.boot();
+    await settle();
+    assert.deepEqual(runtime.metrics.directLoads.map((load) => load.network), ['BANNER', 'VIDEO']);
 });

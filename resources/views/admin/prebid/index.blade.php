@@ -41,7 +41,6 @@
         <label>Consent behavior JSON<textarea class="hm-input" rows="5" name="consent_json">{{ json_encode($settings->consent_behavior ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</textarea></label>
         <label>Minimum refresh seconds<input class="hm-input" type="number" min="30" max="3600" name="refresh_minimum_seconds" value="{{ data_get($settings->refresh_behavior, 'minimumIntervalSeconds', 30) }}" required></label>
         <label><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1" @checked($settings->enabled && $site->prebid_enabled)> Enable Prebid for this website</label>
-        <label><input type="hidden" name="lazy_loading" value="0"><input type="checkbox" name="lazy_loading" value="1" @checked(data_get($settings->lazy_loading, 'enabled', true))> Enable lazy loading</label>
         <label><input type="hidden" name="refresh_enabled" value="0"><input type="checkbox" name="refresh_enabled" value="1" @checked(data_get($settings->refresh_behavior, 'enabled', true))> Enable refresh auctions</label>
         <label><input type="hidden" name="bidder_timeout_reporting" value="0"><input type="checkbox" name="bidder_timeout_reporting" value="1" @checked($settings->bidder_timeout_reporting)> Local bidder-timeout diagnostics</label>
         <label><input type="hidden" name="gam_fallback" value="0"><input type="checkbox" name="gam_fallback" value="1" @checked($settings->gam_fallback)> GAM fallback behavior (bridge mode only)</label>
