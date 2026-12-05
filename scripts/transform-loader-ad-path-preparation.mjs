@@ -80,8 +80,12 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
     function gptEngineReadIsFree() {
         try {
             var nav = window.navigator;
-            return !!(nav && nav.userAgentData && typeof nav.userAgentData === 'object')
-                && !(nav.connection && nav.connection.saveData === true);
+            if (!nav || !nav.userAgentData || typeof nav.userAgentData !== 'object') return false;
+            var network = nav.connection;
+            // The predicted engine can differ from the one GPT actually selects.
+            // On a constrained link that extra download competes with the real one.
+            return !network || !(network.saveData || ['slow-2g', '2g', '3g'].indexOf(network.effectiveType) !== -1
+                || (network.downlink > 0 && network.downlink <= 2) || network.rtt >= 150);
         } catch (error) { return false; }
     }
 
