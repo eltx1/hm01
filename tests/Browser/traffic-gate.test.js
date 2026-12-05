@@ -51,6 +51,7 @@ function createHarness({
     deferVerification = false,
     missingGateView = false,
     configUrls = [],
+    storage = undefined,
 } = {}) {
     const messages = [];
     const verificationCalls = [];
@@ -174,6 +175,7 @@ function createHarness({
         location: { origin: GATE_ORIGIN, ancestorOrigins, hash: documentPreparation ? '#prepare' : '' },
         parent,
         turnstile: undefined,
+        ...(storage !== undefined ? { localStorage: storage } : {}),
         addEventListener(type, callback) {
             if (type === 'message') messageHandler = callback;
         },
@@ -756,4 +758,152 @@ test('a pending early read is still bounded by the HELLO deadline', async () => 
     assert.equal(h.renderCount, 0);
     assert.equal(h.verificationCalls.length, 0);
     assert.deepEqual(h.messages.map(({ payload }) => payload.type), ['HORUS_TRAFFIC_GATE_DOCUMENT_READY', 'HORUS_TRAFFIC_GATE_TIMEOUT']);
+});
+
+
+// --- Session pass (30 minutes after a server-verified PASS) ---------------
+// The harness clock starts at Date.now() === 1000 ms, i.e. 1 s: a pass issued
+// then expires at 1801 s.
+
+function memoryStorage(initial = {}) {
+    const data = new Map(Object.entries(initial));
+    return {
+        data,
+        getItem: (key) => (data.has(key) ? data.get(key) : null),
+        setItem: (key, value) => { data.set(key, String(value)); },
+        removeItem: (key) => { data.delete(key); },
+    };
+}
+const PASS_KEY = `horus.gatePass.v1:${SITE_KEY}`;
+const versioned = (version = 3, hostname = 'publisher.example') => ({ ...configFor(hostname), configVersion: version });
+const ISSUED = { status: 200, body: { success: true, pageNonce: NONCE, pass: 'payload.signature', passExpiresAt: 1801 } };
+const storedPass = (extra = {}) => JSON.stringify({ pass: 'payload.signature', expiresAt: 1801, host: 'publisher.example', configVersion: 3, ...extra });
+const types = (harness) => harness.messages.map(({ payload }) => payload.type);
+
+test('a verified PASS sends the binding and keeps the returned 30-minute pass in the frame', async () => {
+    const storage = memoryStorage();
+    const harness = createHarness({ config: versioned(), storage, verificationReplies: [ISSUED] });
+    await harness.hello();
+    assert.equal(harness.renderCount, 1);
+    assert.deepEqual(harness.verificationCalls[0], {
+        token: 'TOKEN_MUST_NOT_LEAVE_FRAME', pageNonce: NONCE, requestId: 'd4b420a9-217b-413b-bf1d-8bf0a1825a7d',
+        sitePublicKey: SITE_KEY, host: 'publisher.example', configVersion: 3,
+    });
+    assert.equal(types(harness).at(-1), 'HORUS_TRAFFIC_GATE_PASS');
+    assert.deepEqual(JSON.parse(storage.data.get(PASS_KEY)), { pass: 'payload.signature', expiresAt: 1801, host: 'publisher.example', configVersion: 3 });
+    // The pass never reaches the publisher page.
+    assert.equal(JSON.stringify(harness.messages).includes('payload.signature'), false);
+});
+
+test('the next page of the same visit passes with the stored pass: no challenge, server decides', async () => {
+    const storage = memoryStorage({ [PASS_KEY]: storedPass() });
+    const harness = createHarness({
+        config: versioned(), storage,
+        verificationReplies: [{ status: 200, body: { success: true, pageNonce: NONCE, session: true, passExpiresAt: 1801 } }],
+    });
+    await harness.hello();
+    assert.equal(harness.renderCount, 0, 'no Turnstile challenge');
+    assert.deepEqual(harness.verificationCalls, [{
+        pass: 'payload.signature', pageNonce: NONCE, requestId: 'd4b420a9-217b-413b-bf1d-8bf0a1825a7d',
+        sitePublicKey: SITE_KEY, host: 'publisher.example', configVersion: 3,
+    }]);
+    assert.deepEqual(harness.verificationRequests[0].headers, { 'Content-Type': 'text/plain;charset=UTF-8' });
+    assert.deepEqual(types(harness), ['HORUS_TRAFFIC_GATE_PROGRESS', 'HORUS_TRAFFIC_GATE_PASS']);
+    assert.equal(harness.messages.at(-1).payload.serverVerified, true);
+    assert.equal(storage.data.has(PASS_KEY), true, 'a used pass is not extended or replaced');
+});
+
+test('a rejected pass is forgotten and the visitor gets the ordinary challenge (and a new pass)', async () => {
+    const storage = memoryStorage({ [PASS_KEY]: storedPass({ pass: 'old.pass' }) });
+    const harness = createHarness({
+        config: versioned(), storage,
+        verificationReplies: [{ status: 422, body: { success: false, retryable: false } }, ISSUED],
+    });
+    await harness.hello();
+    assert.equal(harness.verificationCalls[0].pass, 'old.pass');
+    assert.equal(harness.renderCount, 1);
+    assert.equal(harness.verificationCalls[1].token, 'TOKEN_MUST_NOT_LEAVE_FRAME');
+    assert.equal(types(harness).at(-1), 'HORUS_TRAFFIC_GATE_PASS');
+    assert.equal(JSON.parse(storage.data.get(PASS_KEY)).pass, 'payload.signature');
+});
+
+test('an unavailable Worker or an answer that is not an explicit session success falls back to the challenge', async () => {
+    for (const reply of [
+        { status: 503, body: { success: false, retryable: true } },
+        { status: 200, body: { success: true, pageNonce: NONCE } },                        // older Worker: not a session answer
+        { status: 200, body: { success: true, pageNonce: 'another-nonce-0123456789', session: true } },
+        { status: 400, body: { success: false } },
+    ]) {
+        const storage = memoryStorage({ [PASS_KEY]: storedPass() });
+        const harness = createHarness({ config: versioned(), storage, verificationReplies: [reply, { status: 200, body: { success: true, pageNonce: NONCE } }] });
+        await harness.hello();
+        assert.equal(harness.renderCount, 1, JSON.stringify(reply));
+        assert.equal(types(harness).filter(type => type === 'HORUS_TRAFFIC_GATE_PASS').length, 1);
+        assert.equal(storage.data.has(PASS_KEY), true, 'only an explicit rejection drops the pass');
+    }
+});
+
+test('a stored pass for another host, another config version or near expiry is never sent', async () => {
+    for (const extra of [{ host: 'other.example' }, { configVersion: 2 }, { expiresAt: 2 }, { pass: 'x'.repeat(1025) }]) {
+        const storage = memoryStorage({ [PASS_KEY]: storedPass(extra) });
+        const harness = createHarness({ config: versioned(), storage });
+        await harness.hello();
+        assert.equal(harness.verificationCalls.some(call => 'pass' in call), false, JSON.stringify(extra));
+        assert.equal(harness.renderCount, 1);
+        assert.equal(storage.data.has(PASS_KEY), false, 'a stale entry is removed');
+    }
+});
+
+test('a stored pass cannot help an unauthorized parent, a disabled gate or a config without a version', async () => {
+    const denied = createHarness({ parentOrigin: 'https://attacker.example', config: versioned(), storage: memoryStorage({ [PASS_KEY]: storedPass({ host: 'attacker.example' }) }) });
+    await denied.hello();
+    assert.deepEqual(types(denied), ['HORUS_TRAFFIC_GATE_DENIED']);
+    assert.equal(denied.verificationCalls.length, 0);
+
+    const disabled = versioned();
+    disabled.trafficGate.enabled = false;
+    const off = createHarness({ config: disabled, storage: memoryStorage({ [PASS_KEY]: storedPass() }) });
+    await off.hello();
+    assert.equal(off.verificationCalls.length, 0);
+    assert.equal(types(off).at(-1), 'HORUS_TRAFFIC_GATE_ERROR');
+
+    const unversioned = createHarness({ storage: memoryStorage({ [PASS_KEY]: storedPass() }) });
+    await unversioned.hello();
+    assert.equal(unversioned.verificationCalls.some(call => 'pass' in call || 'host' in call), false);
+    assert.equal(unversioned.renderCount, 1);
+});
+
+test('storage that throws or is missing only means a normal challenge', async () => {
+    const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }, removeItem() { throw new Error('denied'); } };
+    for (const storage of [throwing, undefined]) {
+        const harness = createHarness({ config: versioned(), storage, verificationReplies: [ISSUED] });
+        await harness.hello();
+        assert.equal(harness.renderCount, 1);
+        assert.equal(types(harness).at(-1), 'HORUS_TRAFFIC_GATE_PASS');
+    }
+});
+
+test('the pass check stays inside the gate deadline and a late answer cannot pass', async () => {
+    const storage = memoryStorage({ [PASS_KEY]: storedPass() });
+    const harness = createHarness({ config: versioned(), storage, deferVerification: true });
+    const boot = harness.hello();
+    for (let round = 0; round < 5; round++) await harness.flush();
+    assert.equal(harness.verificationCalls.length, 1);
+    harness.elapse(6000);
+    await harness.runTimer(6000);
+    harness.releaseVerification();
+    await boot;
+    await harness.flush();
+    assert.equal(types(harness).includes('HORUS_TRAFFIC_GATE_PASS'), false);
+    assert.equal(types(harness).at(-1), 'HORUS_TRAFFIC_GATE_TIMEOUT');
+    assert.equal(harness.renderCount, 0);
+});
+
+test('admin test mode never sends a binding, so it never receives a pass', async () => {
+    const storage = memoryStorage();
+    const harness = createHarness({ parentOrigin: ADMIN_ORIGIN, allowedHostname: 'app.horusmedia.net', storage, verificationReplies: [ISSUED] });
+    await harness.hello({ testMode: true, candidateSiteKey: ALWAYS_PASS_INVISIBLE });
+    assert.equal(harness.verificationCalls.length, 1);
+    assert.equal('host' in harness.verificationCalls[0], false);
+    assert.equal(storage.data.size, 0);
 });
