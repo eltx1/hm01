@@ -14,8 +14,8 @@ jobs:
         shell: bash
         env:
           HOST: ${{ secrets.HORUS_PRODUCTION_HOST }}
-          SSH_USER: ${{ secrets.HORUS_PRODUCTION_SSH_USER }}
-          SSH_KEY: ${{ secrets.HORUS_PRODUCTION_SSH_PRIVATE_KEY }}
+          SSH_USER: ubuntu
+          SSH_KEY: ${{ secrets.MIGRATION_EC2_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.HORUS_PRODUCTION_KNOWN_HOSTS }}
           SSH_PORT: ${{ vars.HORUS_PRODUCTION_SSH_PORT || '22' }}
         run: |
@@ -25,6 +25,7 @@ jobs:
           trap 'rm -rf "$dir"' EXIT
           printf '%s\n' "$SSH_KEY" > "$dir/key"
           printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          ssh-keygen -y -P '' -f "$dir/key" > /dev/null
           ssh -T -p "$SSH_PORT" -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" -o ConnectTimeout=12 "$SSH_USER@$HOST" 'sh -s' <<'REMOTE'
           set -eu
           if [ "$(id -u)" = 0 ]; then echo 'direct_root=yes'
