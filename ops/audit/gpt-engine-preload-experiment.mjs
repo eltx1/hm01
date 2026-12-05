@@ -21,6 +21,10 @@
 import http from 'node:http';
 import { chromium } from '@playwright/test';
 import { classify } from './ad-request-classifier.mjs';
+import { gptEngineParserSource } from '../../scripts/transform-loader-ad-path-preparation.mjs';
+
+// The exact parser shipped in the Loader, so the lab measures production behavior.
+const PARSER = gptEngineParserSource();
 
 const RUNS = Number(process.env.EXPERIMENT_RUNS || 4);
 const HELLO_MS = 600;
@@ -35,6 +39,7 @@ const page = (variant) => `<!doctype html><html><head><meta charset="utf-8">
 <script>
 window.__lab = { start: performance.now() };
 window.googletag = window.googletag || { cmd: [] };
+${PARSER}
 var engineHref = null, insertWanted = false;
 function insertEngine() {
   insertWanted = true;
@@ -51,11 +56,10 @@ function readEngine(insertNow) {
     if (done) return; done = true;
     // Same options as the shipped Loader.
     fetch('${GPT}', { mode: 'cors', credentials: 'same-origin', cache: 'force-cache' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
-      var at = text.indexOf('/pubads_impl.js"');
-      var match = at < 0 || text.lastIndexOf('/pagead/managed/js/gpt/', at) < 0 ? null : text.slice(at, at + 300).match(/"(m20\\d{10})"/);
-      window.__lab.engineVersion = match ? match[1] : null;
-      if (!match) return;
-      engineHref = 'https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/' + match[1] + '/pubads_impl.js';
+      var href = gptEngineUrlFromSource(text);
+      window.__lab.engineVersion = href ? href.split('/').slice(-2)[0] : null;
+      if (!href) return;
+      engineHref = href;
       if (insertNow || insertWanted) insertEngine();
     }).catch(function (e) { window.__lab.engineError = String(e); });
   }

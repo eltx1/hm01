@@ -39,15 +39,34 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
     // or null when gpt.js does not match the reviewed shape exactly.
     function gptEngineUrlFromSource(text) {
         if (typeof text !== 'string' || text.length > 3000000) return null;
-        // gpt.js names the engine as two literals around a version string:
-        // ["https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/","/pubads_impl.js"]
-        // followed shortly by the version ("m" + 12 digits). Anything else: no hint.
-        var path = text.indexOf('"' + GPT_ENGINE_ORIGIN + GPT_ENGINE_PATH + '"');
-        if (path < 0 || text.indexOf('"' + GPT_ENGINE_ORIGIN + GPT_ENGINE_PATH + '"', path + 1) !== -1) return null;
-        var at = text.indexOf('"' + GPT_ENGINE_FILE + '"', path);
-        if (at < 0 || at - path > 120) return null;
-        var match = /"(m20\\d{10})"/.exec(text.slice(at, at + 300));
-        return match ? GPT_ENGINE_ORIGIN + GPT_ENGINE_PATH + match[1] + GPT_ENGINE_FILE : null;
+        var base = GPT_ENGINE_ORIGIN + GPT_ENGINE_PATH;
+        // Current gpt.js: the engine template is a variable,
+        //   Kk=C(["https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/","/pubads_impl.js"])
+        // and the selector passes it the version: ie(Kk,"m202612020101").
+        // Minified names change on every Google release, so only the shape is
+        // used, and exactly one distinct version must be passed to it.
+        var template = '["' + base + '","' + GPT_ENGINE_FILE + '"]';
+        var at = text.indexOf(template);
+        if (at >= 0 && text.indexOf(template, at + 1) === -1) {
+            var declared = /([A-Za-z_$][\\w$]*)=[A-Za-z_$][\\w$]*\\($/.exec(text.slice(Math.max(0, at - 64), at));
+            if (declared) {
+                var uses = new RegExp('[(,]' + declared[1].replace(/\\$/g, '\\\\$') + ',"(m20\\\\d{10})"\\\\)', 'g');
+                var versions = {}, count = 0, found;
+                while ((found = uses.exec(text)) && count < 16) {
+                    if (!versions[found[1]]) { versions[found[1]] = true; count += 1; }
+                }
+                var keys = Object.keys(versions);
+                if (keys.length === 1) return base + keys[0] + GPT_ENGINE_FILE;
+                if (keys.length > 1) return null;
+            }
+        }
+        // Earlier gpt.js: the version string shortly after the two literals.
+        var path = text.indexOf('"' + base + '"');
+        if (path < 0 || text.indexOf('"' + base + '"', path + 1) !== -1) return null;
+        var file = text.indexOf('"' + GPT_ENGINE_FILE + '"', path);
+        if (file < 0 || file - path > 120) return null;
+        var match = /"(m20\\d{10})"/.exec(text.slice(file, file + 300));
+        return match ? base + match[1] + GPT_ENGINE_FILE : null;
     }
 
     // Armed during preparation; started only when the gate reports that
@@ -127,6 +146,15 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
     }
 
 `;
+
+// The exact parser shipped in the Loader (constants + function), for the lab
+// experiment and the live gpt.js probe, so neither can drift from production.
+export function gptEngineParserSource() {
+    const from = HELPER.indexOf('    var GPT_ENGINE_ORIGIN');
+    const to = HELPER.indexOf('    // Armed during preparation;');
+    if (from < 0 || to < from) throw new Error('GPT engine parser boundary missing');
+    return HELPER.slice(from, to);
+}
 
 export function applyAdPathPreparationTransform(input) {
     let source = String(input);
