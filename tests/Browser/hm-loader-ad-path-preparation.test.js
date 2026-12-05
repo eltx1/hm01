@@ -253,6 +253,9 @@ test('Direct GPT sites prepare the GPT engine at the token signal, exactly like 
 for (const [name, navigator] of Object.entries({
     'WebKit or Gecko (no userAgentData)': { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit Safari' },
     'no navigator': null,
+    'slow effective connection': { ...CHROMIUM, connection: { effectiveType: '3g' } },
+    'limited bandwidth despite 4g label': { ...CHROMIUM, connection: { effectiveType: '4g', downlink: 1.6 } },
+    'slow round trip': { ...CHROMIUM, connection: { rtt: 150 } },
     'Data Saver on': { ...CHROMIUM, connection: { saveData: true } },
     'userAgentData getter throws': Object.defineProperty({}, 'userAgentData', { get() { throw new Error('blocked'); } }),
 })) {
