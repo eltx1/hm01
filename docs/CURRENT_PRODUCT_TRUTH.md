@@ -265,6 +265,9 @@ the code and tests remain authoritative.
   verification frame, early connections and `gpt.js` preload, token-time GPT
   engine preparation (Chromium), CORS-preflight-free token check, and an early
   gate configuration read. ([Ad startup speed](AD_STARTUP_SPEED_20261205.md))
+- Repeat pages of a visit skip the challenge for 30 minutes with a signed session
+  pass bound to site, hostname, configuration version and network.
+  ([Session pass](CLIENT_TRAFFIC_GATE.md#session-pass-30-minutes))
 - The published Loader runs no Prebid auction (since 2026-12-02); GAM, the Direct
   GPT adapter and Direct JS serve. ([Architecture](ARCHITECTURE.md))
 - A site's www and apex hostnames are authorized together.

@@ -78,7 +78,11 @@ accepts only the exact `https://verify.horusmedia.net` Origin, a JSON body (sent
 as `application/json` or as CORS-safelisted `text/plain`, so the browser needs no
 preflight) of at most 4 KB, validates `token`, `pageNonce` and `requestId`, and
 calls Cloudflare Siteverify with the `horus_ads` action. Responses are
-`no-store`; tokens and IPs are never logged.
+`no-store`; tokens and IPs are never logged. After a successful Siteverify it
+also signs a 30-minute session pass, and it accepts that pass instead of a token
+on later pages (no Siteverify call). The pass key is derived from
+`TURNSTILE_SECRET`, so no extra secret is needed and rotating it revokes all
+passes. See [Session pass](docs/CLIENT_TRAFFIC_GATE.md#session-pass-30-minutes).
 
 `.github/workflows/deploy-siteverify.yml` deploys it on pushes to `main` that
 change `workers/siteverify/**`, `scripts/deploy-siteverify.mjs` or the workflow.

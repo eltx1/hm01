@@ -41,12 +41,55 @@ statements further down in this and the related gate documents.
    ads are requested immediately. Failure removes the frame and never shows ads;
    article access is unchanged.
 
+8. **Repeat pages.** For 30 minutes after a solve, later pages of the same visit
+   on the same site and network are admitted with a server-checked session pass
+   instead of a new challenge (see "Session pass" below).
+
 Per-site state and policy overrides (`sites.traffic_gate_state`,
 `sites.traffic_gate_policy`) are Admin-only. Optional reCAPTCHA v3 observation
 after PASS is documented in [reCAPTCHA observation](RECAPTCHA_OBSERVATION.md) and
 never blocks ads. Startup timing work is recorded in
 [Ad startup speed](AD_STARTUP_SPEED_20261205.md).
 
+
+## Session pass (30 minutes)
+
+After a real Turnstile solve and a successful Siteverify, the siteverify Worker
+returns a signed **session pass** together with the PASS. For the next 30
+minutes, later pages of the same visit on the same site are admitted by the
+Worker checking that pass instead of running a new challenge (about 0.2 s
+instead of 6–10 s).
+
+What the pass is bound to (all checked by the Worker on every use):
+
+| Binding | Effect |
+|---|---|
+| Publisher site key and exact parent hostname | useless on any other site or hostname (www and apex are separate) |
+| Site configuration version | any gate or site configuration change requires a new challenge |
+| Visitor network (/24 IPv4, /64 IPv6) | a pass copied to another network is rejected; it is mixed into the signature only, so no IP-derived value is stored in the browser |
+| Absolute expiry, fixed when issued | 30 minutes after the solve; using the pass never extends it |
+| HMAC key derived from the Turnstile secret | cannot be forged; rotating the Turnstile secret revokes every pass |
+
+How it runs:
+
+- The pass is kept only in the verification frame's own storage on
+  `verify.horusmedia.net` (`horus.gatePass.v1:<siteKey>`). The publisher page
+  never sees it; browsers that partition third-party storage also keep it per
+  publisher site.
+- Redemption happens only after the frame has authorized the parent host and
+  gate settings exactly as before, and only within the same gate deadline. The
+  frame accepts only the Worker's explicit `session: true` success for this
+  page's nonce.
+- Any failure (rejected, expired, other network, Worker unavailable, storage
+  blocked) falls back to the ordinary challenge on that page; an explicit
+  rejection deletes the stored pass. Admin test mode never receives a pass.
+- The Loader is unchanged: it still releases ads only on a server-verified PASS
+  from the bound frame. In the startup trace, a session-pass page shows
+  `CF verify` followed by `CF pass` with no `CF token`.
+
+Trade-off accepted by the owner (2026-12-05): a browser that solves one
+challenge is admitted for 30 minutes on that site and network without another
+challenge, the same model as Cloudflare's own clearance cookie.
 
 ## Product boundary
 

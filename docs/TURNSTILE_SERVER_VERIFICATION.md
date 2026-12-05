@@ -25,8 +25,10 @@ same token and UUID idempotency key. Upstream attempts have a 3.5 second timeout
 client verification attempts 4 seconds, always subordinate to the total deadline.
 Widget errors retain one bounded reset. Timer expiry and visitor interaction never
 authorize advertising. Terminal failure removes the invisible iframe and releases
-resources; article access remains unchanged. No visitor ban, cookie, localStorage
-pass, or persistent bot classification is created. Refresh/scan in the same document
+resources; article access remains unchanged. No visitor ban, cookie or persistent bot
+classification is created. Since 2026-12-05 a signed 30-minute session pass is
+kept in the verification frame's storage; see
+[Session pass](CLIENT_TRAFFIC_GATE.md#session-pass-30-minutes). Refresh/scan in the same document
 cannot start another challenge or ads after failure.
 
 ## Deployment order

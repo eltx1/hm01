@@ -68,3 +68,35 @@ test('native Workers request reaches Siteverify; redirects never forward the sec
         await mf.dispose();
     }
 });
+
+test('native Workers runtime issues and redeems a session pass (WebCrypto, base64url)', async () => {
+    let calls = 0;
+    const mf = new Miniflare({
+        modules: true,
+        script: await readFile(new URL('../../workers/siteverify/index.mjs', import.meta.url), 'utf8'),
+        compatibilityDate: '2026-09-01',
+        bindings: { TURNSTILE_SECRET: 'synthetic-secret' },
+        outboundService: async () => { calls++; return Response.json(valid); },
+    });
+    const binding = { sitePublicKey: 'hm_4d3w9vwlxnyudvz18m1zcas8', host: 'www.snorvideo.com', configVersion: 7 };
+    const post = (data, ip) => mf.dispatchFetch('https://siteverify.horusmedia.net/verify', {
+        method: 'POST',
+        headers: { Origin: 'https://verify.horusmedia.net', 'Content-Type': 'text/plain;charset=UTF-8', 'CF-Connecting-IP': ip },
+        body: JSON.stringify(data),
+    });
+    try {
+        const issued = await (await post({ ...payload, ...binding }, '203.0.113.9')).json();
+        assert.equal(issued.success, true);
+        assert.match(issued.pass, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/);
+        assert.equal(calls, 1);
+        const redeem = { pass: issued.pass, pageNonce: nonce, requestId: payload.requestId, ...binding };
+        const ok = await post(redeem, '203.0.113.200');
+        assert.equal(ok.status, 200);
+        assert.deepEqual(await ok.json(), { success: true, pageNonce: nonce, session: true, passExpiresAt: issued.passExpiresAt });
+        assert.equal((await post(redeem, '198.51.100.9')).status, 422);
+        assert.equal((await post({ ...redeem, host: 'snorvideo.com' }, '203.0.113.9')).status, 422);
+        assert.equal(calls, 1, 'redeeming never calls Siteverify');
+    } finally {
+        await mf.dispose();
+    }
+});

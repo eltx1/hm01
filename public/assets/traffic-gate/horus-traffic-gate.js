@@ -53,6 +53,9 @@
     let preparationOrigin = null;
     let earlyConfigurationRead = null;
     let earlyConfigurationReadStarted = false;
+    // Set only in normal mode, after the parent host and gate configuration
+    // are authorized: what a session pass is bound to and where it is kept.
+    let sessionBinding = null;
 
     const widgetContainer = document.getElementById('horus-turnstile');
 
@@ -386,6 +389,82 @@
         fail('TURNSTILE_ERROR', errorCode);
     }
 
+    // The only request to the verification Worker. CORS-safelisted text/plain
+    // needs no preflight; the Worker applies identical checks to the JSON body.
+    function postVerification(payload, signal) {
+        return fetch('https://siteverify.horusmedia.net/verify', {
+            method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
+            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+            body: JSON.stringify(payload),
+        });
+    }
+
+    // Session pass storage lives in this frame's own origin. Browsers that
+    // partition third-party storage keep it per publisher site as well; the
+    // Worker binds it to site key, host, config version and network anyway.
+    // Storage may be blocked or throw: then every page is simply challenged.
+    const SESSION_PASS_PREFIX = 'horus.gatePass.v1:';
+    const SESSION_PASS_REQUEST_TIMEOUT_MS = 3000;
+
+    function readSessionPass(binding) {
+        try {
+            const stored = JSON.parse(window.localStorage.getItem(SESSION_PASS_PREFIX + binding.sitePublicKey) || 'null');
+            if (!stored || typeof stored.pass !== 'string' || stored.pass.length > 1024 || !Number.isInteger(stored.expiresAt)
+                || stored.host !== binding.host || stored.configVersion !== binding.configVersion
+                || stored.expiresAt * 1000 <= Date.now() + 2000) {
+                if (stored) forgetSessionPass(binding);
+                return null;
+            }
+            return stored.pass;
+        } catch { return null; }
+    }
+
+    function storeSessionPass(binding, result) {
+        try {
+            if (typeof result?.pass !== 'string' || result.pass.length > 1024 || !Number.isInteger(result.passExpiresAt)) return;
+            window.localStorage.setItem(SESSION_PASS_PREFIX + binding.sitePublicKey, JSON.stringify({
+                pass: result.pass, expiresAt: result.passExpiresAt, host: binding.host, configVersion: binding.configVersion,
+            }));
+        } catch { /* Optional: without storage the next page is challenged. */ }
+    }
+
+    function forgetSessionPass(binding) {
+        try { window.localStorage.removeItem(SESSION_PASS_PREFIX + binding.sitePublicKey); } catch { /* Optional. */ }
+    }
+
+    // One attempt to finish with a stored pass. The Worker decides; this frame
+    // only accepts its explicit success for this page's nonce. Any other result
+    // (rejected, network error, timeout, storage unavailable) returns false and
+    // the caller runs the ordinary Turnstile challenge within the same deadline.
+    async function redeemSessionPass(binding) {
+        const pass = readSessionPass(binding);
+        if (!pass || deadlineElapsed() || terminal) return false;
+        const requestId = verificationRequestId();
+        if (!requestId) return false;
+        verificationController = new AbortController();
+        const timer = setTimeout(() => verificationController?.abort(), SESSION_PASS_REQUEST_TIMEOUT_MS);
+        try {
+            post(TYPES.progress, { phase: 'verify' });
+            const response = await postVerification({
+                pass, pageNonce: boundParent.pageNonce, requestId,
+                sitePublicKey: binding.sitePublicKey, host: binding.host, configVersion: binding.configVersion,
+            }, verificationController.signal);
+            const result = await response.json();
+            if (terminal || deadlineElapsed()) return terminal;
+            if (response.ok && result.success === true && result.session === true && result.pageNonce === boundParent.pageNonce) {
+                finish(TYPES.pass, STATES.passed, { provider: PROVIDER, serverVerified: true });
+                return true;
+            }
+            if (response.status === 422) forgetSessionPass(binding);
+            return false;
+        } catch {
+            return terminal;
+        } finally {
+            clearTimeout(timer);
+            verificationController = null;
+        }
+    }
+
     async function verifyToken(token, timings) {
         if (deadlineElapsed() || verificationPending) return;
         if (typeof token !== 'string' || !token || token.length > 2048) {
@@ -402,19 +481,20 @@
             let retryable = true;
             try {
                 post(TYPES.progress, { phase: 'verify' });
-                const response = await fetch('https://siteverify.horusmedia.net/verify', {
-                    method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
-                    signal: verificationController.signal,
-                    // CORS-safelisted type: no preflight round trip. The body is
-                    // the same JSON and the Worker applies identical checks.
-                    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-                    body: JSON.stringify({ token, pageNonce: boundParent.pageNonce, requestId }),
-                });
+                // In normal mode the binding lets the Worker issue a session
+                // pass with this verified PASS (admin test mode: none).
+                const response = await postVerification({
+                    token, pageNonce: boundParent.pageNonce, requestId,
+                    ...(sessionBinding ? {
+                        sitePublicKey: sessionBinding.sitePublicKey, host: sessionBinding.host, configVersion: sessionBinding.configVersion,
+                    } : {}),
+                }, verificationController.signal);
                 const result = await response.json();
                 // Do not accept a late server response when browser timers are
                 // throttled or queued behind a completed network request.
                 if (deadlineElapsed()) return;
                 if (response.ok && result.success === true && result.pageNonce === boundParent.pageNonce) {
+                    if (sessionBinding) storeSessionPass(sessionBinding, result);
                     finish(TYPES.pass, STATES.passed, { provider: PROVIDER, serverVerified: true });
                     return;
                 }
@@ -498,6 +578,18 @@
         }
 
         setState(STATES.parentValidated);
+        // Same visit, same site: a valid session pass replaces the challenge.
+        // Only after the host and gate settings above are authorized, and only
+        // for an integer config version, so any gate change re-challenges.
+        if (Number.isInteger(config.configVersion) && config.configVersion > 0) {
+            sessionBinding = {
+                sitePublicKey: boundParent.sitePublicKey,
+                host: parentUrl.hostname.toLowerCase(),
+                configVersion: config.configVersion,
+            };
+            if (await redeemSessionPass(sessionBinding)) return;
+            if (terminal) return;
+        }
         const libraryAvailable = await turnstileReady;
         if (terminal) return;
         if (!libraryAvailable) {
