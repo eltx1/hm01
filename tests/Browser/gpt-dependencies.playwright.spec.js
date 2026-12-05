@@ -53,7 +53,7 @@ async function open(page, options = {}) {
         initialization: { type: 'NONE' },
         render: { timeoutMs: 20000, successSelector: '#display-runtime[data-hm-gpt-runtime-state="rendered"]' },
     } }] };
-    const counts = { verifies: 0, gpt: 0, internal: 0 };
+    const counts = { verifies: 0, gpt: 0, gptReads: 0, internal: 0 };
     let release; const hold = new Promise(resolve => { release = resolve; });
     if (!options.delay) release();
     await page.route('**/*', async route => {
@@ -61,7 +61,9 @@ async function open(page, options = {}) {
         const headers = { 'Cache-Control': 'public,max-age=3600', 'Access-Control-Allow-Origin': '*' };
         if (url.origin === 'https://reader.example') return route.fulfill({ contentType: 'text/html', body: publisherPage(settings) });
         if (url.href === sdk) {
-            counts.gpt++;
+            // The token-gated engine read (Chromium only) is a fetch(); with
+            // interception it bypasses the HTTP cache, so count it separately.
+            if (request.resourceType() === 'fetch') counts.gptReads++; else counts.gpt++;
             return route.fulfill({ headers, contentType: 'application/javascript', body:
                 'window.dependencyMetrics.sdkExecutions++;var s=document.createElement("script");s.async=true;s.src=' + JSON.stringify(internalSdk) + ';document.head.appendChild(s);' });
         }
@@ -151,7 +153,7 @@ for (const mode of ['composed', 'minified']) {
         });
     }
 
-    test(`${mode}: GPT internal dependency starts while its Horus adapter is held`, async ({ page }) => {
+    test(`${mode}: GPT internal dependency starts while its Horus adapter is held`, async ({ page, browserName }) => {
         const run = await open(page, { delay: 'adapter', minified: mode === 'minified' });
         await expect.poll(() => page.evaluate(() => window.HorusMediaLoader.getTrafficGateState().state)).toBe('PASSED');
         // Old runtime fails here: preloading GPT is not executing it or fetching
@@ -164,6 +166,7 @@ for (const mode of ['composed', 'minified']) {
         await expect.poll(() => page.evaluate(() => window.dependencyMetrics.requests)).toBe(1);
         expect(await page.evaluate(() => window.dependencyMetrics.sdkExecutions)).toBe(1);
         expect(run.counts.gpt).toBe(1);
+        expect(run.counts.gptReads).toBeLessThanOrEqual(browserName === 'chromium' ? 1 : 0);
         expect(await page.evaluate(() => window.videoMetrics.starts)).toBe(0);
     });
 
@@ -206,7 +209,7 @@ for (const mode of ['composed', 'minified']) {
         expect(await page.evaluate(() => window.videoMetrics.requests)).toBe(2);
     });
 
-    test(`${mode}: preload does not execute GPT or internal SDK before PASS`, async ({ page }) => {
+    test(`${mode}: preload does not execute GPT or internal SDK before PASS`, async ({ page, browserName }) => {
         const run = await open(page, { delay: 'verification', minified: mode === 'minified' });
         await expect.poll(() => run.counts.verifies).toBe(1);
         await expect.poll(() => run.counts.gpt).toBe(1);
@@ -218,6 +221,7 @@ for (const mode of ['composed', 'minified']) {
         await expect.poll(() => page.evaluate(() => window.dependencyMetrics.requests)).toBe(1);
         expect(await page.evaluate(() => window.dependencyMetrics.sdkExecutions)).toBe(1);
         expect(run.counts.gpt).toBe(1);
+        expect(run.counts.gptReads).toBeLessThanOrEqual(browserName === 'chromium' ? 1 : 0);
         await expect(page.locator('script[src="' + sdk + '"]')).toHaveCount(1);
     });
 

@@ -23,9 +23,12 @@ async function firstArticle(home) {
     const response = await fetch(home, { headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' } });
     const html = await response.text();
     const origin = new URL(home).origin;
-    const skip = /\/(category|tag|tags|author|page|search|wp-admin|wp-login|feed|about|contact|privacy|terms)(\/|$)|#|\?/i;
+    const skip = /\/(category|tag|tags|author|page|search|wp-admin|wp-login|feed|about|contact|privacy|terms)(\/|$)|#/i;
+        // Static files are never articles; game/detail pages often use ?id=N.
+        const asset = /\.(css|js|mjs|json|xml|txt|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|mp4|webm|pdf|zip)$/i;
     const links = [...html.matchAll(/href="([^"]+)"/g)].map((m) => { try { return new URL(m[1], origin).href; } catch { return null; } })
-        .filter((href) => href && href.startsWith(origin) && !skip.test(href) && new URL(href).pathname.length > 12 && /[-\d]/.test(new URL(href).pathname));
+        .filter((href) => { if (!href || !href.startsWith(origin) || skip.test(href)) return false; const u = new URL(href); if (asset.test(u.pathname)) return false;
+            return (u.pathname.length > 12 && /[-\d]/.test(u.pathname)) || /^\?[a-z_]*id=\d+$/i.test(u.search); });
     return [...new Set(links)].sort((a, b) => new URL(b).pathname.length - new URL(a).pathname.length)[0] || home;
 }
 

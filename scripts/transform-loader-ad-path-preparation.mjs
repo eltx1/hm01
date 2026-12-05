@@ -47,7 +47,8 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
         // used, and exactly one distinct version must be passed to it.
         var template = '["' + base + '","' + GPT_ENGINE_FILE + '"]';
         var at = text.indexOf(template);
-        if (at >= 0 && text.indexOf(template, at + 1) === -1) {
+        var host = text.indexOf('"' + base + '"');
+        if (at >= 0 && host === at + 1 && text.indexOf('"' + base + '"', host + 1) === -1) {
             var declared = /([A-Za-z_$][\\w$]*)=[A-Za-z_$][\\w$]*\\($/.exec(text.slice(Math.max(0, at - 64), at));
             if (declared) {
                 var uses = new RegExp('[(,]' + declared[1].replace(/\\$/g, '\\\\$') + ',"(m20\\\\d{10})"\\\\)', 'g');
@@ -75,9 +76,24 @@ const HELPER = `    // Connections only (TCP/TLS), opened in parallel with verif
     // bytes never compete with verification for bandwidth (measured: starting
     // earlier slowed verification by ~1 s on a slow phone). A visitor that is
     // denied or never gets a token downloads nothing.
+    // The read must never cost a download. Measured in real browsers without
+    // request interception (ops/audit/gpt-read-cache-lab.mjs, 2026-12-05):
+    // Chromium answers it from the finished preload, WebKit fetched gpt.js
+    // three times and Gecko twice. navigator.userAgentData exists only in
+    // Chromium-based engines (Chrome, Edge, Samsung Internet, Opera, Android
+    // WebView), never in WebKit (every iOS browser) or Gecko. Data Saver is
+    // respected. Anything else simply skips this optional preparation.
+    function gptEngineReadIsFree() {
+        try {
+            var nav = window.navigator;
+            return !!(nav && nav.userAgentData && typeof nav.userAgentData === 'object')
+                && !(nav.connection && nav.connection.saveData === true);
+        } catch (error) { return false; }
+    }
+
     function prepareGptEngine(gptHref) {
         try {
-            if (state.gptEnginePreparation || gptScriptCrossOrigin(gptHref) !== 'anonymous'
+            if (state.gptEnginePreparation || gptScriptCrossOrigin(gptHref) !== 'anonymous' || !gptEngineReadIsFree()
                 || typeof window.fetch !== 'function' || typeof window.PerformanceObserver !== 'function') return;
             state.gptEnginePreparation = 'armed';
             state.gptEngineHref = gptHref;
@@ -175,14 +191,16 @@ export function applyAdPathPreparationTransform(input) {
     // HORUS_DIRECT sites render Google demand through the trusted Direct GPT
     // adapter, not the GAM engine. Their reviewed preparation point (after the
     // same host/status/control/gate checks, where gpt.js is preloaded) gets the
-    // same ad/creative connections as the GAM path. The engine read is not used
-    // here: in WebKit it made the adapter fetch gpt.js a second time.
+    // same ad/creative connections and the same token-gated engine preparation
+    // as the GAM path. The engine read runs only where it is free (Chromium);
+    // WebKit re-downloaded gpt.js after it, so WebKit and Gecko never read.
     const directGptPreload = "                    addPreparationHint('preload', 'https://securepubads.g.doubleclick.net/tag/js/gpt.js', 'script', 'anonymous');";
     if (source.split(directGptPreload).length !== 2) {
         throw new Error('Ad path preparation requires the reviewed Direct GPT preparation boundary');
     }
     source = source.replace(declaration, () => HELPER + declaration);
     source = source.replace(directGptPreload, () => directGptPreload
-        + "\n                    prepareGoogleAdPath(config);");
+        + "\n                    prepareGoogleAdPath(config);"
+        + "\n                    prepareGptEngine('https://securepubads.g.doubleclick.net/tag/js/gpt.js');");
     return source.replace(gptPreload, () => gptPreload + '\n            prepareGoogleAdPath(config);\n            prepareGptEngine(url.href);');
 }

@@ -98,14 +98,42 @@ test('the engine URL is read only from the exact reviewed gpt.js shape', () => {
         'path changed': GPT_SOURCE.replaceAll('/pagead/managed/js/gpt/', '/pagead/js/gpt/'),
         'host moved': GPT_SOURCE.replace('https://securepubads.g.doubleclick.net', 'https://example.g.doubleclick.net'),
         'ambiguous host literal': GPT_SOURCE + ';var Zz=["https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/","/pubads_impl.js","m209999999999"]',
-        'version far away': GPT_SOURCE.replace('function Ek(a){', 'function Ek(a){' + ' '.repeat(400)),
+        'version far away and not passed to the engine template': GPT_SOURCE.replace('ke(Dk,', 'ke(Xk,').replace('function Ek(a){', 'function Ek(a){' + ' '.repeat(400)),
         'empty': '', 'not text': null,
     })) assert.equal(parse(text), null, name);
 });
 
-function engineHarness({ fetchResult = GPT_SOURCE, fetchFails = false } = {}) {
+// Shape served by Google since 2026-12 (live probe): four engine templates,
+// the version passed to the securepubads one far from its declaration, and an
+// unrelated version string used elsewhere in gpt.js.
+const CURRENT_ENGINE = 'https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/m202612020101/pubads_impl.js';
+const CURRENT_GPT_SOURCE = 'var Hk=C(["https://connect.pagead2.googlesyndication.com/pagead/managed/js/gpt/","/pubads_impl.js"]),'
+    + 'Ik=C(["https://connect.securepubads.g.doubleclick.net/pagead/managed/js/gpt/","/pubads_impl.js"]),'
+    + 'Jk=C(["https://pagead2.googlesyndication.com/pagead/managed/js/gpt/","/pubads_impl.js"]),'
+    + 'Kk=C(["https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/","/pubads_impl.js"]),'
+    + 'Lk=C(["https://connect.pagead2.googlesyndication.com/pagead/ppub_config"]);' + 'x'.repeat(900)
+    + 'function Pk(a){a=b?a?ie(Hk,"m202612020101"):ie(Ik,"m202612020101"):a?ie(Jk,"m202612020101"):ie(Kk,"m202612020101");return a}'
+    + 'function kl(){var c=new vg(11,"m202612030101",1E3);return c}';
+
+test('the engine URL follows the current gpt.js shape and refuses any ambiguity', () => {
+    const parse = harness().context.engineUrl;
+    assert.equal(parse(CURRENT_GPT_SOURCE), CURRENT_ENGINE);
+    assert.equal(parse(CURRENT_GPT_SOURCE.replaceAll('Kk', '$k')), CURRENT_ENGINE, 'minified names may contain $');
+    for (const [name, text] of Object.entries({
+        'two versions passed to the engine template': CURRENT_GPT_SOURCE + ';ie(Kk,"m202612040101")',
+        'engine template declared twice': CURRENT_GPT_SOURCE + ';var Zk=C(["https://securepubads.g.doubleclick.net/pagead/managed/js/gpt/","/pubads_impl.js"])',
+        'version never passed to the engine template': CURRENT_GPT_SOURCE.replace('ie(Kk,', 'ie(Mk,'),
+        'only the connect host': CURRENT_GPT_SOURCE.replace('Kk=C(["https://securepubads', 'Kk=C(["https://connect2.securepubads'),
+        'version format changed': CURRENT_GPT_SOURCE.replaceAll('m202612020101', 'v3-20261202'),
+    })) assert.equal(parse(text), null, name);
+});
+
+// Chromium-based engines expose navigator.userAgentData; WebKit and Gecko never do.
+const CHROMIUM = { userAgentData: { brands: [], mobile: true } };
+function engineHarness({ fetchResult = GPT_SOURCE, fetchFails = false, navigator = CHROMIUM } = {}) {
     const fetches = [], observers = [];
     const extra = {
+        navigator,
         fetch(url, options) { fetches.push({ url, options }); return fetchFails ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: true, text: async () => fetchResult }); },
         PerformanceObserver: class { constructor(fn) { this.fn = fn; observers.push(this); } observe(o) { this.options = o; } disconnect() { this.off = true; } },
     };
@@ -206,15 +234,39 @@ test('Direct GPT sites get the same ad path connections, after the adapter and g
     assert.equal(h.context.__HORUS_MEDIA_LOADER_STATE__.adInitializationStarted, false);
 });
 
-test('Direct GPT sites never read or preload the GPT engine (no second gpt.js request in any browser)', async () => {
+test('Direct GPT sites prepare the GPT engine at the token signal, exactly like the GAM path', async () => {
     const h = engineHarness();
     h.context.prep(directConfig());
+    h.finish(); await h.settle();
+    assert.equal(h.fetches.length, 0, 'nothing is read while Turnstile is still running');
     h.context.gateToken(); h.finish(); await h.settle();
-    assert.equal(h.fetches.length, 0);
-    assert.equal(h.engine().length, 0);
+    assert.deepEqual(h.fetches.map(f => [f.url, f.options.mode, f.options.credentials, f.options.cache]), [[GPT, 'cors', 'same-origin', 'force-cache']]);
+    assert.equal(h.engine().length, 1);
     assert.deepEqual(adPathHints(h), AD_PATH, 'connections are still opened');
     assert.equal(h.scripts.length, 0);
+    assert.equal(h.context.googletag, undefined);
+    assert.equal(h.context.__HORUS_MEDIA_LOADER_STATE__.adInitializationStarted, false);
 });
+
+// Real-browser lab (ops/audit/gpt-read-cache-lab.mjs): the read is answered
+// from the preload only in Chromium; WebKit fetched gpt.js 3x and Gecko 2x.
+for (const [name, navigator] of Object.entries({
+    'WebKit or Gecko (no userAgentData)': { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit Safari' },
+    'no navigator': null,
+    'Data Saver on': { ...CHROMIUM, connection: { saveData: true } },
+    'userAgentData getter throws': Object.defineProperty({}, 'userAgentData', { get() { throw new Error('blocked'); } }),
+})) {
+    for (const [path, build] of [['GAM', () => config()], ['Direct', () => directConfig()]]) {
+        test(`${path}: no engine read when ${name}, connections unaffected`, async () => {
+            const h = engineHarness({ navigator });
+            h.context.prep(build()); h.context.gateToken(); h.finish(); await h.settle();
+            assert.equal(h.fetches.length, 0);
+            assert.equal(h.engine().length, 0);
+            assert.deepEqual(adPathHints(h), AD_PATH);
+            assert.equal(h.scripts.length, 0);
+        });
+    }
+}
 
 for (const variant of ['direct-js-stop', 'video-only', 'host', 'global-stop', 'invalid-gate', 'gpt-already-running']) {
     test(`no Direct ad path preparation when ${variant}`, async () => {

@@ -12,6 +12,9 @@
  * an engine preload, then the GPT <script crossorigin=anonymous> after "PASS".
  * Nothing is fetched from Google and no ad request exists.
  *
+ * "Loader allows read" is the shipped gate (navigator.userAgentData present):
+ * it must be "yes" only where the read adds no gpt.js request.
+ *
  * Usage: node ops/audit/gpt-read-cache-lab.mjs   (prints a Markdown table)
  */
 import http from 'node:http';
@@ -99,8 +102,8 @@ try {
                 await tab.goto(`${PAGE_ORIGIN}/${variant}`);
                 await tab.waitForFunction(() => window.__engineRuns === 1, null, { timeout: 15000 }).catch(() => {});
                 await tab.waitForTimeout(500);
-                const lab = await tab.evaluate(() => ({ ...window.__lab, gptRuns: window.__gptRuns || 0, engineRuns: window.__engineRuns || 0 }));
-                rows.push({ name, variant, run, gptRequests: hits.gpt, engineRequests: hits.engine, gptRuns: lab.gptRuns, engineRuns: lab.engineRuns, hint: lab.hint ? 'yes' : 'no' });
+                const lab = await tab.evaluate(() => ({ ...window.__lab, gptRuns: window.__gptRuns || 0, engineRuns: window.__engineRuns || 0, uaData: !!(navigator.userAgentData && typeof navigator.userAgentData === 'object') }));
+                rows.push({ name, variant, run, gptRequests: hits.gpt, engineRequests: hits.engine, gptRuns: lab.gptRuns, engineRuns: lab.engineRuns, hint: lab.hint ? 'yes' : 'no', readAllowed: lab.uaData ? 'yes' : 'no' });
                 await context.close();
             }
         }
@@ -110,6 +113,6 @@ try {
     assets.close(); pages.close();
 }
 
-let md = '# GPT engine read: real-browser cache lab\n\nRequests that reached the network (stand-in server with Google\'s headers). Expected: 1 gpt.js and 1 engine in both variants.\n\n| Browser | Variant | gpt.js requests | engine requests | GPT executed | engine executed | engine hint |\n| --- | --- | --- | --- | --- | --- | --- |\n';
-for (const r of rows) md += r.error ? `| ${r.name} | — | ${r.error} | | | | |\n` : `| ${r.name} | ${r.variant} | ${r.gptRequests} | ${r.engineRequests} | ${r.gptRuns} | ${r.engineRuns} | ${r.hint} |\n`;
+let md = '# GPT engine read: real-browser cache lab\n\nRequests that reached the network (stand-in server with Google\'s headers). Expected: 1 gpt.js and 1 engine in both variants.\n\n| Browser | Variant | gpt.js requests | engine requests | GPT executed | engine executed | engine hint | Loader allows read |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n';
+for (const r of rows) md += r.error ? `| ${r.name} | — | ${r.error} | | | | | |\n` : `| ${r.name} | ${r.variant} | ${r.gptRequests} | ${r.engineRequests} | ${r.gptRuns} | ${r.engineRuns} | ${r.hint} | ${r.readAllowed} |\n`;
 process.stdout.write(md);

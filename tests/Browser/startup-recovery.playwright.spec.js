@@ -55,7 +55,10 @@ async function open(page, options = {}) {
         if (url.origin === 'https://reader.example') return route.fulfill({ contentType: 'text/html', body: publisherPage(options) });
         if (url.origin === 'https://securepubads.g.doubleclick.net' && url.pathname === '/tag/js/gpt.js') {
             // Match the public SDK response, including its anonymous CORS support.
-            counts.gpt = (counts.gpt || 0) + 1;
+            // The token-gated engine read (Chromium only) is a fetch(); with
+            // interception it bypasses the HTTP cache, so count it separately.
+            if (request.resourceType() === 'fetch') counts.gptReads = (counts.gptReads || 0) + 1;
+            else counts.gpt = (counts.gpt || 0) + 1;
             return route.fulfill({ headers: { ...headers, 'Access-Control-Allow-Origin': '*' }, contentType: 'application/javascript', body: '(' + installGptFixture.toString() + ')();' });
         }
         if (url.origin === 'https://cdn.horusmedia.net') {
@@ -261,7 +264,7 @@ for (const mode of ['composed', 'minified']) {
 
 
 for (const mode of ['composed', 'minified']) {
-    test(`${mode}: Direct GPT reuses its anonymous preload after PASS without a second SDK fetch`, async ({ page }) => {
+    test(`${mode}: Direct GPT reuses its anonymous preload after PASS without a second SDK fetch`, async ({ page, browserName }) => {
         const run = await open(page, { parallel: true, delay: 'verification', minified: mode === 'minified' });
         await expect.poll(() => run.counts.verifies).toBe(1);
         await expect.poll(() => run.counts.gpt).toBe(1);
@@ -275,6 +278,8 @@ for (const mode of ['composed', 'minified']) {
         await expect.poll(() => page.evaluate(() => window.displayMetrics.requests)).toBe(1);
         await expect.poll(() => page.evaluate(() => window.videoMetrics.starts)).toBe(1);
         expect(run.counts.gpt).toBe(1);
+        // Built Loader only: one engine read at the token signal in Chromium, none in WebKit.
+        expect(run.counts.gptReads || 0).toBeLessThanOrEqual(browserName === 'chromium' ? 1 : 0);
         await expect(page.locator('script[data-hm-gpt-library]')).toHaveAttribute('crossorigin', 'anonymous');
     });
 }

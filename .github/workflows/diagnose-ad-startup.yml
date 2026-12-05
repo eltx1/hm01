@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a urls <<< "$TRACE_URLS"
-          for url in "${urls[@]}"; do [[ "$url" =~ ^(article:)?https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?$ ]] || { echo "Invalid URL: $url"; exit 1; }; done
+          for url in "${urls[@]}"; do [[ "$url" =~ ^(article:)?https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?(\?[A-Za-z0-9._~%=\&-]*)?$ ]] || { echo "Invalid URL: $url"; exit 1; }; done
           node ops/audit/pagespeed-ad-waterfall.mjs "${urls[@]}" | tee psi.md
           cat psi.md >> "$GITHUB_STEP_SUMMARY"
       - name: Trace publisher pages
@@ -77,7 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a urls <<< "$TRACE_URLS"
-          for url in "${urls[@]}"; do [[ "$url" =~ ^(article:)?https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?$ ]] || { echo "Invalid URL: $url"; exit 1; }; done
+          for url in "${urls[@]}"; do [[ "$url" =~ ^(article:)?https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?(\?[A-Za-z0-9._~%=\&-]*)?$ ]] || { echo "Invalid URL: $url"; exit 1; }; done
           [[ "$TRACE_RUNS" =~ ^[1-5]$ ]] || { echo "Invalid runs"; exit 1; }
           node ops/audit/ad-startup-field-trace.mjs trace-out "${urls[@]}"
           cat trace-out/ad-startup-summary.md >> "$GITHUB_STEP_SUMMARY"

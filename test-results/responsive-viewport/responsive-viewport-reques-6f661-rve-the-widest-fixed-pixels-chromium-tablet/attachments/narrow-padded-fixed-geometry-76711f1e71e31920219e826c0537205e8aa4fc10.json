@@ -1,0 +1,477 @@
+{
+  "viewport": 820,
+  "usableWidth": 820,
+  "pageWidth": 820,
+  "slots": [
+    {
+      "id": "hm-viewport-member-0",
+      "sizes": [
+        [
+          728,
+          90
+        ],
+        [
+          468,
+          60
+        ],
+        [
+          300,
+          250
+        ],
+        [
+          336,
+          280
+        ],
+        [
+          320,
+          100
+        ],
+        [
+          320,
+          50
+        ],
+        [
+          300,
+          100
+        ],
+        [
+          300,
+          50
+        ],
+        [
+          250,
+          250
+        ],
+        [
+          200,
+          200
+        ],
+        [
+          240,
+          400
+        ],
+        [
+          250,
+          360
+        ],
+        [
+          300,
+          600
+        ],
+        "fluid"
+      ],
+      "state": "rendered",
+      "layout": "publisher-container-too-narrow",
+      "container": {
+        "x": 46,
+        "y": 114.671875,
+        "width": 728,
+        "height": 90,
+        "right": 774,
+        "bottom": 204.671875
+      },
+      "root": {
+        "x": 290,
+        "y": 114.671875,
+        "width": 240,
+        "height": 90,
+        "right": 530,
+        "bottom": 204.671875
+      },
+      "creative": {
+        "x": 46,
+        "y": 114.671875,
+        "width": 728,
+        "height": 90,
+        "right": 774,
+        "bottom": 204.671875
+      },
+      "below": {
+        "x": 290,
+        "y": 204.671875,
+        "width": 240,
+        "height": 38.390625,
+        "right": 530,
+        "bottom": 243.0625
+      },
+      "sibling": null,
+      "siblingOverlap": 0
+    },
+    {
+      "id": "hm-viewport-member-1",
+      "sizes": [
+        [
+          728,
+          90
+        ],
+        [
+          468,
+          60
+        ],
+        [
+          300,
+          250
+        ],
+        [
+          336,
+          280
+        ],
+        [
+          320,
+          100
+        ],
+        [
+          320,
+          50
+        ],
+        [
+          300,
+          100
+        ],
+        [
+          300,
+          50
+        ],
+        [
+          250,
+          250
+        ],
+        [
+          200,
+          200
+        ],
+        [
+          240,
+          400
+        ],
+        [
+          250,
+          360
+        ],
+        [
+          300,
+          600
+        ],
+        "fluid"
+      ],
+      "state": "rendered",
+      "layout": "publisher-container-too-narrow",
+      "container": {
+        "x": 46,
+        "y": 307.984375,
+        "width": 728,
+        "height": 90,
+        "right": 774,
+        "bottom": 397.984375
+      },
+      "root": {
+        "x": 110,
+        "y": 307.984375,
+        "width": 600,
+        "height": 90,
+        "right": 710,
+        "bottom": 397.984375
+      },
+      "creative": {
+        "x": 46,
+        "y": 307.984375,
+        "width": 728,
+        "height": 90,
+        "right": 774,
+        "bottom": 397.984375
+      },
+      "below": {
+        "x": 110,
+        "y": 397.984375,
+        "width": 600,
+        "height": 38.390625,
+        "right": 710,
+        "bottom": 436.375
+      },
+      "sibling": null,
+      "siblingOverlap": 0
+    },
+    {
+      "id": "hm-viewport-member-2",
+      "sizes": [
+        [
+          728,
+          90
+        ],
+        [
+          468,
+          60
+        ],
+        [
+          300,
+          250
+        ],
+        [
+          336,
+          280
+        ],
+        [
+          320,
+          100
+        ],
+        [
+          320,
+          50
+        ],
+        [
+          300,
+          100
+        ],
+        [
+          300,
+          50
+        ],
+        [
+          250,
+          250
+        ],
+        [
+          200,
+          200
+        ],
+        [
+          240,
+          400
+        ],
+        [
+          250,
+          360
+        ],
+        [
+          300,
+          600
+        ],
+        "fluid"
+      ],
+      "state": "rendered",
+      "layout": "publisher-container-too-narrow",
+      "container": {
+        "x": 46,
+        "y": 501.296875,
+        "width": 728,
+        "height": 90,
+        "right": 774,
+        "bottom": 591.296875
+      },
+      "root": {
+        "x": 110,
+        "y": 501.296875,
+        "width": 600,
+        "height": 90,
+        "right": 710,
+        "bottom": 591.296875
+      },
+      "creative": {
+        "x": 46,
+        "y": 501.296875,
+        "width": 728,
+        "height": 90,
+        "right": 774,
+        "bottom": 591.296875
+      },
+      "below": {
+        "x": 110,
+        "y": 591.296875,
+        "width": 600,
+        "height": 38.390625,
+        "right": 710,
+        "bottom": 629.6875
+      },
+      "sibling": null,
+      "siblingOverlap": 0
+    },
+    {
+      "id": "hm-viewport-member-4",
+      "sizes": [
+        [
+          728,
+          90
+        ],
+        [
+          468,
+          60
+        ],
+        [
+          300,
+          250
+        ],
+        [
+          336,
+          280
+        ],
+        [
+          320,
+          100
+        ],
+        [
+          320,
+          50
+        ],
+        [
+          300,
+          100
+        ],
+        [
+          300,
+          50
+        ],
+        [
+          250,
+          250
+        ],
+        [
+          200,
+          200
+        ],
+        [
+          240,
+          400
+        ],
+        [
+          250,
+          360
+        ],
+        [
+          300,
+          600
+        ],
+        "fluid"
+      ],
+      "state": "rendered",
+      "layout": "publisher-container-too-narrow",
+      "container": {
+        "x": 46,
+        "y": 694.609375,
+        "width": 728,
+        "height": 90,
+        "right": 774,
+        "bottom": 784.609375
+      },
+      "root": {
+        "x": 107.5,
+        "y": 694.609375,
+        "width": 605,
+        "height": 90,
+        "right": 712.5,
+        "bottom": 784.609375
+      },
+      "creative": {
+        "x": 46,
+        "y": 694.609375,
+        "width": 728,
+        "height": 90,
+        "right": 774,
+        "bottom": 784.609375
+      },
+      "below": {
+        "x": 107.5,
+        "y": 784.609375,
+        "width": 605,
+        "height": 38.390625,
+        "right": 712.5,
+        "bottom": 823
+      },
+      "sibling": null,
+      "siblingOverlap": 0
+    },
+    {
+      "id": "hm-viewport-member-5",
+      "sizes": [
+        [
+          728,
+          90
+        ],
+        [
+          468,
+          60
+        ],
+        [
+          300,
+          250
+        ],
+        [
+          336,
+          280
+        ],
+        [
+          320,
+          100
+        ],
+        [
+          320,
+          50
+        ],
+        [
+          300,
+          100
+        ],
+        [
+          300,
+          50
+        ],
+        [
+          250,
+          250
+        ],
+        [
+          200,
+          200
+        ],
+        [
+          240,
+          400
+        ],
+        [
+          250,
+          360
+        ],
+        [
+          300,
+          600
+        ],
+        "fluid"
+      ],
+      "state": "rendered",
+      "layout": "publisher-container-too-narrow",
+      "container": {
+        "x": 46,
+        "y": 887.921875,
+        "width": 728,
+        "height": 90,
+        "right": 774,
+        "bottom": 977.921875
+      },
+      "root": {
+        "x": 107.5,
+        "y": 887.921875,
+        "width": 605,
+        "height": 90,
+        "right": 712.5,
+        "bottom": 977.921875
+      },
+      "creative": {
+        "x": 46,
+        "y": 887.921875,
+        "width": 728,
+        "height": 90,
+        "right": 774,
+        "bottom": 977.921875
+      },
+      "below": {
+        "x": 107.5,
+        "y": 977.921875,
+        "width": 605,
+        "height": 38.390625,
+        "right": 712.5,
+        "bottom": 1016.3125
+      },
+      "sibling": null,
+      "siblingOverlap": 0
+    }
+  ]
+}

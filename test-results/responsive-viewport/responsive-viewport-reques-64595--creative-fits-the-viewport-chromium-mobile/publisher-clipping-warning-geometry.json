@@ -1,0 +1,89 @@
+{
+  "viewport": 390,
+  "usableWidth": 390,
+  "pageWidth": 390,
+  "slots": [
+    {
+      "id": "hm-viewport-member-0",
+      "sizes": [
+        [
+          300,
+          250
+        ],
+        [
+          336,
+          280
+        ],
+        [
+          320,
+          100
+        ],
+        [
+          320,
+          50
+        ],
+        [
+          300,
+          100
+        ],
+        [
+          300,
+          50
+        ],
+        [
+          250,
+          250
+        ],
+        [
+          200,
+          200
+        ],
+        [
+          240,
+          400
+        ],
+        [
+          250,
+          360
+        ],
+        "fluid"
+      ],
+      "state": "rendered",
+      "layout": "publisher-container-too-narrow",
+      "container": {
+        "x": 27,
+        "y": 148.265625,
+        "width": 336,
+        "height": 280,
+        "right": 363,
+        "bottom": 428.265625
+      },
+      "root": {
+        "x": 75,
+        "y": 148.265625,
+        "width": 240,
+        "height": 280,
+        "right": 315,
+        "bottom": 428.265625
+      },
+      "creative": {
+        "x": 27,
+        "y": 148.265625,
+        "width": 336,
+        "height": 280,
+        "right": 363,
+        "bottom": 428.265625
+      },
+      "below": {
+        "x": 75,
+        "y": 428.265625,
+        "width": 240,
+        "height": 38.390625,
+        "right": 315,
+        "bottom": 466.65625
+      },
+      "sibling": null,
+      "siblingOverlap": 0
+    }
+  ]
+}

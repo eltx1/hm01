@@ -1,0 +1,48 @@
+name: Diagnose field ad speed (read-only)
+
+# Aggregate real-visitor ad startup timing (opt-in observation, Analytics
+# Engine percentiles only) for chosen publisher sites, in 6-hour windows, to
+# compare releases. No writes, no raw events, no secrets printed.
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/diagnose-field-ad-speed.yml, ops/audit/field-ad-speed.php]
+  workflow_dispatch:
+    inputs:
+      sites:
+        description: 'Space-separated domains or public site keys'
+        required: false
+        default: 'lordai.net natega.bluekl.com snorvideo.com tocsgame.com zlnngame.com'
+permissions:
+  contents: read
+concurrency:
+  group: horus-readonly-field-ad-speed
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.repository == 'eltx1/hm01' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read-only field ad speed
+        env:
+          SSH_KEY: ${{ secrets.HORUS_PRODUCTION_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.HORUS_PRODUCTION_KNOWN_HOSTS }}
+          HOST: ${{ secrets.HORUS_PRODUCTION_HOST }}
+          USER: ${{ secrets.HORUS_PRODUCTION_SSH_USER }}
+          SSH_PORT: ${{ vars.HORUS_PRODUCTION_SSH_PORT || '22' }}
+          REMOTE_HOME: ${{ vars.HORUS_PRODUCTION_HOME || '/home/horusapp' }}
+          SITES: ${{ github.event.inputs.sites || 'lordai.net natega.bluekl.com snorvideo.com tocsgame.com zlnngame.com' }}
+        run: |
+          set -euo pipefail
+          [[ "$SITES" =~ ^[A-Za-z0-9._\ -]{3,400}$ ]] || { echo "Invalid sites"; exit 1; }
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          encoded="$(base64 -w0 ops/audit/field-ad-speed.php)"
+          ssh -p "$SSH_PORT" "$USER@$HOST" "tmp_file=\$(mktemp); printf '%s' '$encoded' | base64 -d > \"\$tmp_file\"; php \"\$tmp_file\" '$REMOTE_HOME/htdocs/app.horusmedia.net' $SITES; result=\$?; rm -f \"\$tmp_file\"; exit \$result"
