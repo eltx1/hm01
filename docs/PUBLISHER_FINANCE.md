@@ -132,3 +132,14 @@ private invoice ownership, encryption, masking, validation input redaction,
 verification reset, finality, thresholds, carry-forward, currency isolation,
 payout history, partial payment, safe CSV, and regression of the existing
 statement/payment services.
+
+## Related current features
+
+- Breakdown by ad format and reporting insights (period comparison, daily trend,
+  drop alerts, revenue opportunities, country and device breakdowns, daily and
+  weekly earnings emails): see [Breakdown by ad format](AD_FORMAT_BREAKDOWN.md)
+  and [Reporting insights](REPORTING_INSIGHTS.md).
+- Report finality labels: [Report finality](REPORT_FINALITY_DISPLAY.md).
+- The Admin monthly payout summary uses the same ledger facts and ownership
+  boundary as the publisher's Reports & earnings page:
+  [Monthly payout summary](FINANCE_OPERATIONS.md#monthly-payout-summary).

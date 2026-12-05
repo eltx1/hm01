@@ -233,3 +233,24 @@ day. The existing scheduler imports that day as an estimate and finalizes it onl
 after network midnight. Future dates and dates overlapping active/history bindings
 remain rejected. This closes cutover gaps without moving the active binding,
 overwriting primary reports or making today's estimates payable.
+
+## Monthly payout summary
+
+Admin → Finance → **Monthly payouts** (#347). Pick a month (default: the last
+complete month) to get one row per publisher with gross revenue, publisher net
+earnings (what to pay), the Horus commission, and "other" (partner shares,
+invalid traffic, adjustments) so gross always reconciles. Totals are per currency
+and the page has a CSV download.
+
+- Amounts come from the daily ledger filtered by each fact's own report date, so
+  a month never includes another month's days. The facts and ownership boundary
+  match the publisher's own Reports & earnings page (completed imports only;
+  estimates included and flagged; video included and shown).
+- Statement balances are shown beside the month and never added to it: unpaid
+  below-threshold amounts carried in from earlier months are labelled, and
+  statements that no longer match the ledger are flagged before paying.
+- Each row shows the publisher's payment-details status and method.
+
+Code: `app/Services/Reporting/MonthlyPayoutSummaryService.php`,
+`resources/views/admin/finance/monthly-payouts.blade.php`; tests:
+`tests/Feature/MonthlyPayoutSummaryTest.php`.

@@ -46,6 +46,17 @@ otherwise.
 
 For the complete contract see [Multi-engine serving](MULTI_ENGINE_SERVING.md).
 
+## Current state of the Prebid engine (2026-12-02, #354)
+
+Every published Loader build excludes the Prebid library loader, the standalone
+renderer and the auction. GAM placements take the immediate request path after
+the usual serving checks; legacy standalone Prebid slots are ignored, even when a
+stale configuration still describes them. The global CDN control also disables
+Prebid for archived Loader pins when they next read controls; old immutable
+bundles keep their original bytes. The control-plane Prebid configuration,
+bidders and ads.txt records remain in the application. The Prebid sections
+below describe the architecture contract, not what the current Loader runs.
+
 ## Advertiser campaign delivery capability boundary
 
 The optional-at-product-level GAM statement above applies to Publisher monetization. It does **not** mean that Direct Advertiser Campaign delivery is GAM-less.
@@ -120,11 +131,60 @@ execution remain governed by the go-live and finance gates.
 ## Runtime components
 
 - app.horusmedia.net: Laravel control plane and dashboard
-- cdn.horusmedia.net: Cloudflare Pages static loader, browser bundles, manifests, and configuration artifacts
+- cdn.horusmedia.net: Cloudflare static edge for the permanent Loader
+  (`hm-loader.js`), immutable Loader archives (`runtime/loader/`), the Direct GPT
+  adapter (`runtime/gpt/hm-gpt-direct.<hash>.js`), the isolated Direct JS runtime
+  (`runtime/direct/hm-isolated-direct.<hash>.js`), the Direct video runtime
+  (`runtime/video/hm-video-direct.<hash>.js`), the Prebid bundle (kept only for
+  older immutable Loader archives; the current Loader runs no Prebid auction),
+  manifests and versioned site
+  configurations (`configs/<site>/`), and the global control artifact
+- verify.horusmedia.net: static Traffic Gate document (`/traffic-gate/`, inline
+  script pinned by a CSP hash) and its per-site authorization view
+  (`configs/<site>/gate.json`)
+- siteverify.horusmedia.net: Cloudflare Worker (`workers/siteverify/`) that checks
+  a Turnstile token with Cloudflare Siteverify and binds it to hostname, action
+  and page nonce; it is the only server call in the verification path
 - MySQL: transactional control-plane data, sessions, cache, queue, audit log, and aggregated reporting
-- cron: Laravel scheduler once per minute
-- browser: Prebid.js auctions, optional GPT/GAM setup, Direct JS/native provider execution, Click Guard, and direct advertising requests
+- cron: Laravel scheduler once per minute ([Cron jobs](../CRON_JOBS.md))
+- GitHub Actions: release validation, deployment, live verification and static
+  edge synchronization ([Deployment](DEPLOYMENT.md))
+- browser: verified admission (Traffic Gate), optional GPT/GAM setup, Direct GPT
+  and Direct JS/native provider execution, Click Guard, and direct advertising
+  requests (no Prebid auction since 2026-12-02, see below)
 - GAM and external networks: optional serving engines/sources and aggregated reporting systems
+
+Not provisioned: the optional performance observation Worker
+(`workers/diagnostics/`, intended for `metrics.horusmedia.net`) has no deployed
+endpoint, so per-site performance observation stays off. See its
+[README](../workers/diagnostics/README.md).
+
+## Verified ad startup in the browser
+
+No ad request, GPT execution or adapter execution happens before a
+server-verified PASS. The sequence on a publisher page:
+
+```text
+hm-loader.js starts
+  |- reads controls + manifest -> versioned site configuration   (cdn)
+  |- parks the Traffic Gate frame early (#prepare)                (verify)
+  |     frame: preloads Turnstile (download only), opens the siteverify
+  |     connection; on PREPARE (public site key) starts its gate.json read
+  |- warms ad connections and preloads gpt.js (download only)
+  |- config authorizes the gate -> HELLO (page nonce) to the frame
+  |     frame: checks gate.json against the parent origin -> Turnstile
+  |     (action horus_ads, cData = page nonce) -> token
+  |     -> POST siteverify.horusmedia.net (text/plain JSON, no preflight)
+  |     -> PASS bound to the page nonce
+  |- on the token phase (Chromium only): reads gpt.js from cache to preload the
+  |     GPT engine (download only)
+  '- PASS -> GPT / Direct GPT adapter / Direct JS start
+```
+
+Details and guarantees: [Client Traffic Gate](CLIENT_TRAFFIC_GATE.md),
+[Turnstile server verification](TURNSTILE_SERVER_VERIFICATION.md),
+[Verified ad startup](VERIFIED_AD_STARTUP.md), and the measured changes in
+[Ad startup speed 2026-12-05](AD_STARTUP_SPEED_20261205.md).
 
 ## Configuration publication
 

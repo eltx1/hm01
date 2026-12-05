@@ -1,5 +1,22 @@
 # Inventory, Static Configuration, GPT, and Horus Loader
 
+> **Current state (2026-12-05):**
+> - The published Loader runs no Prebid auction (#354); the Prebid engine below is
+>   the architecture contract, not current runtime behavior.
+> - The Client Traffic Gate is the admission step before any advertising; see
+>   [Current verification flow](CLIENT_TRAFFIC_GATE.md#current-verification-flow-2026-12-05).
+> - The Loader is built by applying the gate transform
+>   (`scripts/transform-loader-traffic-gate.mjs`) to `public/assets/hm-loader.js`;
+>   the hashed build is recorded in `public/assets/loader/releases.json` and published as
+>   `assets/loader/hm-loader.<hash>.min.js`.
+> - GAM placements can use the Direct GPT adapter
+>   (`runtime/gpt/hm-gpt-direct.<hash>.js`); Direct JS uses the isolated runtime
+>   (`runtime/direct/...`); video uses `runtime/video/...`.
+> - Sites can be pinned to reviewed immutable Loader archives:
+>   [Immutable Loader pilots](IMMUTABLE_LOADER_PILOTS.md).
+> - The rewarded prompt language is per website (`sites.reward_prompt_language`:
+>   automatic, English or Arabic): [Website ad controls](QUICK_AD_CONTROLS_AND_REWARDED_PROMPT.md).
+
 ## Delivery boundary
 
 Horus Media is a control plane. Laravel stores inventory definitions, performs

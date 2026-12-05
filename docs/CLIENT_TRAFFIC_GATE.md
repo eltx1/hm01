@@ -1,8 +1,52 @@
 # Horus Client Traffic Gate
 
-Status: Task 48 control-plane and static-configuration foundation.
+Status: in production with server verification. The sections after "Current
+verification flow" record the Task 48 control-plane foundation; where they say a
+capability is deferred or absent, the current flow below is authoritative.
 
-The **Horus Client Traffic Gate** is an optional **client-only soft traffic filter** intended for a later Cloudflare Turnstile Invisible browser integration. Task 48 does not execute Turnstile in publisher browsers and does not alter ad-serving behavior.
+The **Horus Client Traffic Gate** runs Cloudflare Turnstile Invisible in an
+isolated frame and releases advertising only after a server-verified PASS.
+
+## Current verification flow (2026-12-05)
+
+This section describes the gate as it runs today and supersedes task-era
+statements further down in this and the related gate documents.
+
+1. **Admission before advertising.** With the gate enabled, the Loader makes no
+   ad request, runs no GPT command and executes no adapter before a
+   server-verified PASS. All enabled policies (`STRICT`, `BALANCED`,
+   `PERMISSIVE`) require verification; the legacy names no longer soft-allow.
+2. **Parked frame.** As soon as the Loader starts, it parks the verification
+   frame `https://verify.horusmedia.net/traffic-gate/?protocol=2#prepare`, which
+   loads in parallel with the Loader's own configuration reads.
+3. **PREPARE.** When the parked frame reports `DOCUMENT_READY`, the Loader sends
+   `HORUS_TRAFFIC_GATE_PREPARE` with only the protocol version and the public
+   site key. The frame starts one read of `/configs/{SITE_KEY}/gate.json`
+   (falling back to `production.json`). This read authorizes nothing: HELLO
+   reuses it only for the same site key and only if it is under 5 seconds old;
+   otherwise HELLO reads again.
+4. **HELLO and host check.** After the Loader's configuration is ready, HELLO binds
+   a fresh page nonce. The frame checks the parent hostname against the site's
+   `allowedHostnames` (www and apex are authorized together) before rendering
+   the invisible Turnstile widget.
+5. **Server verification.** The token goes to
+   `https://siteverify.horusmedia.net/verify` as JSON with
+   `Content-Type: text/plain` (no CORS preflight). The Worker checks the exact
+   origin, size and fields, then Cloudflare Siteverify: success, hostname
+   `verify.horusmedia.net`, action `horus_ads` and the matching nonce.
+6. **Budget.** The default and maximum verification deadline is 25 seconds
+   (`traffic_gate.max_wait_ms`, 2000–25000 ms). The deadline never extends for
+   retries, resets or visitor activity.
+7. **After PASS.** GPT has already been prepared while the token was checked;
+   ads are requested immediately. Failure removes the frame and never shows ads;
+   article access is unchanged.
+
+Per-site state and policy overrides (`sites.traffic_gate_state`,
+`sites.traffic_gate_policy`) are Admin-only. Optional reCAPTCHA v3 observation
+after PASS is documented in [reCAPTCHA observation](RECAPTCHA_OBSERVATION.md) and
+never blocks ads. Startup timing work is recorded in
+[Ad startup speed](AD_STARTUP_SPEED_20261205.md).
+
 
 ## Product boundary
 
@@ -49,7 +93,7 @@ Task 48 publishes these policy identifiers only. Their browser behavior is defer
 | Setting | Default | Minimum | Maximum |
 | --- | ---: | ---: | ---: |
 | `initial_wait_ms` | 1500 | 500 | 5000 |
-| `max_wait_ms` | 6000 | 2000 | 15000 |
+| `max_wait_ms` | 25000 | 2000 | 25000 |
 | `retry_interval_ms` | 1500 | 500 | 10000 |
 
 `max_wait_ms` must be greater than or equal to `initial_wait_ms`. Zero, negative, arbitrary-string, unbounded, and minutes-long waits are rejected by the typed settings layer. Corrupt or invalid persisted timing state still resolves to `INVALID_CONFIGURATION` rather than activating the browser gate.

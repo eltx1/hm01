@@ -1,5 +1,11 @@
 # Horus Static Invisible Turnstile Gate
 
+> **Current state (2026-12-05):** the gate is server-verified and is the
+> admission step before any advertising. See
+> [Current verification flow](CLIENT_TRAFFIC_GATE.md#current-verification-flow-2026-12-05)
+> for the running protocol (parked frame, PREPARE, `gate.json`, `text/plain`
+> token check, 25-second budget). This document records the Task 49 static foundation: its "client-only", "no Worker" and "token discarded" statements were replaced by [server verification](TURNSTILE_SERVER_VERIFICATION.md), where the token goes only to the siteverify Worker and is never stored.
+
 Status: Task 49 static browser gate origin and secure parent-handshake foundation.
 
 The Horus Client Traffic Gate remains a **client-only soft traffic filter**. It is not an authentication boundary, Siteverify integration, human-verification claim, valid-traffic certification, bot verification system, or IVT clearance system.

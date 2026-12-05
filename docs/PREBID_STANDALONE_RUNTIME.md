@@ -1,5 +1,13 @@
 # Standalone Prebid Runtime
 
+> **Current state (2026-12-02, #354):** every published Loader build excludes the
+> Prebid library loader, the standalone renderer and the auction. GAM placements
+> take the immediate request path; legacy standalone Prebid slots are ignored.
+> The Prebid bundle is still published only for older immutable Loader archives,
+> and the global CDN control disables Prebid for those pins. The control-plane
+> configuration, bidders and ads.txt records below remain, but the current
+> Loader does not run them.
+
 This document is the runtime contract for Horus Media Prebid delivery when `deliveryMode=STANDALONE`.
 It complements `MULTI_ENGINE_SERVING.md`, `PREBID_ARCHITECTURE.md`, and `PREBID_OPERATIONS.md`.
 

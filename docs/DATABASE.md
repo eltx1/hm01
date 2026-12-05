@@ -185,6 +185,86 @@ polymorphic class name or store source secrets and private message content.
 email channel choices. `support_tickets` gains an indexed status/resolution due
 path so scheduled SLA evaluation remains bounded.
 
+## Tables added since August 2026
+
+Grouped by area; each migration in `database/migrations/` is the exact schema.
+
+**Platform settings and quality (THOTH)**
+- `global_settings`: audited database overrides of platform settings; a key without
+  a row falls back to its configuration default (`GlobalSettingsService`).
+- `ai_provider_connections`, `thoth_settings`: optional THOTH provider connection and
+  settings (credentials encrypted, never in configuration files).
+- `publisher_quality_profiles`, `publisher_quality_review_runs`,
+  `publisher_quality_decisions`, `site_quality_review_runs`: THOTH publisher and site
+  quality reviews and human decisions ([THOTH](THOTH_PUBLISHER_QUALITY_ADVISOR.md)).
+
+**Publisher applications** ([Public applications](PUBLIC_PUBLISHER_APPLICATIONS.md))
+- `publisher_applications`, `publisher_application_domain_claims`,
+  `publisher_application_revisions`, `publisher_application_events`: account-first
+  application, its domain claims (with ads.txt verification), revisions and events.
+  Applications are decoupled from Websites; a Website is onboarded separately.
+- `publisher_application_legal_acceptances`, `publisher_application_marketing_consents`:
+  legal acceptance and consent evidence.
+- `publisher_affiliate_commissions` (+ columns on `publishers`, `publisher_statements`):
+  publisher affiliate referrals and their commissions.
+
+**Supply chain and ads.txt** ([Supply-chain identity](SUPPLY_CHAIN_IDENTITY.md))
+- `bidder_ads_txt_records`, `platform_ads_txt_records`: reviewed ads.txt lines per
+  Prebid bidder account and platform-wide.
+- `supply_chain_origin_checks`: ads.txt delegation and origin checks per site.
+- `static_global_artifact_changes`: change log for global static artifacts
+  (`sellers.json`, platform ads.txt) published through static delivery.
+- Columns on `seller_declarations` for the Horus-managed and dual seller identity
+  lifecycle, and on `site_serving_settings` for the supply-chain contract,
+  management role, ads.txt delegation and redirect status.
+
+**Monetization health and financial integrity**
+- `monetization_health_states`: current health per site/engine (from
+  `monetization:health-check`).
+- `monetization_financial_bindings` (+ columns on report tables and
+  `report_import_jobs`): binds each imported financial row to its exact source.
+- `gam_revenue_corrections`, `gam_revenue_correction_receipts`: audited historical
+  revenue corrections and their receipts.
+
+**Privacy** ([Privacy readiness](PRIVACY_READINESS.md))
+- `privacy_diagnostic_tokens`, `privacy_diagnostic_evidence`, `google_cmp_evidence`:
+  bounded privacy/CMP diagnostics and evidence.
+
+**Site GAM reporting** ([GAM ad unit reporting](GAM_AD_UNIT_REPORTING.md))
+- `site_gam_report_bindings` (+ reporting account identity on `gam_connections`):
+  reporting-only binding of a site to its exact GAM ad unit, independent of delivery.
+- `site_gam_unfilled_reports`: per-unit Unfilled, kept apart from revenue.
+- `site_gam_video_report_bindings`, `site_gam_video_unfilled_reports`: the same for
+  optional Video GAM.
+- `site_gam_reporting_network_locks`, `site_gam_reporting_unit_claims`: writer
+  locks and unit ownership so two sites never import the same unit.
+- `site_gam_ad_format_reports`: revenue and delivery per site and ad format
+  ([Ad format breakdown](AD_FORMAT_BREAKDOWN.md)).
+- `site_gam_dimension_reports`: per site country and device breakdowns
+  ([Reporting insights](REPORTING_INSIGHTS.md)).
+
+**Mobile apps** ([Mobile app monetization](MOBILE_APP_MONETIZATION.md))
+- `mobile_apps`, `mobile_app_ad_units`, `mobile_app_report_bindings` (+ columns on
+  `report_dimensions`, `seller_declarations`): apps, their ad units (a unit path may
+  be reused across formats) and exact-app report bindings.
+
+**Delivery, protection and interface columns**
+- `site_serving_settings.traffic_gate_state`, `traffic_gate_policy` (`INHERIT` by
+  default): per-site Traffic Gate overrides; Traffic Gate admin permissions are
+  seeded by migration. The default verification wait is 25 seconds.
+- `site_serving_settings.recaptcha_observation_enabled`, `_site_key`,
+  `_secret` (encrypted cast, hidden): optional post-PASS reCAPTCHA observation
+  ([reCAPTCHA observation](RECAPTCHA_OBSERVATION.md)).
+- `site_configs.observability_settings` (JSON): per-site opt-in performance
+  observation (`performance.enabled`, `performance.sampleBp`). Collection needs a
+  separately provisioned observation service; see
+  [diagnostics Worker](../workers/diagnostics/README.md).
+- `site_configs.video_inventory_type`: video inventory type for the site.
+- `sites.reward_prompt_language` (`auto` by default): language of the rewarded prompt.
+- `users.locale`: optional interface language per user (Arabic interface for
+  client workspaces).
+- `static_delivery_batches`: operations evidence columns.
+
 ## Migrations and retention
 
 Migrations are forward-only in production and run with `php artisan migrate

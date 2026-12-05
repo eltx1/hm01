@@ -1,5 +1,11 @@
 # Optional performance observations
 
+> **Status (2026-12-05): not provisioned, paused by the owner.** The Worker is not
+> deployed and its hostname does not exist, so no site collects observations even
+> if the per-site setting is saved. Startup evidence comes from local
+> diagnostics and lab runs instead; see
+> [Ad startup speed](../../docs/AD_STARTUP_SPEED_20261205.md).
+
 This independent Worker never imports the admission Worker and never decides
 whether an advertisement may load. Every site is disabled by default. Only an
 explicit per-site setting in its normal confirmed CDN configuration permits

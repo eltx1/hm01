@@ -1,5 +1,11 @@
 # Early preparation with verified ad startup
 
+> **Current state (2026-12-05):** the gate is server-verified and is the
+> admission step before any advertising. See
+> [Current verification flow](CLIENT_TRAFFIC_GATE.md#current-verification-flow-2026-12-05)
+> for the running protocol (parked frame, PREPARE, `gate.json`, `text/plain`
+> token check, 25-second budget). Later startup improvements are in [Ad startup speed](AD_STARTUP_SPEED_20261205.md).
+
 Publisher reports described 6–10 second ad startup. Those field timings have
 not yet been decomposed into page, network, challenge and auction time. This
 change removes avoidable serial preparation without changing the challenge

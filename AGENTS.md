@@ -74,3 +74,17 @@ These rules are mandatory for every contributor and automated agent.
 - Do not modify unrelated files.
 - Every task must include tests.
 - Every task report must list changed files and test output.
+
+## Current state pointers (informational)
+
+These are facts to check before changing code; they do not change the rules above.
+
+- Current capabilities: `docs/CURRENT_PRODUCT_TRUTH.md` (section 14) and the
+  documentation index in `README.md`.
+- The published Loader currently runs no Prebid auction (#354); the Prebid
+  architecture above remains a supported contract, not current runtime behavior.
+- Traffic protection invariant: no ad request, GPT command or adapter execution
+  before a server-verified Client Traffic Gate PASS. See
+  `docs/CLIENT_TRAFFIC_GATE.md#current-verification-flow-2026-12-05`.
+- Release chain and rollback: `docs/DEPLOYMENT.md#automatic-production-release-chain`.
+- Scheduled commands: `CRON_JOBS.md`.

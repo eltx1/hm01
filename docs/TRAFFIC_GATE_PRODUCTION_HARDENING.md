@@ -1,5 +1,11 @@
 # Client Traffic Gate Production Hardening and Controlled Rollout
 
+> **Current state (2026-12-05):** the gate is server-verified and is the
+> admission step before any advertising. See
+> [Current verification flow](CLIENT_TRAFFIC_GATE.md#current-verification-flow-2026-12-05)
+> for the running protocol (parked frame, PREPARE, `gate.json`, `text/plain`
+> token check, 25-second budget). This document records the Task 52 hardening and rollout runbook.
+
 Status: Task 52 final engineering hardening for the **CLIENT TRAFFIC GATE** / **client-only soft traffic filter**.
 
 This document does not describe human verification, valid-traffic certification, bot verification, fraud prevention, or IVT clearance. Horus intentionally does not perform server-side Turnstile token validation for ad serving, so a browser-side PASS is only a client-gate signal inside the Horus serving state machine.

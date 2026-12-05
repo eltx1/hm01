@@ -26,12 +26,54 @@ rotate the log through the hosting provider or log retention policy.
 Do not add a second scheduler entry for the same release. During an atomic
 release switch, keep only one active scheduler for the production application.
 
-## Campaign and reporting operations
+## Registered schedule
 
-The normal Laravel scheduler registers campaign lifecycle reconciliation,
-aggregated report requests/imports, drift detection, audit retention, bounded
-queue draining, and static Pages delivery/reconciliation. Keep these operations enabled in production and inspect failed
-jobs before retrying them.
+All times are UTC (`config/app.php` timezone). The source of truth is
+`routes/console.php`; `php artisan schedule:list` prints the same list on the host.
+
+| Command | When | Purpose |
+| --- | --- | --- |
+| `operations:heartbeat scheduler` | every minute | Database-backed scheduler heartbeat shown in Operations. |
+| `static-delivery:process` | every minute | Batch, submit and reconcile the static Cloudflare Pages delivery outbox. |
+| `queue:work database --stop-when-empty` | every minute | Drains the database queue in a bounded run (`operations.queue_max_time`, `operations.queue_tries`). |
+| `adtech:probe` | every 15 min | Ad-tech availability probe per active site. |
+| `monetization:health-check` | every 15 min | Monetization health states per site. |
+| `support:sla-monitor` | every 5 min | Idempotent Support SLA warnings and breaches. |
+| `notifications:deliver-email` | every 5 min | Pending notification email, without a permanent worker. |
+| `campaigns:monitor --reconcile` | every 5 min | Direct campaign lifecycle, aggregated GAM delivery reports, drift checks. |
+| `reporting:sync-site-gam` | every 5 min | Reporting-only GAM ad units, independent of ad delivery. A session-owned writer lock adds exclusion; keep the mutex name. |
+| `reporting:sync-site-gam-video` | every 5 min | Optional Video GAM finances and independent unit Unfilled. |
+| `reporting:sync-mobile-apps` | every 5 min | Exact-app Google reports and finalized publisher earnings. |
+| `reporting:import hourly --retry-failed` | hourly at :12 | Aggregated GAM, native and configured report sources. |
+| `reporting:close-ready-periods --force` | hourly at :40 | Catches up ended financial periods in order; all readiness gates kept. |
+| `data-retention:prune --execute` | daily 00:40 | Bounded operational data retention; permanent business history untouched. |
+| `audit-logs:prune` | daily 02:15 | Audit records past the configured retention. |
+| `supply-chain:check` | daily 03:20 | ads.txt / supply-chain verification per site. |
+| `reporting:import daily --retry-failed` | daily 04:10 | Daily import pass with retries. |
+| `reporting:ad-format-alerts` | daily 07:35 | Sharp revenue or eCPM drops per website and ad format, notified to reporting staff. |
+| `reporting:send-earnings-digests --period=daily` | daily 08:15 | Publisher earnings digest (in-app + email, per preferences). |
+| `reporting:send-earnings-digests --period=weekly` | Monday 08:25 | Weekly publisher earnings digest. |
+| `sites:remind-setup --apply` | daily 09:15 | Reminds eligible publishers of their pending setup action. |
+
+Most entries use `withoutOverlapping`; a long run is skipped, never doubled.
+Keep these operations enabled in production and inspect failed jobs before
+retrying them.
+
+## Outside the Laravel scheduler
+
+These run in GitHub Actions, not on the host cron:
+
+- **Sync production static edge** (`.github/workflows/sync-production-static-edge.yml`):
+  every 5 minutes and after each successful **Deploy production** run. It keeps
+  the Cloudflare static edge (`cdn.horusmedia.net`, `verify.horusmedia.net`:
+  Loader, runtime files, site configurations, Traffic Gate documents) in step
+  with the deployed release.
+- **Deploy Turnstile Siteverify Worker** (`deploy-siteverify.yml`): on every push
+  to `main` that changes `workers/siteverify/`, `scripts/deploy-siteverify.mjs`
+  or the workflow itself.
+
+The full release chain (validation → deploy → live verification → edge sync) is
+described in [Deployment](docs/DEPLOYMENT.md#automatic-production-release-chain).
 
 For a manual operational check:
 

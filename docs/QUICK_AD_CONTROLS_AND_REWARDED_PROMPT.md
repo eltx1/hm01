@@ -51,3 +51,12 @@ These UI changes support optional participation and clear dismissal. They are no
 - `tests/Browser/quick-input-mode.playwright.spec.js`
 - `tests/Browser/rewarded-reading.playwright.spec.js`
 - `docs/QUICK_AD_CONTROLS_AND_REWARDED_PROMPT.md`
+
+## Per-website rewarded message language (#349)
+
+`sites.reward_prompt_language` lets staff fix the rewarded message language for a
+website: `auto` (default; the browser-language selection described above),
+`en` or `ar`. The value reaches the published configuration as the
+`data-hm-reward-language` attribute of the rewarded container and overrides
+browser detection for that website only. Changes are audited
+(`inventory.reward_prompt_language.updated`).

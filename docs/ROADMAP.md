@@ -6,6 +6,25 @@ extends the historical Task-42 roadmap below; its architectural guarantees remai
 
 The speculative implementation roadmap stops at Task 42. Current product work is governed by `FINAL_LAUNCH_READINESS.md`, `GO_LIVE_CHECKLIST.md`, and `PILOT_RUNBOOK.md`: collect missing external production evidence, remediate only observed failures, and scale only profiles whose own gates pass.
 
+## Status on 2026-12-05
+
+The platform is in production with an automatic release chain (see
+[Deployment](DEPLOYMENT.md#automatic-production-release-chain)). Everything shipped
+after the Task-42 roadmap is summarized in
+[Current Product Truth, section 14](CURRENT_PRODUCT_TRUTH.md#14-current-capabilities-augustdecember-2026).
+Two statements below are no longer current: the published Loader runs no Prebid
+auction since 2026-12-02 (#354), and the Client Traffic Gate is server-verified
+admission rather than a client-only filter.
+
+Open items, in no particular order:
+
+- Measure live first-ad timing per publisher from real visitors; cloud browsers
+  cannot pass Turnstile, so lab timings are the only automated evidence today.
+- Provision the optional performance observation service only if the owner asks;
+  it is paused and `workers/diagnostics` is not deployed.
+- Decide whether Prebid returns to the Loader; until then its control-plane
+  configuration is retained but not executed.
+
 ## Implemented foundation
 
 The repository implements the Laravel control plane, identity/tenancy/RBAC, dedicated Admin authentication and TOTP, Publisher applications/onboarding/sites, HMP/HMS supply-chain identities, ads.txt/sellers.json/SChain, GAM integration, standalone Prebid, Direct JS/direct demand, Direct Advertiser Campaign workflow, reporting/finance, privacy readiness, THOTH advisory review, static delivery/Cloudflare edge controls, operations/audit/notifications/support, branding, and production release validation.
