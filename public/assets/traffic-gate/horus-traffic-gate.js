@@ -8,6 +8,7 @@
     const PROVIDER = 'CLOUDFLARE_TURNSTILE_SERVER_VERIFIED';
     const MAX_RETRIES = 1;
     const HARD_BOOT_TIMEOUT_MS = 25000;
+    const EARLY_CONFIGURATION_READ_MAX_AGE_MS = 5000;
     const DEFAULT_TEST_TIMINGS = Object.freeze({
         initialWaitMs: 1500,
         maxWaitMs: 25000,
@@ -16,6 +17,7 @@
 
     const TYPES = Object.freeze({
         hello: 'HORUS_TRAFFIC_GATE_HELLO',
+        prepare: 'HORUS_TRAFFIC_GATE_PREPARE',
         ready: 'HORUS_TRAFFIC_GATE_READY',
         progress: 'HORUS_TRAFFIC_GATE_PROGRESS',
         pass: 'HORUS_TRAFFIC_GATE_PASS',
@@ -48,6 +50,9 @@
     let verificationPending = false;
     let verificationController = null;
     let verificationConnectionPrepared = false;
+    let preparationOrigin = null;
+    let earlyConfigurationRead = null;
+    let earlyConfigurationReadStarted = false;
 
     const widgetContainer = document.getElementById('horus-turnstile');
 
@@ -214,52 +219,71 @@
         return allowed.includes(parentUrl.hostname.toLowerCase());
     }
 
+    // One bounded read of the site's static configuration from this frame's
+    // own origin. It decides nothing: the caller checks the result after a
+    // bound HELLO, against that HELLO's origin and site key.
+    function readSiteConfigurationOnce(sitePublicKey) {
+        const controller = new AbortController();
+        let timer;
+        // Each HTTP attempt has a fresh timeout; the enclosing gate deadline
+        // still bounds the challenge and never grants a PASS.
+        return Promise.race([
+            (async () => {
+                const read = (name) => fetch(`/configs/${encodeURIComponent(sitePublicKey)}/${name}`, {
+                    method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error',
+                    signal: controller.signal, headers: { Accept: 'application/json' },
+                });
+                // gate.json is the exact authorization subset of
+                // production.json from the same snapshot (hosts and
+                // gate settings only). If it is missing (an older
+                // snapshot) or unreachable, the full configuration is
+                // read instead; both are equally authoritative and are
+                // checked identically below. Other HTTP errors keep the
+                // existing single-retry behavior.
+                let response = null;
+                try { response = await read('gate.json'); } catch (error) { if (controller.signal.aborted) throw error; }
+                if (!response || response.status === 404) response = await read('production.json');
+                if (!response.ok) {
+                    // An HTTP error may be an edge/proxy response, not
+                    // an authorization decision. Retry once, then stay
+                    // closed with a technical error. Only a validated
+                    // config can authorize (or explicitly deny) a host.
+                    throw new Error('STATIC_CONFIG_UNAVAILABLE');
+                }
+                const config = await response.json();
+                if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('STATIC_CONFIG_INVALID');
+                return config;
+            })(),
+            new Promise((_, reject) => {
+                timer = setTimeout(() => {
+                    controller.abort();
+                    reject(new Error('STATIC_CONFIG_TIMEOUT'));
+                }, 5000);
+            }),
+        ]).finally(() => clearTimeout(timer));
+    }
+
+    // A parked document may start the first read early, while the publisher
+    // page is still reading its own configuration (PREPARE carries only the
+    // public site key). It is used only by a HELLO for the same site key within
+    // EARLY_CONFIGURATION_READ_MAX_AGE_MS, and is checked exactly like a read
+    // started at HELLO; otherwise it is dropped and the frame reads again.
+    function takeEarlyConfigurationRead(sitePublicKey) {
+        const early = earlyConfigurationRead;
+        earlyConfigurationRead = null;
+        if (!early || early.sitePublicKey !== sitePublicKey
+            || Date.now() - early.startedAt > EARLY_CONFIGURATION_READ_MAX_AGE_MS) return null;
+        return early.promise;
+    }
+
     async function loadSiteConfiguration(sitePublicKey) {
+        const early = takeEarlyConfigurationRead(sitePublicKey);
         for (let attempt = 0; attempt < 2; attempt += 1) {
             if (deadlineElapsed()) throw new Error('GATE_EXPIRED');
-            const controller = new AbortController();
-            let timer;
             try {
-                // Each HTTP attempt has a fresh timeout; the enclosing gate
-                // deadline still bounds the challenge and never grants a PASS.
-                return await Promise.race([
-                    (async () => {
-                        const read = (name) => fetch(`/configs/${encodeURIComponent(sitePublicKey)}/${name}`, {
-                            method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error',
-                            signal: controller.signal, headers: { Accept: 'application/json' },
-                        });
-                        // gate.json is the exact authorization subset of
-                        // production.json from the same snapshot (hosts and
-                        // gate settings only). If it is missing (an older
-                        // snapshot) or unreachable, the full configuration is
-                        // read instead; both are equally authoritative and are
-                        // checked identically below. Other HTTP errors keep the
-                        // existing single-retry behavior.
-                        let response = null;
-                        try { response = await read('gate.json'); } catch (error) { if (controller.signal.aborted) throw error; }
-                        if (!response || response.status === 404) response = await read('production.json');
-                        if (!response.ok) {
-                            // An HTTP error may be an edge/proxy response, not
-                            // an authorization decision. Retry once, then stay
-                            // closed with a technical error. Only a validated
-                            // config can authorize (or explicitly deny) a host.
-                            throw new Error('STATIC_CONFIG_UNAVAILABLE');
-                        }
-                        const config = await response.json();
-                        if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('STATIC_CONFIG_INVALID');
-                        return config;
-                    })(),
-                    new Promise((_, reject) => {
-                        timer = setTimeout(() => {
-                            controller.abort();
-                            reject(new Error('STATIC_CONFIG_TIMEOUT'));
-                        }, 5000);
-                    }),
-                ]);
+                return await (attempt === 0 && early ? early : readSiteConfigurationOnce(sitePublicKey));
             } catch (error) {
                 if (attempt === 1 || deadlineElapsed()) throw error;
-            } finally {
-                clearTimeout(timer);
             }
         }
     }
@@ -381,7 +405,9 @@
                 const response = await fetch('https://siteverify.horusmedia.net/verify', {
                     method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
                     signal: verificationController.signal,
-                    headers: { 'Content-Type': 'application/json' },
+                    // CORS-safelisted type: no preflight round trip. The body is
+                    // the same JSON and the Worker applies identical checks.
+                    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
                     body: JSON.stringify({ token, pageNonce: boundParent.pageNonce, requestId }),
                 });
                 const result = await response.json();
@@ -506,12 +532,33 @@
         renderTurnstile(data.candidateSiteKey, DEFAULT_TEST_TIMINGS, true);
     }
 
+    // PREPARE: the parent of a parked document names its public site key so the
+    // first configuration read can start while the parent is still reading its
+    // own. Accepted once, before HELLO, only from the immediate parent that the
+    // readiness ping was addressed to. It renders nothing, verifies nothing and
+    // authorizes nothing; HELLO and its checks are unchanged.
+    function onPrepareMessage(event, data) {
+        if (earlyConfigurationReadStarted || !preparationOrigin || event.origin !== preparationOrigin
+            || data.protocolVersion !== PROTOCOL_VERSION || !validSitePublicKey(data.sitePublicKey)) {
+            return;
+        }
+        earlyConfigurationReadStarted = true;
+        const promise = readSiteConfigurationOnce(data.sitePublicKey);
+        // Observed now: an unused or failed early read is never unhandled.
+        promise.catch(() => {});
+        earlyConfigurationRead = { sitePublicKey: data.sitePublicKey, startedAt: Date.now(), promise };
+    }
+
     async function onParentMessage(event) {
         if (handshakeLocked || state !== STATES.booting || event.source !== window.parent) {
             return;
         }
 
         const data = event.data;
+        if (data && typeof data === 'object' && data.type === TYPES.prepare) {
+            onPrepareMessage(event, data);
+            return;
+        }
         if (!data || typeof data !== 'object' || data.type !== TYPES.hello
             || data.protocolVersion !== PROTOCOL_VERSION || !validPageNonce(data.pageNonce)
             || !validSitePublicKey(data.sitePublicKey)) {
@@ -558,9 +605,10 @@
             const parentOrigin = document.referrer
                 ? new URL(document.referrer).origin
                 : window.location.ancestorOrigins?.[0];
-            const preparationOrigin = parsedHttpsOrigin(parentOrigin);
-            if (preparationOrigin) {
-                window.parent.postMessage({ type: 'HORUS_TRAFFIC_GATE_DOCUMENT_READY', protocolVersion: PROTOCOL_VERSION }, preparationOrigin.origin);
+            const parentUrl = parsedHttpsOrigin(parentOrigin);
+            if (parentUrl) {
+                preparationOrigin = parentUrl.origin;
+                window.parent.postMessage({ type: 'HORUS_TRAFFIC_GATE_DOCUMENT_READY', protocolVersion: PROTOCOL_VERSION }, preparationOrigin);
                 preloadTurnstileLibrary();
                 prepareVerificationConnection();
             }

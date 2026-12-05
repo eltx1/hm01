@@ -54,6 +54,7 @@ function createHarness({
 } = {}) {
     const messages = [];
     const verificationCalls = [];
+    const verificationRequests = [];
     const timers = [];
     const elements = new Map();
     let messageHandler = null;
@@ -153,6 +154,7 @@ function createHarness({
         fetch: async (url, options) => {
             if (url.startsWith('https://siteverify.')) {
                 verificationCalls.push(JSON.parse(options.body));
+                verificationRequests.push({ method: options.method, credentials: options.credentials, headers: { ...options.headers } });
                 const next = verificationReplies?.shift() ?? { status: 200, body: { success: true, pageNonce: NONCE } };
                 const response = { ok: next.status === 200, status: next.status, json: async () => next.body };
                 if (deferVerification) return new Promise(resolve => { releaseVerification = () => resolve(response); });
@@ -199,6 +201,16 @@ function createHarness({
         await flush();
     }
 
+    async function prepare(overrides = {}, { origin = parentOrigin, source = parent } = {}) {
+        assert.ok(messageHandler, 'gate must install a message listener');
+        await messageHandler({
+            source,
+            origin,
+            data: { type: 'HORUS_TRAFFIC_GATE_PREPARE', protocolVersion: 2, sitePublicKey: SITE_KEY, ...overrides },
+        });
+        await flush();
+    }
+
     async function runTimer(delay) {
         const timer = timers.find((candidate) => candidate.active && candidate.delay === delay);
         assert.ok(timer, `expected active ${delay}ms timer`);
@@ -210,8 +222,10 @@ function createHarness({
     return {
         messages,
         verificationCalls,
+        verificationRequests,
         timers,
         hello,
+        prepare,
         runTimer,
         flush,
         scriptRequests,
@@ -625,4 +639,121 @@ test('an unreachable gate view falls back to production.json without granting an
     await unavailable.hello();
     assert.notEqual(unavailable.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
     assert.equal(unavailable.renderCount, 0);
+});
+
+test('the token is sent as text/plain with no header that needs a CORS preflight', async () => {
+    const h = createHarness();
+    await h.hello();
+    assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+    assert.deepEqual(h.verificationRequests, [{ method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=UTF-8' } }]);
+    // Same JSON body and bindings as before.
+    assert.deepEqual(Object.keys(h.verificationCalls[0]).sort(), ['pageNonce', 'requestId', 'token']);
+    assert.equal(h.verificationCalls[0].pageNonce, NONCE);
+});
+
+test('PREPARE in a parked frame starts one configuration read and the bound HELLO uses it', async () => {
+    const configUrls = [];
+    const h = createHarness({ documentPreparation: true, configUrls });
+    await h.prepare();
+    assert.deepEqual(configUrls, ['/configs/HM_TASK49_SITE/gate.json']);
+    // Read only: nothing rendered, verified or posted beyond the readiness ping.
+    assert.equal(h.renderCount, 0);
+    assert.equal(h.verificationCalls.length, 0);
+    assert.equal(h.scriptRequests.length, 0);
+    assert.deepEqual(h.messages.map(({ payload }) => payload.type), ['HORUS_TRAFFIC_GATE_DOCUMENT_READY']);
+    await h.hello();
+    assert.deepEqual(configUrls, ['/configs/HM_TASK49_SITE/gate.json'], 'HELLO reuses the early read');
+    assert.equal(h.renderCount, 1);
+    assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+});
+
+test('an early read never authorizes an unauthorized parent: HELLO checks it exactly as before', async () => {
+    const h = createHarness({ documentPreparation: true, parentOrigin: 'https://attacker.example', allowedHostname: 'publisher.example' });
+    await h.prepare();
+    await h.hello();
+    assert.equal(h.renderCount, 0);
+    assert.equal(h.verificationCalls.length, 0);
+    assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_DENIED');
+});
+
+test('PREPARE is ignored outside a parked frame, from another origin or source, or when malformed', async () => {
+    const cases = [
+        [{ documentPreparation: false }, {}, {}],
+        [{ documentPreparation: true }, {}, { origin: 'https://other.example' }],
+        [{ documentPreparation: true }, {}, { source: {} }],
+        [{ documentPreparation: true }, { protocolVersion: 1 }, {}],
+        [{ documentPreparation: true }, { sitePublicKey: 'bad key!' }, {}],
+        [{ documentPreparation: true, hideReferrer: true }, {}, {}],
+    ];
+    for (const [options, overrides, envelope] of cases) {
+        const configUrls = [];
+        const h = createHarness({ ...options, configUrls });
+        await h.prepare(overrides, envelope);
+        assert.deepEqual(configUrls, [], JSON.stringify([options, overrides, Object.keys(envelope)]));
+        assert.equal(h.renderCount, 0);
+        await h.hello();
+        assert.deepEqual(configUrls, ['/configs/HM_TASK49_SITE/gate.json'], 'HELLO reads normally');
+        assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+    }
+});
+
+test('only one PREPARE is accepted, and none after HELLO', async () => {
+    const configUrls = [];
+    const h = createHarness({ documentPreparation: true, configUrls });
+    await h.prepare();
+    await h.prepare();
+    assert.equal(configUrls.length, 1);
+    await h.hello();
+    await h.prepare();
+    assert.equal(configUrls.length, 1);
+    const late = [];
+    const after = createHarness({ documentPreparation: true, configUrls: late });
+    await after.hello();
+    await after.prepare();
+    assert.equal(late.length, 1, 'PREPARE after HELLO starts nothing');
+});
+
+test('an early read for another site key or older than 5 s is dropped and the frame reads again', async () => {
+    const other = [];
+    const h = createHarness({ documentPreparation: true, configUrls: other });
+    await h.prepare({ sitePublicKey: 'HM_OTHER_SITE' });
+    await h.hello();
+    assert.deepEqual(other, ['/configs/HM_OTHER_SITE/gate.json', '/configs/HM_TASK49_SITE/gate.json']);
+    assert.equal(h.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+
+    const stale = [];
+    const old = createHarness({ documentPreparation: true, configUrls: stale });
+    await old.prepare();
+    old.elapse(5001);
+    await old.hello();
+    assert.deepEqual(stale, ['/configs/HM_TASK49_SITE/gate.json', '/configs/HM_TASK49_SITE/gate.json']);
+    assert.equal(old.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+});
+
+test('a failed early read counts as the first attempt: one fresh retry, never a grant', async () => {
+    const recovered = createHarness({ documentPreparation: true, configReplies: [503] });
+    await recovered.prepare();
+    await recovered.hello();
+    assert.equal(recovered.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_PASS');
+
+    const unavailable = createHarness({ documentPreparation: true, configReplies: [503, 503] });
+    await unavailable.prepare();
+    await unavailable.hello();
+    assert.equal(unavailable.renderCount, 0);
+    assert.equal(unavailable.verificationCalls.length, 0);
+    assert.equal(unavailable.messages.at(-1).payload.type, 'HORUS_TRAFFIC_GATE_ERROR');
+});
+
+test('a pending early read is still bounded by the HELLO deadline', async () => {
+    const h = createHarness({ documentPreparation: true, deferConfig: true });
+    await h.prepare();
+    const boot = h.hello();
+    await h.flush();
+    const deadline = h.timers.find(timer => timer.active && timer.delay === 25000);
+    await h.runTimer(deadline.delay);
+    h.releaseConfig();
+    await boot;
+    assert.equal(h.renderCount, 0);
+    assert.equal(h.verificationCalls.length, 0);
+    assert.deepEqual(h.messages.map(({ payload }) => payload.type), ['HORUS_TRAFFIC_GATE_DOCUMENT_READY', 'HORUS_TRAFFIC_GATE_TIMEOUT']);
 });

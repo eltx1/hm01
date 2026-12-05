@@ -182,6 +182,7 @@ function createHarness(config, {
         warmFrameRemovals: 0,
         gateFrameRemovals: 0,
         hellos: [],
+        frameMessages: [],
         gptScripts: 0,
         prebidScripts: 0,
         directScripts: 0,
@@ -321,6 +322,8 @@ function createHarness(config, {
             const frameWindow = {
                 document: {},
                 postMessage(payload, targetOrigin) {
+                    metrics.frameMessages.push({ payload: structuredClone(payload), targetOrigin,
+                        parked: node.getAttribute('data-hm-traffic-gate-document') === '1' && node.getAttribute('data-hm-traffic-gate') !== '1' });
                     if (node.getAttribute('data-hm-traffic-gate') !== '1') return;
                     metrics.hellos.push({ payload: structuredClone(payload), targetOrigin });
                     if (gateAutoResponse) {
@@ -1463,4 +1466,23 @@ test('all hanging configuration reads terminate without accepting late responses
     await h.flush();
     assertNoMonetization(h.metrics);
     assert.equal(h.metrics.hellos.length, 0);
+});
+
+test('a ready parked frame receives only the public site key before configuration, never a nonce or HELLO', async () => {
+    const runtime = createHarness(baseConfig(), {readyState:'loading', autoboot:true, deferFirstConfig:true, timerScale:1});
+    await runtime.flush();
+    assert.equal(runtime.metrics.warmFrames, 1);
+    const early = runtime.metrics.frameMessages.filter(m => m.parked);
+    assert.equal(early.length, 1);
+    assert.deepEqual(early[0], { payload: { type: 'HORUS_TRAFFIC_GATE_PREPARE', protocolVersion: 2,
+        sitePublicKey: runtime.sandbox.__HORUS_MEDIA_LOADER_STATE__.trafficGateDocumentPreparation.siteKey }, targetOrigin: GATE_ORIGIN, parked: true });
+    assert.equal(runtime.metrics.hellos.length, 0);
+    assertNoMonetization(runtime.metrics);
+    runtime.metrics.releaseFirstConfig(); runtime.domReady();
+    const boot = runtime.sandbox.HorusMediaLoader.boot(); await runtime.flush();
+    assert.equal(runtime.metrics.hellos.length, 1, 'the adopted frame still gets the ordinary bound HELLO');
+    assert.equal(runtime.metrics.frameMessages.filter(m => m.payload.type === 'HORUS_TRAFFIC_GATE_PREPARE').length, 1);
+    assertNoMonetization(runtime.metrics);
+    runtime.sendGate('PASS'); await boot;
+    assert.equal(runtime.metrics.gamRequests, 1);
 });
