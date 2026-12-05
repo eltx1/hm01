@@ -1,0 +1,19 @@
+name: tmp gpt.js format probe
+on:
+  push:
+    branches: [claude/horus-media-ad-format-breakdown-ih0rn5]
+    paths: [.github/workflows/tmp-gpt-format.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          curl -sS -m 20 -A 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' -o gpt.js https://securepubads.g.doubleclick.net/tag/js/gpt.js
+          wc -c gpt.js
+          echo "pubads_impl occurrences: $(grep -o 'pubads_impl' gpt.js | wc -l)"
+          grep -o '.\{200\}pubads_impl.\{400\}' gpt.js | head -4
+          echo "--- m20 tokens:"; grep -oE 'm20[0-9]{10}' gpt.js | sort | uniq -c | head
+          echo "--- managed/js/gpt literal:"; grep -oE '.{60}pagead/managed/js/gpt/.{200}' gpt.js | head -3
