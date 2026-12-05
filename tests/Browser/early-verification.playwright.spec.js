@@ -123,7 +123,10 @@ for (const mode of ['composed','minified']) {
         const frame = page.frames().find(f=>f.url().startsWith(G));
         expect(await frame.evaluate(()=>({executions:window.cfExecutions||0,renders:window.cfRenders||0,state:document.documentElement.dataset.gateState})))
             .toEqual({executions:0,renders:0,state:'BOOTING'});
-        expect(run.counts.gateConfigs).toBe(0);
+        // PREPARE (public site key only) lets the parked frame start its one
+        // configuration read early. Reading decides nothing: no SDK execution,
+        // challenge, verification or ad happens until the bound HELLO.
+        await expect.poll(()=>run.counts.gateConfigs).toBe(1);
         expect(run.counts.verifies).toBe(0);
         expect(await page.evaluate(()=>window.adCalls||0)).toBe(0);
         expect(run.counts.documents).toBe(1);
@@ -134,6 +137,7 @@ for (const mode of ['composed','minified']) {
         await expect.poll(()=>run.counts.verifies).toBe(1);
         expect(await page.evaluate(()=>window.adCalls||0)).toBe(0);
         expect(run.counts.documents).toBe(1);
+        expect(run.counts.gateConfigs).toBe(1, 'HELLO reuses the early read');
         expect(run.counts.sdkDownloads).toBe(1, 'the challenge reuses the preloaded bytes');
         run.releaseVerification();
         await expect.poll(()=>page.evaluate(()=>window.adCalls||0)).toBe(1);

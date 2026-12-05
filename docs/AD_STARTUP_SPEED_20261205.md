@@ -84,7 +84,69 @@ Phase 2, after this Worker is live: the frame sends `text/plain`, removing the
 preflight round trip. It ships separately so the frame never sends a type the
 deployed Worker would refuse.
 
+## 6. Phase 2: no CORS preflight before the token check
+
+The Worker from section 5 is live (verified on production: `text/plain` and
+`application/json` get the same 422 for an invalid token; other types get 415).
+The frame now sends the same JSON body as `text/plain;charset=UTF-8`, a
+CORS-safelisted type, so the browser sends no `OPTIONS` before the POST.
+Nothing else in the request changes (`POST`, credentials omitted, no other
+header), and the Worker applies the same checks to both types.
+
+## 7. The verification frame reads its configuration earlier
+
+Measured on real pages (Chromium, Pixel 7 profile, Turnstile stubbed to answer in
+400 ms), three requests ran in sequence before the challenge could start:
+`manifest.json` → `production.vN.json` (the Loader) → `gate.json` (the frame,
+after HELLO, about 200–330 ms).
+
+The parked frame is usually ready before the Loader's configuration. When the
+frame reports readiness, the Loader now sends it `HORUS_TRAFFIC_GATE_PREPARE`
+with the public site key only (already in the page's script tag). The frame then
+starts its one configuration read, so it runs alongside the Loader's reads
+instead of after them.
+
+What does not change:
+
+- PREPARE is accepted once, before HELLO, only in a parked document, only from
+  the immediate parent the readiness ping was addressed to, with a valid key.
+  It renders, verifies, posts and authorizes nothing.
+- The read is the same request (`gate.json`, falling back to `production.json`;
+  `no-store`, credentials omitted, 5 s timeout).
+- HELLO uses the early read only for the same site key and only if it started at
+  most 5 s earlier; otherwise the frame reads again. The result is checked
+  exactly as before, against the HELLO's origin and site key. A failed early read
+  counts as the first attempt, followed by the existing single retry.
+- The HELLO deadline still bounds everything; no challenge, token check or ad
+  happens before HELLO, the parent's authorization and a verified PASS.
+
+Real-browser A/B against the live production pages and the live siteverify
+Worker (only the Loader file, the gate script and Turnstile replaced; 4 runs per
+site):
+
+| | CF start → token check sent (median) | `OPTIONS` before the token check |
+| --- | --- | --- |
+| main (#360) | natega 658 ms, snorvideo 644 ms | 1 |
+| this change | natega 404 ms, snorvideo 402 ms | 0 |
+
+With the stub answering in 400 ms, the new path adds about 0 ms between
+HELLO and Turnstile; the configuration read is fully off the critical path on
+these pages. The live Worker returned `VERIFICATION_REJECTED` for the stub token
+on both paths, so the `text/plain` response is read normally (no CORS failure).
+
 ## Validation
+
+Sections 6–7:
+
+- `node --test tests/Browser/*.test.js` — 1230 pass; `tests/Deployment/*.test.mjs` — 133 pass.
+- Traffic Gate Playwright config, Chromium desktop + mobile — 532 pass after updating
+  one assertion in `early-verification.playwright.spec.js`: the parked document now
+  makes exactly one configuration read before HELLO (previously none), and HELLO
+  reuses it. The other assertions in that test (no SDK execution, challenge,
+  verification or ad before HELLO; unsolicited PASS rejected) are unchanged.
+- `php artisan test tests/Feature/StaticDeliveryTest.php` — 34 pass.
+
+Sections 1–5:
 
 - `node --test tests/Browser/*.test.js` — 1218 pass.
 - Playwright Traffic Gate config, Chromium desktop + mobile — 242 pass; responsive

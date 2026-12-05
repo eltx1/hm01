@@ -145,6 +145,15 @@ ${performanceObservationRuntime}
                 startupTrace('CF prepared');
                 if (window.removeEventListener) window.removeEventListener('message', preparation.listener, false);
                 preparation.listener = null;
+                // Public site key only (already in this page's script tag): the
+                // frame may start its own configuration read while this page is
+                // still reading its own. No nonce, no challenge, no decision;
+                // the bound HELLO and every frame check are unchanged.
+                try {
+                    preparation.iframe.contentWindow.postMessage({
+                        type: 'HORUS_TRAFFIC_GATE_PREPARE', protocolVersion: 2, sitePublicKey: preparation.siteKey
+                    }, 'https://verify.horusmedia.net');
+                } catch (error) {}
             };
             if (window.addEventListener) window.addEventListener('message', preparation.listener, false);
             preparation.iframe.setAttribute('data-hm-traffic-gate-document', '1');
