@@ -1,7 +1,7 @@
 name: OVH migration source inventory
 on:
   push:
-    branches: [ops/ovh-source-inventory-20261205]
+    branches: [main]
     paths: ['.github/workflows/ovh-source-inventory.yml']
 permissions: {}
 jobs:
