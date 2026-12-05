@@ -1746,6 +1746,25 @@ function nativeDefinition(config, code) {
         });
     }
 
+    // GPT permits one live slot for each of these managed formats per page.
+    // Check its current service registry so destroySlots() on an SPA can free it.
+    function hasLivePageFormat(format) {
+        var owner = state.pageFormatOwners && state.pageFormatOwners[format];
+        if (!owner || typeof owner.service.getSlots !== 'function') return false;
+        try {
+            if (owner.service.getSlots().indexOf(owner.slot) !== -1) return true;
+        } catch (error) {
+            // A publisher wrapper may not expose GPT's registry. Let GPT decide.
+            return false;
+        }
+        delete state.pageFormatOwners[format];
+        return false;
+    }
+
+    function isPageSingleton(format) {
+        return format === 'INTERSTITIAL' || format === 'TOP_ANCHOR' || format === 'BOTTOM_ANCHOR';
+    }
+
     function defineItems(config, items) {
         if (!canRequestAds(config) || !items.length) return Promise.resolve([]);
         var standaloneItems = INCLUDE_PREBID_ENGINE && prebidServingAllowed(config)
@@ -1763,6 +1782,7 @@ function nativeDefinition(config, code) {
         // twice for the same element.
         gamItems = gamItems.filter(function (item) {
             if (item.element.getAttribute('data-hm-defined') === '1' || item.element.getAttribute('data-hm-defining') === '1') return false;
+            if (isPageSingleton(item.placement.outOfPageFormat) && hasLivePageFormat(item.placement.outOfPageFormat)) return false;
             item.element.setAttribute('data-hm-defining', '1');
             return true;
         });
@@ -1821,6 +1841,13 @@ function nativeDefinition(config, code) {
                             if (!gamServingAllowed(config)) return;
                             var placement = item.placement;
                             var element = item.element;
+                            // An earlier item (or queued GPT command) may have claimed it
+                            // after these elements were reserved.
+                            var pageFormat = placement.outOfPageFormat;
+                            if (isPageSingleton(pageFormat) && hasLivePageFormat(pageFormat)) {
+                                element.setAttribute('data-hm-defining', '0');
+                                return;
+                            }
                             var elementId = ensureElementId(element, config, placement);
                             var formatSettings = placement.format && placement.format.settings || {};
                             if (element.style && formatSettings.reserveSpace !== false) {
@@ -1856,6 +1883,10 @@ function nativeDefinition(config, code) {
                             if (slot.setForceSafeFrame) slot.setForceSafeFrame(Boolean(placement.safeFrame));
                             if (slot.setCollapseEmptyDiv) slot.setCollapseEmptyDiv(Boolean(placement.collapseEmptyDiv), Boolean(placement.collapseEmptyDiv));
                             if (slot.addService) slot.addService(pubads);
+                            if (isPageSingleton(pageFormat)) {
+                                if (!state.pageFormatOwners) state.pageFormatOwners = {};
+                                state.pageFormatOwners[pageFormat] = { service: pubads, slot: slot };
+                            }
                             element.setAttribute('data-hm-defining', '0');
                             element.setAttribute('data-hm-defined', '1');
                             element.setAttribute('data-hm-status', 'defined');
@@ -2255,6 +2286,7 @@ function nativeDefinition(config, code) {
             state.servicesEnabled = false;
             state.initialLoadDisabled = false;
             state.slots = {};
+            state.pageFormatOwners = {};
             state.refreshTimers = {};
             state.booting = null;
             state.script = null;
