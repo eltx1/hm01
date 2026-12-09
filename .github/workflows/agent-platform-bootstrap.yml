@@ -1,0 +1,41 @@
+name: Agent platform isolated bootstrap
+on:
+  push:
+    branches: [ops/agent-platform-bootstrap]
+    paths: [.github/workflows/agent-platform-bootstrap.yml]
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 12
+    steps:
+      - name: Inspect host and project capacity
+        shell: bash
+        env:
+          HOST: ${{ secrets.HORUS_PRODUCTION_HOST }}
+          LOGIN: ${{ secrets.HORUS_PRODUCTION_SSH_USER }}
+          SSH_KEY: ${{ secrets.HORUS_PRODUCTION_SSH_PRIVATE_KEY }}
+          HOST_KEYS: ${{ secrets.HORUS_PRODUCTION_KNOWN_HOSTS }}
+          SSH_PORT: ${{ vars.HORUS_PRODUCTION_SSH_PORT || '22' }}
+        run: |
+          set -eu
+          umask 077
+          : "${HOST:?}" "${LOGIN:?}" "${SSH_KEY:?}" "${HOST_KEYS:?}"
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/agent-key"
+          printf '%s\n' "$HOST_KEYS" > "$RUNNER_TEMP/agent-hosts"
+          trap 'rm -f "$RUNNER_TEMP/agent-key" "$RUNNER_TEMP/agent-hosts"' EXIT
+          ssh -i "$RUNNER_TEMP/agent-key" -p "$SSH_PORT" -o BatchMode=yes -o ConnectTimeout=12 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/agent-hosts" "$LOGIN@$HOST" 'bash -se' <<'REMOTE'
+          printf 'Host vendor: '; cat /sys/class/dmi/id/sys_vendor || true
+          printf 'Platform: '; cat /sys/class/dmi/id/product_name || true
+          printf 'Virtualization: '; systemd-detect-virt || true
+          printf 'CPU count: '; nproc
+          free -m
+          df -h / /opt
+          if command -v cloud-id >/dev/null; then cloud-id || true; fi
+          for tool in docker podman node npm sudo; do command -v "$tool" || true; done
+          if docker info >/dev/null 2>&1; then docker compose version; docker ps --format '{{.Names}}' | wc -l; fi
+          if sudo -n true 2>/dev/null || test "$(id -u)" = 0; then echo 'Administrative setup available'; fi
+          ss -ltn | awk 'NR>1 { split($4,a,":");print a[length(a)] }' | sort -nu | xargs echo Listening-ports
+          REMOTE
