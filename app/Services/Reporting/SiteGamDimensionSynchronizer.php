@@ -128,7 +128,8 @@ final class SiteGamDimensionSynchronizer
                 $csv = $this->google->download($binding->gamConnection, $job['id']);
                 try {
                     $rows = $this->parse($csv, $kind, $binding->ad_unit_id, $hostname, $job['from'], $job['to'], $currency,
-                        $job['network_currency'] ?? '', $job['confirmed_report_currency'] ?? null);
+                        $job['network_currency'] ?? '', $job['confirmed_report_currency'] ?? null,
+                        GamSiteHostnames::exactOnlyWindows($binding, $hostname, $job['from'], $job['to']));
                 } catch (\Throwable $error) {
                     unset($state['pending']);
                     throw $error;
@@ -192,7 +193,7 @@ final class SiteGamDimensionSynchronizer
 
     /** Exact registered hostname only, one row per day and dimension value. */
     public function parse(string $csv, string $kind, string $unit, string $hostname, string $from, string $to, string $currency = 'USD',
-        string $networkCurrency = '', ?string $confirmedCurrency = null): array
+        string $networkCurrency = '', ?string $confirmedCurrency = null, array $exactOnly = []): array
     {
         $spec = self::KINDS[$kind];
         $stream = fopen('php://temp', 'w+');
@@ -218,7 +219,7 @@ final class SiteGamDimensionSynchronizer
                 if (! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $day) || $day < $from || $day > $to || $row['Dimension.AD_UNIT_ID'] !== $unit) {
                     throw new RuntimeException('The breakdown report contains data outside the selected ad unit or dates.');
                 }
-                if (strtolower(preg_replace('/\.$/D', '', trim($row['Dimension.SITE_NAME']))) !== $hostname) continue;
+                if (! GamSiteHostnames::matches(GamSiteHostnames::normalize($row['Dimension.SITE_NAME']), $hostname, $day, $exactOnly)) continue;
                 $rawKey = trim((string) $row['Dimension.'.$spec['key']]);
                 $key = strtoupper(substr((string) preg_replace('/[^A-Za-z0-9]+/', '_', $rawKey), 0, 64)) ?: 'UNKNOWN';
                 if (in_array($key, ['_', 'N_A', 'NA'], true)) $key = 'UNKNOWN';
@@ -281,7 +282,7 @@ final class SiteGamDimensionSynchronizer
 
     private function identity(SiteGamReportBinding $binding, string $hostname, string $kind): string
     {
-        return hash('sha256', implode('|', [self::SCOPE, $kind, SiteGamReportMetrics::BASIS, $binding->id, $binding->organization_id,
+        return hash('sha256', implode('|', [self::SCOPE, 'WWW_V1', $kind, SiteGamReportMetrics::BASIS, $binding->id, $binding->organization_id,
             $binding->site_id, $binding->gam_connection_id, $binding->network_code, $binding->ad_unit_id, $hostname,
             $binding->connection->timezone, $binding->connection->currency, $binding->starts_on->toDateString(), $binding->ends_on?->toDateString()]));
     }

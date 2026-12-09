@@ -134,7 +134,8 @@ final class SiteGamAdFormatSynchronizer
                 $csv = $this->google->download($binding->gamConnection, $job['id']);
                 try {
                     $rows = $this->parse($csv, $binding->ad_unit_id, $hostname, $job['from'], $job['to'], $currency,
-                        $job['network_currency'] ?? '', $job['confirmed_report_currency'] ?? null);
+                        $job['network_currency'] ?? '', $job['confirmed_report_currency'] ?? null,
+                        GamSiteHostnames::exactOnlyWindows($binding, $hostname, $job['from'], $job['to']));
                 } catch (\Throwable $error) {
                     // A malformed completed report must not pin retries to the same job.
                     unset($state['pending']);
@@ -239,7 +240,7 @@ final class SiteGamAdFormatSynchronizer
      * Missing optional Active View columns stay null and are never invented.
      */
     public function parse(string $csv, string $unit, string $hostname, string $from, string $to, string $currency = 'USD',
-        string $networkCurrency = '', ?string $confirmedCurrency = null): array
+        string $networkCurrency = '', ?string $confirmedCurrency = null, array $exactOnly = []): array
     {
         $stream = fopen('php://temp', 'w+');
         fwrite($stream, $csv);
@@ -270,12 +271,11 @@ final class SiteGamAdFormatSynchronizer
                 }
                 $googleId = isset($row['Dimension.INVENTORY_FORMAT']) ? trim($row['Dimension.INVENTORY_FORMAT']) : null;
                 $googleName = isset($row['Dimension.INVENTORY_FORMAT_NAME']) ? trim($row['Dimension.INVENTORY_FORMAT_NAME']) : null;
-                $site = strtolower(preg_replace('/\.$/D', '', trim($row['Dimension.SITE_NAME'])));
+                $site = GamSiteHostnames::normalize($row['Dimension.SITE_NAME']);
                 $identity = $day.'|'.$site.'|'.$googleId.'|'.$googleName;
                 if (isset($seen[$identity])) throw new RuntimeException('The ad format report contains duplicate rows.');
                 $seen[$identity] = true;
-                // Same attribution as the ledger import: the exact registered hostname only.
-                if ($site !== $hostname) continue;
+                if (! GamSiteHostnames::matches($site, $hostname, $day, $exactOnly)) continue;
 
                 $format = AdFormatCatalog::normalize($googleName, $googleId);
                 $metrics = [];
@@ -354,7 +354,7 @@ final class SiteGamAdFormatSynchronizer
 
     private function identity(SiteGamReportBinding $binding, string $hostname): string
     {
-        return hash('sha256', implode('|', [self::SCOPE, SiteGamReportMetrics::BASIS, $binding->id, $binding->organization_id,
+        return hash('sha256', implode('|', [self::SCOPE, 'WWW_V1', SiteGamReportMetrics::BASIS, $binding->id, $binding->organization_id,
             $binding->site_id, $binding->gam_connection_id, $binding->network_code, $binding->ad_unit_id, $hostname,
             $binding->connection->timezone, $binding->connection->currency, $binding->starts_on->toDateString(), $binding->ends_on?->toDateString()]));
     }

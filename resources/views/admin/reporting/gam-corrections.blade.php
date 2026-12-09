@@ -19,7 +19,7 @@
 
     <article class="workspace-section">
         <h3>Request a candidate for review</h3>
-        <p>Choose up to 31 completed days within one calendar month and the existing binding’s effective dates, strictly before the existing forward reporting cutover. The exact registered hostname, selected ad unit, Google network timezone and USD reporting currency apply.</p>
+        <p>Choose up to 31 completed days within one calendar month and the existing binding’s effective dates, strictly before the existing forward reporting cutover. The registered hostname and its eligible www variant, selected ad unit, Google network timezone and USD reporting currency apply.</p>
         <form method="POST" action="{{ route('admin.reporting.gam-corrections.start') }}" class="form-stack">
             @csrf
             <div>

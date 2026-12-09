@@ -43,6 +43,7 @@ final class GamRevenueComparisonService
             'network_code' => $binding->network_code, 'ad_unit_id' => $binding->ad_unit_id,
             'network_currency' => $network['currencyCode'], 'currency' => 'USD', 'timezone' => $network['timeZone'],
             'metric_basis' => SiteGamReportMetrics::BASIS,
+            'exact_only_windows' => GamSiteHostnames::exactOnlyWindows($binding, $this->scopes->hostname($site->primary_domain), $from, $to),
             'from' => $from, 'to' => $to, 'captured_at' => now()->toIso8601String(),
             'binding_fingerprint' => $this->fingerprint($binding),
         ];
@@ -61,6 +62,9 @@ final class GamRevenueComparisonService
         if (! $binding) $this->invalid('The binding changed. Start a new preview.');
         $this->validateBinding($binding);
         if (! hash_equals($context['binding_fingerprint'], $this->fingerprint($binding))) $this->invalid('The binding or source changed. Start a new preview.');
+        if (($context['exact_only_windows'] ?? null) !== GamSiteHostnames::exactOnlyWindows($binding, $context['hostname'], $context['from'], $context['to'])) {
+            $this->invalid('Website hostname ownership changed. Start a new preview.');
+        }
         return $binding;
     }
 

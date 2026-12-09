@@ -92,6 +92,7 @@ final class SiteGamReportSynchronizer
 
     private function due(array $configuration, string $key): bool
     {
+        $key = 'www_v1_'.$key;
         return empty($configuration['sync_due'][$key]) || CarbonImmutable::parse($configuration['sync_due'][$key])->lte(now());
     }
 
@@ -103,7 +104,7 @@ final class SiteGamReportSynchronizer
             ReportImportStatus::Pending => 1,
             default => (int) config('reporting.retry_delay_minutes', 30),
         };
-        $configuration['sync_due'][$key] = now()->addMinutes($delay)->toIso8601String();
+        $configuration['sync_due']['www_v1_'.$key] = now()->addMinutes($delay)->toIso8601String();
         // Keep a bounded operational checkpoint, not an ever-growing request history.
         $configuration['sync_due'] = array_slice($configuration['sync_due'], -70, null, true);
         $connection->update(['configuration' => $configuration]);

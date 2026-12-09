@@ -23,11 +23,24 @@ final class SiteGamUnitClaims
     {
         [$network, $unit] = explode(':', $key, 2);
         $ownedKey = null;
+        $existing = match ($type) {
+            'SITE_GAM_AD_UNIT' => SiteGamReportBinding::class,
+            'SITE_GAM_VIDEO_AD_UNIT' => SiteGamVideoReportBinding::class,
+            default => null,
+        };
+        $hostname = $site ? app(SiteGamReportScope::class)->hostname($site->primary_domain) : null;
+        $existingBinding = $existing && $site ? $existing::withoutGlobalScopes()->with('connection')->whereKey($id)
+            ->where('network_code', $network)->where('ad_unit_id', $unit)->whereNotNull('active_unit_key')->first() : null;
+        $renewal = $existingBinding && $hostname === data_get($existingBinding->connection?->configuration, 'site_report_scope.hostname');
         foreach ([SiteGamReportBinding::class, SiteGamVideoReportBinding::class, MobileAppReportBinding::class] as $model) {
             foreach ($model::withoutGlobalScopes()->where('network_code', $network)->where('ad_unit_id', $unit)
                 ->whereNotNull('active_unit_key')->with('connection')->lockForUpdate()->get() as $binding) {
                 if ($binding->id === $id && $binding->connectionType() === $type) {
                     $ownedKey = $binding->active_unit_key;
+                } elseif (! $renewal && $site && $binding instanceof SiteGamReportBinding
+                    && GamSiteHostnames::counterpart($hostname)
+                        === data_get($binding->connection?->configuration, 'site_report_scope.hostname')) {
+                    $this->conflict();
                 } elseif (! $site || ! $from || ! $this->disjoint($binding, $site, max($from, $binding->starts_on->toDateString()))) {
                     $this->conflict();
                 }
@@ -36,7 +49,7 @@ final class SiteGamUnitClaims
         // Preserve legacy physical claims; migrate hostname claims on revalidation.
         // New exact-hostname claims fit the original
         // index width and cannot collide across credentials or reporting purpose.
-        $claimKey = $site ? 'site:'.hash('sha256', $key.'|'.app(SiteGamReportScope::class)->hostname($site->primary_domain)) : $key;
+        $claimKey = $site ? 'site:'.hash('sha256', $key.'|'.$hostname) : $key;
         if ($ownedKey && ! str_starts_with($ownedKey, 'site:')) $claimKey = $ownedKey;
         $legacy = DB::table('site_gam_reporting_unit_claims')->where('unit_key', $key)->lockForUpdate()->first();
         if ($legacy && ! $ownedKey) {
