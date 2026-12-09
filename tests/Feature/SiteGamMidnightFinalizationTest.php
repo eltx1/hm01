@@ -183,7 +183,7 @@ class SiteGamMidnightFinalizationTest extends TestCase
         $this->assertSame(ReportFinality::Estimated, $pending->fresh()->finality);
         $this->assertSame(ReportImportStatus::Pending, $pending->fresh()->status);
         $this->assertDatabaseCount('daily_reports', 0);
-        $due = $video->connection->fresh()->configuration['sync_due']['daily_2026-02-14_2026-02-14'];
+        $due = $video->connection->fresh()->configuration['sync_due']['www_v1_daily_2026-02-14_2026-02-14'];
         $this->assertTrue(CarbonImmutable::parse($due)->equalTo(now()->addMinute()));
     }
 
@@ -199,8 +199,8 @@ class SiteGamMidnightFinalizationTest extends TestCase
         $this->assertSame(ReportFinality::Estimated, $this->row($video)->finality);
         $this->assertFalse($this->row($video)->settlement_eligible);
         $due = $video->connection->fresh()->configuration['sync_due'];
-        $this->assertArrayNotHasKey('daily_2026-02-14_2026-02-14', $due);
-        $this->assertTrue(CarbonImmutable::parse($due['intraday_2026-02-14'])->equalTo(now()->addHour()));
+        $this->assertArrayNotHasKey('www_v1_daily_2026-02-14_2026-02-14', $due);
+        $this->assertTrue(CarbonImmutable::parse($due['www_v1_intraday_2026-02-14'])->equalTo(now()->addHour()));
         $this->assertSame([], $this->sync($video));
         $this->assertCount(1, $this->google->requests);
     }
@@ -215,7 +215,7 @@ class SiteGamMidnightFinalizationTest extends TestCase
         $this->assertCount(2, $results);
         $this->assertSame(ReportImportStatus::Failed, $results[0]->status);
         $this->assertSame(ReportFinality::Estimated, $results[0]->finality);
-        $due = $video->connection->fresh()->configuration['sync_due']['daily_2026-02-14_2026-02-14'];
+        $due = $video->connection->fresh()->configuration['sync_due']['www_v1_daily_2026-02-14_2026-02-14'];
         $this->assertTrue(CarbonImmutable::parse($due)->equalTo(now()->addMinutes((int) config('reporting.retry_delay_minutes', 30))));
         $this->assertCount(2, $this->google->requests);
         $this->assertDatabaseCount('daily_reports', 0);
@@ -228,8 +228,8 @@ class SiteGamMidnightFinalizationTest extends TestCase
         $this->sync($video);
         $this->travelTo(CarbonImmutable::parse('2026-02-14 20:05:00', 'UTC'));
         $configuration = $video->connection->fresh()->configuration;
-        $configuration['sync_due']['daily_2026-02-14_2026-02-14'] = now()->addHours(6)->toIso8601String();
-        $configuration['sync_due']['intraday_2026-02-15'] = now()->addHour()->toIso8601String();
+        $configuration['sync_due']['www_v1_daily_2026-02-14_2026-02-14'] = now()->addHours(6)->toIso8601String();
+        $configuration['sync_due']['www_v1_intraday_2026-02-15'] = now()->addHour()->toIso8601String();
         $video->connection->update(['configuration' => $configuration]);
         $configuration = $video->connection->fresh()->configuration;
         $rowBefore = $this->row($video)->getAttributes();

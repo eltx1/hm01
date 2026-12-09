@@ -61,8 +61,8 @@ class AdFormatBreakdownUnitTest extends TestCase
         ]));
         $this->assertCount(2, $rows);
         $banner = collect($rows)->firstWhere('ad_format', 'BANNER');
-        $this->assertSame(9, $banner['impressions']);
-        $this->assertSame(6000000, $banner['revenue_micros']);
+        $this->assertSame(108, $banner['impressions']);
+        $this->assertSame(105000000, $banner['revenue_micros']);
         $this->assertNull($banner['active_view_viewable_impressions']);
         $this->assertSame(3, collect($rows)->firstWhere('ad_format', 'INTERSTITIAL')['impressions']);
         $this->assertSame([], $this->parse(''));

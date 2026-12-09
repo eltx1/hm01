@@ -393,6 +393,30 @@ class SiteGamVideoReportingTest extends TestCase
         $this->assertSame(190, DailyReport::withoutGlobalScopes()->where('report_source_connection_id', $second->report_source_connection_id)->firstOrFail()->impressions);
     }
 
+    public function test_existing_www_and_bare_owners_of_one_unit_keep_their_own_rows(): void
+    {
+        $context = $this->context();
+        $first = $this->video($context);
+        $other = $context;
+        $other[3] = $this->otherPublisherSite();
+        $second = $this->video($other);
+        // Reconstruct an existing exact-host binding created before alias support.
+        $bare = $context[3]->primary_domain;
+        $other[3]->update(['primary_domain' => 'www.'.$bare]);
+        app(\App\Services\Reporting\SiteGamReportScope::class)->ensure($second->fresh());
+
+        $this->finalizeClock();
+        $a = $this->csv([['2026-09-21', '67890', 100, 90, 80, 1, 'US$ 1000000']], hostname: $bare);
+        $b = $this->csv([['2026-09-21', '67890', 200, 190, 180, 2, 'US$ 3000000']], hostname: 'www.'.$bare);
+        Http::fake(['storage.googleapis.com/*' => fn () => Http::response($a.explode("\n", $b, 2)[1])]);
+        $this->assertCompleted($this->import($first));
+        $this->assertCompleted($this->import($second));
+        $this->assertCompleted($this->import($first));
+        $this->assertSame(80, DailyReport::withoutGlobalScopes()->where('report_source_connection_id', $first->report_source_connection_id)->sole()->impressions);
+        $this->assertSame(180, DailyReport::withoutGlobalScopes()->where('report_source_connection_id', $second->report_source_connection_id)->sole()->impressions);
+        $this->assertSame(400, (int) DailyReport::withoutGlobalScopes()->sum('gross_revenue_minor'));
+    }
+
     public function test_primary_and_video_can_share_a_unit_only_on_distinct_publisher_hostnames(): void
     {
         $context = $this->context();
@@ -498,10 +522,10 @@ class SiteGamVideoReportingTest extends TestCase
         Http::fake(['storage.googleapis.com/*' => fn () => Http::response($csv)]);
         $this->assertCompleted($this->import($video, '2026-09-21', '2026-09-22'));
         $facts = DailyReport::withoutGlobalScopes()->orderBy('report_date')->get();
-        $this->assertSame([100, 100], $facts->pluck('gross_revenue_minor')->map(fn ($value) => (int) $value)->all());
-        $this->assertSame([80, 70], $facts->pluck('publisher_earnings_minor')->map(fn ($value) => (int) $value)->all());
+        $this->assertSame([200, 200], $facts->pluck('gross_revenue_minor')->map(fn ($value) => (int) $value)->all());
+        $this->assertSame([160, 140], $facts->pluck('publisher_earnings_minor')->map(fn ($value) => (int) $value)->all());
         $this->assertCount(2, $facts->pluck('revenue_rule_version_id')->unique());
-        $this->assertSame([20, 30], $facts->pluck('horus_earnings_minor')->map(fn ($value) => (int) $value)->all());
+        $this->assertSame([40, 60], $facts->pluck('horus_earnings_minor')->map(fn ($value) => (int) $value)->all());
         $this->assertSame(['USD'], $facts->pluck('currency')->unique()->values()->all());
         foreach ($facts as $fact) {
             $this->assertTrue($fact->settlement_eligible);

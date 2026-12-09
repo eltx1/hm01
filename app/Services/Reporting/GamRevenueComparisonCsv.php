@@ -41,9 +41,7 @@ final class GamRevenueComparisonCsv
                 $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $day);
                 if (! $date || $date->format('Y-m-d') !== $day || $day < $context['from'] || $day > $context['to']) throw new RuntimeException('OUT_OF_SCOPE_DATE');
                 if ($row['Dimension.AD_UNIT_ID'] !== $context['ad_unit_id']) throw new RuntimeException('OUT_OF_SCOPE_UNIT');
-                // Same normalization as the forward importer. No URL, suffix,
-                // parent-domain, www or sibling expansion of Google's Site value.
-                $host = strtolower(preg_replace('/\.$/D', '', trim($row['Dimension.SITE_NAME'])));
+                $host = GamSiteHostnames::normalize($row['Dimension.SITE_NAME']);
                 $identity = $day.'|'.$host;
                 if (isset($seen[$identity])) throw new RuntimeException('DUPLICATE_CSV_ROW');
                 $seen[$identity] = true;
@@ -54,8 +52,9 @@ final class GamRevenueComparisonCsv
                     'impressions' => $this->counter($row['Column.AD_EXCHANGE_LINE_ITEM_LEVEL_IMPRESSIONS']),
                     'clicks' => $this->counter($row['Column.AD_EXCHANGE_LINE_ITEM_LEVEL_CLICKS']),
                 ];
-                if ($host !== $context['hostname']) { $excluded++; continue; }
-                $days[$day] = $metrics;
+                if (! GamSiteHostnames::matches($host, $context['hostname'], $day, $context['exact_only_windows'] ?? [[$context['from'], $context['to']]])) { $excluded++; continue; }
+                $days[$day] = GamSiteHostnames::add($days[$day] ?? [], $metrics);
+                $days[$day]['gross_revenue_minor'] = GamRevenueComparisonCsv::minor($days[$day]['revenue_micros']);
             }
         } finally {
             fclose($stream);

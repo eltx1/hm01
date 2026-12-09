@@ -197,8 +197,8 @@ class SiteGamReportingTest extends TestCase
         $job = $this->import($binding);
         $this->assertSame(ReportImportStatus::Completed, $job->status, $job->error_message ?? '');
         $row = DailyReport::withoutGlobalScopes()->sole();
-        $this->assertSame(100, (int) $row->gross_revenue_minor);
-        $this->assertSame(95, (int) $row->impressions);
+        $this->assertSame(1000, (int) $row->gross_revenue_minor);
+        $this->assertSame(190, (int) $row->impressions);
         $this->assertSame($this->reportHostname, data_get($row->dimension->external_dimensions, 'gam_report_site'));
         $query = collect($this->google->calls)->firstWhere('method', 'runReportJob')['payload']['reportJob']['reportQuery'];
         $this->assertSame(['DATE', 'AD_UNIT_ID', 'SITE_NAME'], $query['dimensions']);
@@ -214,8 +214,8 @@ class SiteGamReportingTest extends TestCase
         $this->assertSame('AD_UNIT_AND_EXACT_SITE_V2', $scope['version']);
         $this->assertSame('AD_EXCHANGE_V1', $scope['metric_basis']);
         $this->assertSame($scope['fingerprint'], data_get($row->dimension->external_dimensions, 'gam_report_scope'));
-        $this->assertSame(20, (int) $row->unfilled_requests);
-        $this->assertSame(20, app(\App\Services\Reporting\PerformanceMetrics::class)
+        $this->assertSame(40, (int) $row->unfilled_requests);
+        $this->assertSame(40, app(\App\Services\Reporting\PerformanceMetrics::class)
             ->summarize(collect([$row->fresh()]), 'gross_revenue_minor')['ad_exchange_unmatched_requests']);
         $this->assertNull($row->unfilled_impressions);
     }
@@ -1212,8 +1212,8 @@ class SiteGamReportingTest extends TestCase
             'error_message' => 'ReportError.COLUMNS_NOT_SUPPORTED_FOR_REQUESTED_DIMENSIONS', 'next_retry_at' => now()->subMinute(),
         ]);
         $binding->connection->update(['configuration' => array_replace($binding->connection->configuration, ['sync_due' => [
-            'daily_2026-09-01_2026-09-20' => now()->addHours(6)->toIso8601String(),
-            'intraday_2026-09-21' => now()->addHour()->toIso8601String(),
+            'www_v1_daily_2026-09-01_2026-09-20' => now()->addHours(6)->toIso8601String(),
+            'www_v1_intraday_2026-09-21' => now()->addHour()->toIso8601String(),
         ]])]);
         Http::fake(['storage.googleapis.com/*' => fn () => Http::response($this->csv())]);
         $results = app(SiteGamReportSynchronizer::class)->sync($binding->fresh());

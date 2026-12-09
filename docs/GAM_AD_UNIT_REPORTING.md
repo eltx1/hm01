@@ -24,12 +24,11 @@ MCM, Publisher GAM, and CSV reporting paths continue to operate.
 - A binding covers exactly one Google network and ad-unit ID intersected with the
   website's registered hostname through Google's `SITE_NAME` dimension. Hostnames
   are normalized from bare names or configured HTTP(S) URLs; scheme/path, case and
-  a terminal DNS root dot are removed. Subdomains and `www` stay distinct. The
+  a terminal DNS root dot are removed. The registered name and its single `www.` counterpart are combined. Other subdomains stay distinct. Where separate legacy bindings on the same unit own those two names, each retains its exact Site rows for the overlapping dates. The
   hostname is automatic for current and future websites, with no extra input.
   It uses Google's
   `FLAT` view: child units are excluded. Renaming an ad unit does not change its ID.
-- One active website owns a physical network/unit pair, even when the same network
-  has several credential connections. Publisher-owned accounts are scoped to their
+- Ownership follows the physical network/unit and website hostname across credentials. Publisher-owned accounts are scoped to their
   organization; Horus and partner MCM connections can be selected by administrators.
 - Initial coverage starts in the current open network-calendar month, after any
   already imported days for this website or its full-network GAM source and after
@@ -152,8 +151,7 @@ preview** from Reporting. The preview accepts at most 31 completed network-local
 calendar days within the existing active binding. It independently requests
 `DATE`, `AD_UNIT_ID`, and `SITE_NAME` with the three core Ad Exchange revenue,
 impression, and click columns, USD, the publisher/network timezone, and the exact
-selected ad-unit filter. The parser retains only the exact registered hostname
-using the same case/trailing-dot normalization as the forward importer.
+selected ad-unit filter. The parser uses the same dated hostname ownership and case/trailing-dot normalization as the forward importer. It adds the matched rows in micros before rounding the daily revenue.
 
 The shared `SiteGamReportMetrics::BASIS` and finance columns bind the preview to
 the canonical Ad Exchange contract. This report contract is not assumed to be

@@ -34,6 +34,23 @@ class GamRevenueComparisonCsvTest extends TestCase
         $this->assertStringNotContainsString('other.test.example', json_encode($result));
     }
 
+    public function test_www_only_and_mixed_days_use_micros_before_rounding(): void
+    {
+        $stream = fopen('php://temp', 'w+');
+        fputcsv($stream, self::headers(), escape: '');
+        foreach ([['2026-09-01', 'news.test.example'], ['2026-09-01', 'WWW.NEWS.TEST.EXAMPLE.'],
+            ['2026-09-02', 'www.news.test.example']] as [$date, $host]) {
+            fputcsv($stream, [$date, '456', $host, '4000', '3', '1'], escape: '');
+        }
+        rewind($stream);
+        $result = (new GamRevenueComparisonCsv(new GamReportMoneyParser))->analyze(stream_get_contents($stream),
+            self::CONTEXT + ['exact_only_windows' => []], null);
+        fclose($stream);
+        $this->assertSame(1, $result['days']['2026-09-01']['gross_revenue_minor']);
+        $this->assertSame(6, $result['days']['2026-09-01']['impressions']);
+        $this->assertSame(3, $result['days']['2026-09-02']['impressions']);
+    }
+
     public function test_google_automatic_ad_unit_name_is_allowed_but_never_used_as_scope_or_output(): void
     {
         $stream = fopen('php://temp', 'w+');

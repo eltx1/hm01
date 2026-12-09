@@ -9,6 +9,7 @@ use App\Models\SiteGamReportBinding;
 use App\Services\Reporting\Contracts\ReportSourceConnectorInterface;
 use App\Services\Reporting\GamAdUnitReportClient;
 use App\Services\Reporting\GamReportMoneyParser;
+use App\Services\Reporting\GamSiteHostnames;
 use App\Services\Reporting\GamReportPending;
 use App\Services\Reporting\SiteGamReportScope;
 use App\Services\Reporting\SiteGamReportMetrics;
@@ -157,6 +158,7 @@ final class GamAdUnitReportConnector implements ReportSourceConnectorInterface
             if (array_diff($required, $headers) || count(array_unique($headers)) !== count($headers)) {
                 throw new RuntimeException('The Google report is missing required dimensions or metrics.');
             }
+            $exactOnly = GamSiteHostnames::exactOnlyWindows($binding, $scope['hostname'], $from->toDateString(), $to->toDateString());
             $buckets = [];
             $seen = [];
             $unavailableViewabilityDates = [];
@@ -175,7 +177,7 @@ final class GamAdUnitReportConnector implements ReportSourceConnectorInterface
                     throw new RuntimeException('The Google report contains data outside the selected ad unit or dates.');
                 }
                 $key = $day.':'.$hour;
-                $siteName = strtolower(preg_replace('/\.$/D', '', trim($row['Dimension.SITE_NAME'])));
+                $siteName = GamSiteHostnames::normalize($row['Dimension.SITE_NAME']);
                 $identity = $key.'|'.$siteName;
                 if (isset($seen[$identity])) {
                     throw new RuntimeException('The Google report contains duplicate date/hour/site rows.');
@@ -202,11 +204,9 @@ final class GamAdUnitReportConnector implements ReportSourceConnectorInterface
                     }
                     $metrics[$field] = $value;
                 }
-                // Use Google Ad Exchange metrics only for this exact
-                // registered hostname. Do not include siblings, www, parents,
-                // unknown/not-applicable sites or other units. No PQL Site
-                // filterability is assumed; SITE_NAME must exist in the CSV.
-                if ($siteName === $scope['hostname']) $buckets[$key] = $metrics;
+                if (GamSiteHostnames::matches($siteName, $scope['hostname'], $day, $exactOnly)) {
+                    $buckets[$key] = GamSiteHostnames::add($buckets[$key] ?? [], $metrics);
+                }
             }
             $rows = [];
             $now = CarbonImmutable::now($connection->timezone);

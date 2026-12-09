@@ -116,9 +116,7 @@ final class GamHistoricalCorrectionReport
                     throw new RuntimeException('OUT_OF_SCOPE_DATE');
                 }
                 if ($row['Dimension.AD_UNIT_ID'] !== $context['ad_unit_id']) throw new RuntimeException('OUT_OF_SCOPE_UNIT');
-                // Match only the normalized hostname; do not interpret URLs or
-                // widen it to parent, sibling, child or www hostnames.
-                $host = strtolower(preg_replace('/\.$/D', '', trim($row['Dimension.SITE_NAME'])));
+                $host = GamSiteHostnames::normalize($row['Dimension.SITE_NAME']);
                 $identity = $day.'|'.$host;
                 if (isset($seen[$identity])) throw new RuntimeException('DUPLICATE_CSV_ROW');
                 $seen[$identity] = true;
@@ -139,8 +137,9 @@ final class GamHistoricalCorrectionReport
                 $metrics['unfilled_impressions'] = null;
                 // Validate every row before excluding other Sites. Missing
                 // exact-site days must remain absent, never fabricated zeroes.
-                if ($host !== $context['hostname']) { $excluded++; continue; }
-                $days[$day] = $metrics;
+                if (! GamSiteHostnames::matches($host, $context['hostname'], $day, $context['exact_only_windows'] ?? [[$context['from'], $context['to']]])) { $excluded++; continue; }
+                $days[$day] = GamSiteHostnames::add($days[$day] ?? [], $metrics);
+                $days[$day]['gross_revenue_minor'] = GamRevenueComparisonCsv::minor($days[$day]['revenue_micros']);
             }
         } finally {
             fclose($stream);

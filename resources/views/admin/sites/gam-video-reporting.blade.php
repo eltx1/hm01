@@ -42,7 +42,7 @@
         <label>Video ad unit<input class="hm-input" name="video_ad_unit" list="gam-video-unit-options" value="{{ old('video_ad_unit', $videoBinding?->ad_unit_id) }}" placeholder="Search by name, code or ID" autocomplete="off" maxlength="255" required aria-describedby="gam-video-unit-help"></label>
         <datalist id="gam-video-unit-options"></datalist><small id="gam-video-unit-help" data-unit-feedback aria-live="polite">Select a search result or enter the exact name, code or ID.</small>
         @error('video_ad_unit')<p role="alert">{{ $message }}</p>@enderror
-        <p class="muted">Video revenue and impressions use Ad Exchange for this exact hostname and selected unit, excluding child units. Original Unfilled covers the selected ad unit across all sites and is not added to main Unfilled. Video earnings use the dated publisher revenue share and are included in financial totals. Connecting starts forward only; historical financial corrections require separate review.</p>
+        <p class="muted">Video revenue and impressions use Ad Exchange for the registered hostname and its www variant on the selected unit, respecting separate existing website claims, excluding child units. Original Unfilled covers the selected ad unit across all sites and is not added to main Unfilled. Video earnings use the dated publisher revenue share and are included in financial totals. Connecting starts forward only; historical financial corrections require separate review.</p>
         <button class="hm-button-primary">{{ $videoBinding ? 'Update Video connection' : 'Enable Video reporting' }}</button>
     </form>
     @else<p class="muted">Connect an Ad Manager account above to enable optional Video reports.</p>@endif
