@@ -20,6 +20,15 @@ final class GamOfficialSoapTransport implements GamSoapTransportInterface
 {
     private ?int $soapTimeoutSeconds = null;
 
+    private bool $siteApproval = false;
+
+    public function forSiteApproval(): self
+    {
+        $transport = $this->withTimeout(15);
+        $transport->siteApproval = true;
+        return $transport;
+    }
+
     private ?array $credentialMaterial = null;
 
     public function withCredentialMaterial(array $material): self
@@ -49,7 +58,7 @@ final class GamOfficialSoapTransport implements GamSoapTransportInterface
         if ($connection->is_reporting_only && ! in_array($service.'.'.$method, [
             'NetworkService.getAllNetworks', 'NetworkService.getCurrentNetwork', 'InventoryService.getAdUnitsByStatement',
             'ReportService.runReportJob', 'ReportService.getReportJobStatus', 'ReportService.getReportDownloadUrlWithOptions',
-        ], true)) {
+        ], true) && !($this->siteApproval && in_array($service.'.'.$method, [...GamApprovalInventory::READS, ...GamApprovalInventory::WRITES], true))) {
             throw new GamTransportException('This account is connected for website reports only.', 'REPORTING_ONLY_ACCOUNT');
         }
         if (! extension_loaded('soap')) {

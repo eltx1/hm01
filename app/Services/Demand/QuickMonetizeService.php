@@ -213,7 +213,7 @@ final class QuickMonetizeService
     }
 
     /** @return array{account:DemandAccount,placement:Placement,placements:array<int,Placement>} */
-    public function activate(Site $site, DemandNetwork $network, User $actor, string $tag, ?Placement $existingPlacement = null, ?string $preset = null, ?string $placementName = null, string $inputKind = 'AUTO', ?string $videoMasterSize = null, ?string $videoAdFormat = null): array
+    public function activate(Site $site, DemandNetwork $network, User $actor, string $tag, ?Placement $existingPlacement = null, ?string $preset = null, ?string $placementName = null, string $inputKind = 'AUTO', ?string $videoMasterSize = null, ?string $videoAdFormat = null, bool $preparingApproval = false): array
     {
         $tag = trim($tag);
         $inputKind = strtoupper(trim($inputKind));
@@ -286,7 +286,7 @@ final class QuickMonetizeService
         if (count($isolationOrigins) > 20) throw ValidationException::withMessages(['tag' => 'Quick Monetize supports at most 20 distinct provider resource origins per tag. Use Advanced setup for more complex provider tags.']);
         if ($existingPlacement) $this->assertPlacementReady($site, $existingPlacement);
 
-        return DB::transaction(function () use ($site, $network, $actor, $tag, $vast, $adUnitPath, $scriptOrigins, $resourceOrigins, $isolationOrigins, $existingPlacement, $preset, $placementName, $videoMasterSize, $videoAdFormat, $gamVideoPath): array {
+        return DB::transaction(function () use ($site, $network, $actor, $tag, $vast, $adUnitPath, $scriptOrigins, $resourceOrigins, $isolationOrigins, $existingPlacement, $preset, $placementName, $videoMasterSize, $videoAdFormat, $gamVideoPath, $preparingApproval): array {
             $bundle = ($existingPlacement === null && $preset === 'responsive_display')
                 || data_get($existingPlacement?->metadata, 'responsive_bundle') === 'v1';
             $placement = $existingPlacement;
@@ -399,14 +399,16 @@ final class QuickMonetizeService
                 if (! in_array($actualMode, ['STRUCTURED', 'ISOLATED_IFRAME'], true) || $actualMode !== $reviewMode || (data_get($connectorReview, 'recipe.provider') === 'GOOGLE_GPT' && $actualMode !== 'STRUCTURED')) throw ValidationException::withMessages(['tag' => 'Quick Monetize could not create the reviewed trusted runtime recipe. No changes were published.']);
             }
 
-            $finalConfig = $this->siteConfigurationBuilder->build($site->fresh(), ConfigEnvironment::Production, 0);
+            $previewSite = $site->fresh();
+            if ($preparingApproval) $previewSite->status = \App\Enums\SiteStatus::Active;
+            $finalConfig = $this->siteConfigurationBuilder->build($previewSite, ConfigEnvironment::Production, 0);
             foreach ($placements as $placement) {
                 $finalPlacement = collect((array) ($finalConfig['placements'] ?? []))->first(fn (array $candidate) => ($candidate['code'] ?? null) === $placement->code);
                 $directCandidates = (array) ($finalConfig['directDemand']['placements'][$placement->code]['candidates'] ?? []);
                 if ($directCandidates === [] || ! is_array($finalPlacement)) throw ValidationException::withMessages(['tag' => 'The tag passed parsing but could not produce a deliverable Direct Demand candidate. No changes were published.']);
                 if ((bool) ($finalPlacement['rendererConflict'] ?? false) || ($finalPlacement['renderer'] ?? null) !== 'DIRECT_JS' || ! (bool) ($finalPlacement['enabled'] ?? false)) throw ValidationException::withMessages([$existingPlacement ? 'placement_id' : 'placement_preset' => 'This placement is already owned by another renderer or is not eligible for Direct Demand. Quick Monetize will not replace or double-render it.']);
             }
-            $this->configPublisher->publishActiveProduction($site->fresh(), $actor);
+            if (!$preparingApproval) $this->configPublisher->publishActiveProduction($site->fresh(), $actor);
             return ['account' => $account->refresh(), 'placement' => $placements[0]->refresh()->load(['sizes', 'adFormat']), 'placements' => $placements];
         });
     }

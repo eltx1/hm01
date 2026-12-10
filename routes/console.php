@@ -75,6 +75,28 @@ Artisan::command('monetization:health-check {--site=}', function (MonetizationHe
 // This atomic single-row heartbeat must not be silenced by an abandoned job mutex.
 Schedule::command('operations:heartbeat scheduler')->everyMinute();
 Schedule::command('static-delivery:process')->everyMinute()->withoutOverlapping(10);
+Artisan::command('gam:check-site-approval', function (\App\Services\Gam\GamApprovalInventory $inventory): int {
+    $connections = \App\Models\GamConnection::withoutGlobalScopes()->whereNull('deleted_at')->where('is_enabled', true)
+        ->where('is_reporting_only', true)->get();
+    $passed = 0;
+    foreach ($connections as $connection) {
+        try {
+            $inventory->prepare($connection, 'horus-approval-check.invalid', dryRun: true);
+            $passed++;
+        } catch (Throwable $exception) {
+            $step = explode(' — ', $exception->getMessage(), 2)[0];
+            $this->error('Read check failed at '.(preg_match('/^[A-Za-z]+Service\.[A-Za-z]+$/D', $step) ? $step : 'inventory validation'));
+        }
+    }
+    $this->line("GAM approval preview: {$passed}/{$connections->count()} connected reporting networks passed");
+    return $connections->isNotEmpty() && $passed === $connections->count() ? 0 : 1;
+});
+Artisan::command('gam:process-site-approvals', function (\App\Services\Sites\SiteGamApprovalService $service): void {
+    $pending = \App\Models\SiteGamApproval::whereIn('status', ['QUEUED', 'RUNNING'])
+        ->where('next_attempt_at', '<=', now())->orderBy('next_attempt_at')->limit(5)->get();
+    foreach ($pending as $approval) $service->process($approval);
+});
+Schedule::command('gam:process-site-approvals')->everyMinute()->withoutOverlapping(20)->runInBackground();
 Schedule::command('adtech:probe')->everyFifteenMinutes()->withoutOverlapping(10);
 Schedule::command('monetization:health-check')->everyFifteenMinutes()->withoutOverlapping(10);
 Schedule::command('supply-chain:check')->dailyAt('03:20')->withoutOverlapping(30);

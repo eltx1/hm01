@@ -151,6 +151,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ steps.proof.outputs.release_sha }}
+          fetch-depth: 2
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -195,6 +196,18 @@ jobs:
             "curl --noproxy '*' --resolve app.horusmedia.net:443:127.0.0.1 -k -sS -o /dev/null -w '%{http_code}' https://app.horusmedia.net/up")"
           [[ "$origin_status" == '200' ]]
           echo "Direct origin health: HTTP $origin_status"
+
+      - name: Check GAM site approval on connected reporting networks
+        continue-on-error: true
+        shell: bash
+        env:
+          HOST: ${{ secrets.HORUS_PRODUCTION_HOST }}
+          USER: ${{ secrets.HORUS_PRODUCTION_SSH_USER }}
+          RELEASE_SHA: ${{ steps.proof.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet HEAD^ HEAD -- app/Services/Gam/GamApprovalInventory.php app/Services/Sites/SiteGamApprovalService.php; then exit 0; fi
+          ssh -p "$SSH_PORT" "$USER@$HOST" "cd '$REMOTE_HOME/releases/$RELEASE_SHA' && /usr/bin/php8.4 artisan gam:check-site-approval"
 
       - name: Wait for exact production static snapshot convergence
         id: snapshot

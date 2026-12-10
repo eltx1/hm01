@@ -1,4 +1,9 @@
 {
+    "Google Ad Manager network": "شبكة Google Ad Manager",
+    "Choose a network or manual approval": "اختر شبكة أو الموافقة اليدوية",
+    "Manual approval": "موافقة يدوية",
+    "at setup": "وقت الإعداد",
+    "GAM setup queued. Refresh this page to see progress.": "تمت جدولة إعداد Google Ad Manager. حدّث الصفحة لمتابعة التقدم.",
     "(all sites)": "(كل المواقع)",
     ":channel website reporting has imported data": "وصلت بيانات تقارير المواقع (:channel)",
     ":channel website reporting is awaiting data": "تقارير المواقع (:channel) في انتظار البيانات",
