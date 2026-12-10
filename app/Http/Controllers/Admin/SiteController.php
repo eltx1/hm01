@@ -12,7 +12,8 @@ use App\Models\ServingModeChange;
 use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\SiteNote;
-use App\Models\SiteReview;
+use App\Models\SiteGamApproval;
+use App\Services\Sites\SiteGamApprovalService;
 use App\Services\Audit\AuditRecorder;
 use App\Services\Gam\GamReportingGoogleApp;
 use App\Services\Inventory\SiteConfigPublisher;
@@ -81,6 +82,7 @@ class SiteController extends Controller
         return view('publisher.sites.show', [
             'site' => $site,
             'internal' => true,
+            'gamApproval' => SiteGamApproval::find($site->id),
             'publicationSummary' => app(\App\Services\Sites\SitePublicationSummary::class)->forSite($site),
             'observationSummary' => app(\App\Services\Sites\RecaptchaObservationSummary::class)->forSite($site),
             'todayReport' => $request->user()->hasPermission('reporting.admin.view')
@@ -102,12 +104,22 @@ class SiteController extends Controller
 
     public function approve(Request $request, Site $site, SiteLifecycleService $lifecycle, SiteAdsTxtInstallationService $adsTxt): RedirectResponse
     {
-        $data = $request->validate(['publisher_message' => ['nullable', 'string', 'max:5000'], 'internal_reason' => ['nullable', 'string', 'max:5000']]);
+        if ($request->input('gam_connection_id') === 'manual') $request->merge(['gam_connection_id' => null]);
+        $data = $request->validate(['gam_connection_id' => ['nullable', 'ulid'], 'publisher_message' => ['nullable', 'string', 'max:5000'], 'internal_reason' => ['nullable', 'string', 'max:5000']]);
         if ($failure = $adsTxt->primaryVerificationFailure($site, $request->user())) {
             return back()->withErrors(['approval' => $failure]);
         }
 
+        if (!empty($data['gam_connection_id'])) {
+            app(SiteGamApprovalService::class)->enqueue($site, $request->user(), $data['gam_connection_id'], $data);
+            return back()->with('status', 'GAM setup queued. Refresh this page to see progress.');
+        }
+
         DB::transaction(function () use ($site, $request, $data, $lifecycle): void {
+            $site = Site::query()->lockForUpdate()->findOrFail($site->id);
+            if (SiteGamApproval::whereKey($site->id)->whereIn('status', ['QUEUED', 'RUNNING'])->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['approval' => 'GAM approval is already running.']);
+            }
             $reason = $data['internal_reason'] ?? 'Approved by Horus Media.';
             $lifecycle->transition($site, SiteStatus::Approved, $request->user(), $reason, notify: false);
             $lifecycle->transition($site->refresh(), SiteStatus::Active, $request->user(), 'Activated automatically with website approval.');
@@ -275,7 +287,6 @@ class SiteController extends Controller
 
     private function review(Site $site, Request $request, string $decision, array $data): void
     {
-        $review = $site->reviews()->where('decision', 'PENDING')->latest()->first() ?? new SiteReview(['organization_id' => $site->organization_id, 'site_id' => $site->id, 'submitted_at' => $site->submitted_at]);
-        $review->fill(['reviewer_id' => $request->user()->id, 'decision' => $decision, 'publisher_message' => $data['publisher_message'] ?? null, 'internal_reason' => $data['internal_reason'] ?? null, 'reviewed_at' => now()])->save();
+        SiteGamApprovalService::review($site, $request->user(), $data, $decision);
     }
 }

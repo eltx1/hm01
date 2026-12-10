@@ -18,6 +18,12 @@ final class GamConnectionResolver
                 ->where('is_enabled', true)
                 ->first();
 
+            // Website approval can explicitly select a reporting credential for its ad paths.
+            // Never route operations for that site into another network's primary connection.
+            if (!$explicit && \App\Models\SiteGamApproval::whereKey($site->id)->where('gam_connection_id', $site->gam_connection_id)->exists()) {
+                return null;
+            }
+
             if ($explicit) {
                 return $explicit;
             }

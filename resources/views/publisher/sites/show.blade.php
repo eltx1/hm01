@@ -120,6 +120,9 @@
     </article>
     <article>
         <h2>{{ __('Decision and lifecycle actions') }}</h2>
+        @if(($gamApproval->status ?? '') === 'COMPLETE')
+            <p>Google Ad Manager {{ $gamApproval->network_code }} · {{ $gamApproval->inventory['site_url'] }} · {{ $gamApproval->inventory['site_status'] }} {{ __('at setup') }}</p>
+        @endif
         @if(auth()->user()->hasPermission('sites.review'))
             @if($site->status === \App\Enums\SiteStatus::Draft && auth()->user()->hasRole(\App\Enums\RoleName::SuperAdmin->value))
                 <form method="POST" action="{{ route('admin.sites.force-activate', $site) }}" class="form-stack danger-zone">
@@ -130,7 +133,26 @@
                     <button class="hm-button-danger">{{ __('Force Approve & Activate') }}</button>
                 </form>
             @elseif($site->status === \App\Enums\SiteStatus::PendingReview)
-                <form method="POST" action="{{ route('admin.sites.approve', $site) }}" class="form-stack">@csrf<label>{{ __('Publisher message') }}<textarea class="hm-input" name="publisher_message"></textarea></label><label>{{ __('Internal reason') }}<textarea class="hm-input" name="internal_reason"></textarea></label><p class="muted">{{ __('One action approves the website, activates serving, and publishes Production configuration.') }}</p><button class="hm-button-primary">{{ __('Approve & activate website') }}</button></form>
+                @if($gamApproval ?? null)
+                    <p role="status">GAM {{ $gamApproval->network_code }} · {{ $gamApproval->status }} @if($gamApproval->error) — {{ $gamApproval->error }} @endif</p>
+                @endif
+                <form method="POST" action="{{ route('admin.sites.approve', $site) }}" class="form-stack">
+                    @csrf
+                    @if(\App\Services\Sites\SiteGamApprovalService::authorized(auth()->user()) && $reportingGamConnections->isNotEmpty())
+                        <label>{{ __('Google Ad Manager network') }}
+                            <select class="hm-input" name="gam_connection_id" required>
+                                <option value="" disabled @selected(empty($gamApproval) && !old('gam_connection_id'))>{{ __('Choose a network or manual approval') }}</option>
+                                <option value="manual">{{ __('Manual approval') }}</option>
+                                @foreach($reportingGamConnections as $network)
+                                    <option value="{{ $network->id }}" @selected(old('gam_connection_id', $gamApproval->gam_connection_id ?? null) === $network->id)>{{ $network->name }} · {{ $network->network_code }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
+                    <label>{{ __('Publisher message') }}<textarea class="hm-input" name="publisher_message"></textarea></label>
+                    <label>{{ __('Internal reason') }}<textarea class="hm-input" name="internal_reason"></textarea></label>
+                    <button class="hm-button-primary">{{ __('Approve & activate website') }}</button>
+                </form>
                 <form method="POST" action="{{ route('admin.sites.reject', $site) }}" class="form-stack danger-zone">@csrf<label>{{ __('Publisher explanation') }}<textarea class="hm-input" name="publisher_message" required></textarea></label><label>{{ __('Internal reason') }}<textarea class="hm-input" name="internal_reason" required></textarea></label><button class="hm-button-danger">{{ __('Reject website') }}</button></form>
             @elseif($site->status === \App\Enums\SiteStatus::Approved)
                 <form method="POST" action="{{ route('admin.sites.activate', $site) }}" class="inline-form">@csrf<input class="hm-input" name="reason" aria-label="{{ __('Activation note') }}" placeholder="{{ __('Activation note') }}"><button class="hm-button-primary">{{ __('Activate legacy approved website') }}</button></form>

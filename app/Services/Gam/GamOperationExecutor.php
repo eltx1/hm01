@@ -29,7 +29,8 @@ final class GamOperationExecutor
         array $options = [],
     ): GamResult {
         $isWrite = (bool) ($options['write'] ?? false);
-        if ($connection->is_reporting_only && $isWrite) {
+        if ($connection->is_reporting_only && $isWrite && !($operationName === 'site.approval.'.$method
+            && in_array($service.'.'.$method, GamApprovalInventory::WRITES, true))) {
             return GamResult::failure('PERMISSION', 'REPORTING_ONLY_ACCOUNT', 'This account is connected for website reports only.');
         }
         $dryRun = (bool) ($options['dry_run'] ?? $connection->dry_run_default ?? config('gam.dry_run_default', true));
