@@ -88,7 +88,9 @@ class SiteGamApprovalTest extends TestCase
 
                         return ['numChanges' => 1];
                     case 'getAdUnitSizesByStatement':
-                        return [['environmentType' => 'BROWSER', 'size' => ['width' => 300, 'height' => 250]],
+                        return [['environmentType' => 'BROWSER', 'size' => ['width' => -1, 'height' => -1]],
+                            ['environmentType' => 'BROWSER', 'size' => ['width' => 300, 'height' => 250]],
+                            ['environmentType' => 'VIDEO_PLAYER', 'size' => ['width' => 0, 'height' => -1]],
                             ['environmentType' => 'VIDEO_PLAYER', 'size' => ['width' => 640, 'height' => 480]]];
                     case 'getAdUnitsByStatement':
                         $id = $payload['filterStatement']['values'][0]['value']['value'] ?? null;
@@ -137,6 +139,8 @@ class SiteGamApprovalTest extends TestCase
         if ($host === 'publisher.co.uk') array_unshift($expected, 'createSites');
         $this->assertSame($expected, $transport->writes);
         $this->assertTrue($transport->units[1]['isFluid'] && $transport->units[1]['isInterstitial']);
+        $this->assertSame([300, 1], array_column(array_column($transport->units[1]['adUnitSizes'], 'size'), 'width'));
+        $this->assertCount(1, $transport->units[2]['adUnitSizes']);
         $this->assertSame('VIDEO_PLAYER', $transport->units[2]['adUnitSizes'][0]['environmentType']);
         $payload = $site->configVersions()->latest('version')->firstOrFail()->payload;
         $this->assertSame((string) $gam->network_code, (string) $payload['gamNetworkCode']);
