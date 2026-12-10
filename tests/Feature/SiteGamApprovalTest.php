@@ -29,7 +29,9 @@ class SiteGamApprovalTest extends TestCase
 {
     use InteractsWithGam, InteractsWithIdentity, InteractsWithPublisherSites, RefreshDatabase;
 
-    public function test_selected_reporting_connection_is_used_for_inventory_ads_and_reports_across_retry(): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['publisher.co.uk'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['news.publisher.co.uk'])]
+    public function test_selected_reporting_connection_is_used_for_inventory_ads_and_reports_across_retry(string $host): void
     {
         $this->app->instance(PublicProviderOriginValidator::class, new class extends PublicProviderOriginValidator
         {
@@ -43,7 +45,7 @@ class SiteGamApprovalTest extends TestCase
         $admin = $this->makeUser($this->makeOrganization(OrganizationType::HorusMedia), RoleName::SuperAdmin);
         $owner = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
         $publisher = $this->makePublisherFor($owner, ['business_domain' => 'publisher.example']);
-        $site = $this->makeSiteFor($publisher, $owner, ['primary_domain' => 'news.publisher.co.uk']);
+        $site = $this->makeSiteFor($publisher, $owner, ['primary_domain' => $host]);
         $site->update(['status' => SiteStatus::PendingReview]);
         app(HorusSellerIdentityService::class)->ensureForSite($site, $owner);
         $bundle = app(SiteAdsTxtInstallationService::class)->bundle($site->fresh());
@@ -62,6 +64,8 @@ class SiteGamApprovalTest extends TestCase
 
             public bool $submitted = false;
 
+            public bool $existingSite = true;
+
             public function call(GamConnection $connection, string $service, string $method, array $payload = []): array
             {
                 $this->connections[] = $connection->id;
@@ -73,7 +77,11 @@ class SiteGamApprovalTest extends TestCase
                     case 'getCurrentNetwork':
                         return ['effectiveRootAdUnitId' => '1', 'networkCode' => $connection->network_code, 'currencyCode' => 'USD', 'timeZone' => 'UTC'];
                     case 'getSitesByStatement':
-                        return ['results' => str_contains($query, "'publisher.co.uk'") ? [['id' => '22', 'url' => 'publisher.co.uk', 'approvalStatus' => $this->submitted ? 'UNCHECKED' : 'DRAFT']] : []];
+                        return ['results' => $this->existingSite && str_contains($query, "'publisher.co.uk'") ? [['id' => '22', 'url' => 'publisher.co.uk', 'approvalStatus' => $this->submitted ? 'UNCHECKED' : 'DRAFT']] : []];
+                    case 'createSites':
+                        $this->existingSite = true;
+                        $this->writes[] = $method;
+                        return ['id' => '22', 'url' => $payload['sites'][0]['url'], 'approvalStatus' => 'DRAFT'];
                     case 'performSiteAction':
                         $this->writes[] = $method;
                         $this->submitted = true;
@@ -99,12 +107,15 @@ class SiteGamApprovalTest extends TestCase
                 }
             }
         };
+        $transport->existingSite = $host !== 'publisher.co.uk';
         $this->app->instance(GamSoapTransportInterface::class, $transport);
         $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
         $dry = app(GamApprovalInventory::class)->prepare($gam, $site->primary_domain, true);
         $this->assertSame('0', $dry['display']['id']);
         $this->assertSame([], $transport->writes);
         $this->post(route('admin.sites.approve', $site), ['gam_connection_id' => $gam->id])->assertSessionHasNoErrors();
+        $this->post(route('admin.sites.approve', $site), ['gam_connection_id' => $gam->id])->assertSessionHasNoErrors();
+        $this->assertSame(1, SiteGamApproval::count());
         $this->artisan('gam:process-site-approvals')->assertSuccessful();
         $job = SiteGamApproval::findOrFail($site->id);
         $this->assertStringContainsString('video write', $job->error ?? '');
@@ -122,7 +133,9 @@ class SiteGamApprovalTest extends TestCase
         $this->assertSame($gam->id, $site->currentGamReportBinding->gam_connection_id);
         $this->assertSame($gam->id, $site->currentGamVideoReportBinding->gam_connection_id);
         $this->assertSame([$gam->id], array_values(array_unique($transport->connections)));
-        $this->assertSame(['performSiteAction', 'publisher.co.uk', 'news.publisher.co.uk-display', 'news.publisher.co.uk-video'], $transport->writes);
+        $expected = ['performSiteAction', 'publisher.co.uk', $host.'-display', $host.'-video'];
+        if ($host === 'publisher.co.uk') array_unshift($expected, 'createSites');
+        $this->assertSame($expected, $transport->writes);
         $this->assertTrue($transport->units[1]['isFluid'] && $transport->units[1]['isInterstitial']);
         $this->assertSame('VIDEO_PLAYER', $transport->units[2]['adUnitSizes'][0]['environmentType']);
         $payload = $site->configVersions()->latest('version')->firstOrFail()->payload;

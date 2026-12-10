@@ -112,7 +112,7 @@ class SiteController extends Controller
 
         if (!empty($data['gam_connection_id'])) {
             app(SiteGamApprovalService::class)->enqueue($site, $request->user(), $data['gam_connection_id'], $data);
-            return back()->with('status', 'GAM setup queued. Refresh this page to see progress.');
+            return back()->with('status', __('GAM setup queued. Refresh this page to see progress.'));
         }
 
         DB::transaction(function () use ($site, $request, $data, $lifecycle): void {
