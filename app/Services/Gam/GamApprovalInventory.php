@@ -57,7 +57,7 @@ final class GamApprovalInventory
         $catalog = ['BROWSER' => [], 'VIDEO_PLAYER' => []];
         foreach ($sizes as $row) {
             $env = $row['environmentType'] ?? '';
-            if (! isset($catalog[$env]) || empty($row['size']['width']) || empty($row['size']['height']) || ! empty($row['isAudio'])) {
+            if (! isset($catalog[$env]) || ! $this->hasWritableSize($row) || ! empty($row['isAudio'])) {
                 continue;
             }
             $size = array_intersect_key($row['size'], array_flip(['width', 'height', 'isAspectRatio']));
@@ -107,7 +107,7 @@ final class GamApprovalInventory
                 throw new RuntimeException('Existing GAM ad unit is not active: '.$code);
             }
             if ($attributes) {
-                $current = collect($unit['adUnitSizes'] ?? []);
+                $current = collect($unit['adUnitSizes'] ?? [])->filter(fn ($row) => $this->hasWritableSize($row));
                 $missing = collect($attributes['adUnitSizes'])->reject(fn ($wanted) => $current->contains(fn ($have) => $have['environmentType'] === $wanted['environmentType']
                     && $have['size']['width'] === $wanted['size']['width'] && $have['size']['height'] === $wanted['size']['height']
                     && (bool) ($have['size']['isAspectRatio'] ?? false) === (bool) ($wanted['size']['isAspectRatio'] ?? false)));
@@ -129,6 +129,12 @@ final class GamApprovalInventory
         }
 
         return $unit;
+    }
+
+    private function hasWritableSize(array $row): bool
+    {
+        // GAM also returns special formats as sentinel dimensions. Only flags encode them on writes.
+        return ($row['size']['width'] ?? 0) > 0 && ($row['size']['height'] ?? 0) > 0;
     }
 
     private function id(array $object): string
