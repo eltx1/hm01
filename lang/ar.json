@@ -836,5 +836,10 @@
     "vs previous period": "مقارنة بالفترة السابقة",
     "· optional": "· اختياري",
     "العربية": "العربية",
-    "← Back to reports": "→ العودة إلى التقارير"
+    "← Back to reports": "→ العودة إلى التقارير",
+    "Copy tags": "نسخ الأكواد",
+    "Copied — ready to paste": "تم النسخ — جاهزة للصق",
+    "one message for the publisher": "رسالة واحدة للناشر",
+    "{0} Loader only, no active ad codes yet|{1} Loader + 1 active ad code|[2,*] Loader + :count active ad codes": "{0} كود الربط فقط، لا توجد أكواد إعلانات مفعّلة بعد|{1} كود الربط + كود إعلان مفعّل واحد|[2,*] كود الربط + :count أكواد إعلانات مفعّلة",
+    "{1} 1 automatic ad|[2,*] :count automatic ads": "{1} إعلان تلقائي واحد|[2,*] :count إعلانات تلقائية"
 }

@@ -1134,3 +1134,7 @@ article > :is(.table-wrap, .table-scroll):last-child { margin-bottom: 0; }
 @media (max-width: 760px) {
     [dir="rtl"] .has-bottom-nav .hm-whatsapp-contact { right: auto; left: calc(14px + env(safe-area-inset-left, 0px)); }
 }
+
+/* Copy every installation code for a website as one publisher message */
+.site-tags-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-block: .75rem; }
+.site-tags-copy .muted { overflow-wrap: anywhere; }

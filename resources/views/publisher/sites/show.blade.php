@@ -60,6 +60,7 @@
         <h2>{{ __('One permanent loader') }}</h2>
         <p class="muted">{{ __('Install this once in your site-wide template so it loads on every page. It never needs to change when serving or demand settings change.') }}</p>
         <code class="installation-code">{{ $site->installationCode() }}</code>
+        <x-site-tags-copy :site="$site" />
         <dl><dt>{{ __('Serving mode') }}</dt><dd>{{ $site->serving_mode->value }}</dd><dt>{{ __('Revenue share') }}</dt><dd>{{ $site->default_revenue_share_percent }}%</dd><dt>{{ __('Immediate pause') }}</dt><dd>{{ $site->siteConfig?->immediate_pause ? 'Enabled' : 'Disabled' }}</dd></dl>
     </article>
     <article>
