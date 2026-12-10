@@ -79,13 +79,20 @@ Artisan::command('gam:check-site-approval', function (\App\Services\Gam\GamAppro
     $connections = \App\Models\GamConnection::withoutGlobalScopes()->whereNull('deleted_at')->where('is_enabled', true)
         ->where('is_reporting_only', true)->get();
     $passed = 0;
-    foreach ($connections as $connection) {
+    foreach ($connections->values() as $index => $connection) {
+        $label = 'Network #'.($index + 1);
         try {
-            $inventory->prepare($connection, 'horus-approval-check.invalid', dryRun: true);
+            $preview = $inventory->prepare($connection, 'horus-approval-check.invalid', dryRun: true);
             $passed++;
+            // Reads cannot prove write access, but the Google user's role shows whether writes are expected to pass.
+            if ($preview['access']['administrator'] ?? false) {
+                $this->line($label.': Google user role Administrator; site and ad unit writes are expected to pass');
+            } else {
+                $this->warn($label.": Google user role '".($preview['access']['role'] ?? 'unknown')."' is not Administrator; Google may refuse creating sites or ad units");
+            }
         } catch (Throwable $exception) {
             $step = explode(' — ', $exception->getMessage(), 2)[0];
-            $this->error('Read check failed at '.(preg_match('/^[A-Za-z]+Service\.[A-Za-z]+$/D', $step) ? $step : 'inventory validation'));
+            $this->error($label.': read check failed at '.(preg_match('/^[A-Za-z]+Service\.[A-Za-z]+$/D', $step) ? $step : 'inventory validation'));
         }
     }
     $this->line("GAM approval preview: {$passed}/{$connections->count()} connected reporting networks passed");

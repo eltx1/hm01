@@ -82,7 +82,7 @@ class SiteController extends Controller
         return view('publisher.sites.show', [
             'site' => $site,
             'internal' => true,
-            'gamApproval' => SiteGamApproval::find($site->id),
+            'gamApproval' => SiteGamApproval::with('urlsConfirmer')->find($site->id),
             'publicationSummary' => app(\App\Services\Sites\SitePublicationSummary::class)->forSite($site),
             'observationSummary' => app(\App\Services\Sites\RecaptchaObservationSummary::class)->forSite($site),
             'todayReport' => $request->user()->hasPermission('reporting.admin.view')
@@ -100,6 +100,19 @@ class SiteController extends Controller
                 ? AuditLog::query()->where('organization_id', $site->organization_id)->where('auditable_id', $site->id)->latest()->limit(30)->get()
                 : collect(),
         ]);
+    }
+
+    public function gamApproval(Site $site): \Illuminate\Contracts\View\View
+    {
+        return view('admin.sites.partials.gam-approval-progress', ['site' => $site, 'gamApproval' => SiteGamApproval::with('urlsConfirmer')->findOrFail($site->id)]);
+    }
+
+    public function confirmGamUrls(Request $request, Site $site, SiteGamApprovalService $approvals): RedirectResponse
+    {
+        $data = $request->validate(['done' => ['required', 'boolean']]);
+        $approvals->confirmUrls($site, $request->user(), (bool) $data['done']);
+
+        return back()->with('status', $data['done'] ? __('GAM URLs marked as done.') : __('GAM URLs task reopened.'));
     }
 
     public function approve(Request $request, Site $site, SiteLifecycleService $lifecycle, SiteAdsTxtInstallationService $adsTxt): RedirectResponse
