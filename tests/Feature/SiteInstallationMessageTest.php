@@ -80,8 +80,24 @@ class SiteInstallationMessageTest extends TestCase
         sort($sorted);
         $this->assertSame($sorted, $order);
         $this->assertStringEndsWith('Horus Media Team', $text);
-        $this->assertStringStartsWith("Hello,\n\nHere are the Horus Media ad codes for news.example, ready to install.", $text);
+        $this->assertStringStartsWith("Hello,\n\nHere are the Horus Media ad codes for your website news.example, ready to install.\n", $text);
+        $this->assertStringContainsString("\nDomain: news.example\n", $text);
+        $this->assertStringContainsString('1) Site loader for news.example (Horus Loader)', $text);
+        $this->assertStringContainsString('• These codes are issued for news.example only.', $text);
         $this->assertDoesNotMatchRegularExpression('/\p{Arabic}/u', $text);
+    }
+
+    public function test_subdomain_site_name_and_authorized_domains_are_named_in_the_message(): void
+    {
+        $site = $this->makeSiteFor($this->site->publisher, $this->owner, ['primary_domain' => 'sport.example-news.com', 'display_name' => 'Example Sport']);
+        $site->domains()->create(['organization_id' => $site->organization_id, 'domain' => 'live.example-news.com', 'is_primary' => false, 'verification_status' => 'PENDING', 'verification_token' => 'token-live']);
+
+        $text = app(SiteInstallationMessage::class)->forSite($site->fresh())['text'];
+
+        $this->assertStringContainsString('ad codes for your website sport.example-news.com, ready to install.', $text);
+        $this->assertStringContainsString("Website: Example Sport\nDomain: sport.example-news.com\nAlso authorized: live.example-news.com\n", $text);
+        $this->assertStringContainsString('Site loader for sport.example-news.com', $text);
+        $this->assertStringContainsString('issued for sport.example-news.com only', $text);
     }
 
     public function test_message_without_active_ads_still_sends_the_loader_with_a_clear_note(): void

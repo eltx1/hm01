@@ -31,13 +31,24 @@ final class SiteInstallationMessage
         $automatic = $rest->filter(fn (Placement $p) => $this->autoMounted($p))->sortBy('sort_order')->values();
         $manual = $rest->reject(fn (Placement $p) => $this->autoMounted($p))->sortBy(['sort_order', 'created_at'])->values();
 
+        $domain = $site->primary_domain;
+        $name = trim((string) $site->display_name);
+        $others = $site->domains()->where('domain', '!=', $domain)->orderBy('domain')->pluck('domain')->all();
         $lines = [
             'Hello,',
             '',
-            'Here are the '.$this->brand().' ad codes for '.$site->primary_domain.', ready to install.',
+            'Here are the '.$this->brand().' ad codes for your website '.$domain.', ready to install.',
+            '',
         ];
+        if ($name !== '' && strcasecmp($name, $domain) !== 0) {
+            $lines[] = 'Website: '.$name;
+        }
+        $lines[] = 'Domain: '.$domain;
+        if ($others !== []) {
+            $lines[] = 'Also authorized: '.implode(', ', $others);
+        }
         $section = 0;
-        $this->section($lines, ++$section, 'Site loader (Horus Loader) — install once', [
+        $this->section($lines, ++$section, 'Site loader for '.$domain.' (Horus Loader) — install once', [
             'Place it inside the <head> tag of your site-wide template so it loads on every page. This code never changes when new ads are enabled.',
         ], [['label' => null, 'code' => $site->installationCode()]]);
 
@@ -78,6 +89,7 @@ final class SiteInstallationMessage
             $lines[] = '';
         }
         $lines[] = 'Important notes:';
+        $lines[] = '• These codes are issued for '.$domain.' only. Do not use them on any other website.';
         $lines[] = '• Add the loader only once per page, and do not place any code inside an iframe.';
         $lines[] = '• Copy the codes exactly as they are, without changes.';
         $lines[] = '• Ads start appearing right after installation, subject to ad availability.';
