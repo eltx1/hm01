@@ -74,12 +74,14 @@ class SiteInstallationMessageTest extends TestCase
 
         $order = array_map(fn (string $needle) => mb_strpos($text, $needle), [
             $this->site->installationCode(), $responsive->first()->installationCode(), $responsive->last()->installationCode(),
-            $video->installationCode(), $manual->installationCode(), 'Bottom Edge Anchor', 'ملاحظات مهمة',
+            $video->installationCode(), $manual->installationCode(), 'Bottom Edge Anchor', 'Important notes',
         ]);
         $sorted = $order;
         sort($sorted);
         $this->assertSame($sorted, $order);
-        $this->assertStringEndsWith('فريق Horus Media', $text);
+        $this->assertStringEndsWith('Horus Media Team', $text);
+        $this->assertStringStartsWith("Hello,\n\nHere are the Horus Media ad codes for news.example, ready to install.", $text);
+        $this->assertDoesNotMatchRegularExpression('/\p{Arabic}/u', $text);
     }
 
     public function test_message_without_active_ads_still_sends_the_loader_with_a_clear_note(): void
@@ -88,7 +90,7 @@ class SiteInstallationMessageTest extends TestCase
 
         $this->assertSame(0, $message['codes']);
         $this->assertStringContainsString($this->site->installationCode(), $message['text']);
-        $this->assertStringContainsString('لا توجد أكواد إعلانات مفعّلة', $message['text']);
+        $this->assertStringContainsString('There are no active ad codes for this website yet', $message['text']);
         $this->assertStringNotContainsString('Responsive Display', $message['text']);
     }
 

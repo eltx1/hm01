@@ -10,7 +10,7 @@ use App\Support\Branding\BrandIdentityResolver;
 use Illuminate\Support\Collection;
 
 /**
- * One ready-to-send message with every code a publisher installs for a website:
+ * One ready-to-send English message with every code a publisher installs for a website:
  * the permanent loader, then each active placement that needs its own DIV.
  */
 final class SiteInstallationMessage
@@ -32,39 +32,39 @@ final class SiteInstallationMessage
         $manual = $rest->reject(fn (Placement $p) => $this->autoMounted($p))->sortBy(['sort_order', 'created_at'])->values();
 
         $lines = [
-            'مرحبًا،',
+            'Hello,',
             '',
-            'إليك أكواد '.$this->brand().' الخاصة بموقع '.$site->primary_domain.'، جاهزة للتركيب.',
+            'Here are the '.$this->brand().' ad codes for '.$site->primary_domain.', ready to install.',
         ];
         $section = 0;
-        $this->section($lines, ++$section, 'كود الربط (Horus Loader) — مرة واحدة فقط', [
-            'ضعه داخل وسم <head> في القالب الرئيسي للموقع حتى يظهر في جميع الصفحات. هذا الكود ثابت ولا يتغير عند تفعيل إعلانات جديدة.',
+        $this->section($lines, ++$section, 'Site loader (Horus Loader) — install once', [
+            'Place it inside the <head> tag of your site-wide template so it loads on every page. This code never changes when new ads are enabled.',
         ], [['label' => null, 'code' => $site->installationCode()]]);
 
         if ($responsive->isNotEmpty()) {
-            $this->section($lines, ++$section, 'إعلانات Responsive Display ('.$this->count($responsive->count()).')', [
-                'ضع كل كود داخل <body> في المكان الذي تريد ظهور الإعلان فيه، مثل أعلى المقال أو بين الفقرات أو نهاية المقال أو الشريط الجانبي.',
-                'استخدم كل كود مرة واحدة فقط في الصفحة، ويمكنك تركيب بعضها أو جميعها. يتكيّف الإعلان تلقائيًا مع مقاس الشاشة.',
+            $this->section($lines, ++$section, 'Responsive Display ads ('.$this->count($responsive->count()).')', [
+                'Place each code inside the <body> where you want the ad to appear, for example above the article, between paragraphs, at the end of the article or in the sidebar.',
+                'Use each code only once per page. You can install some or all of them. Each ad adapts to the screen size automatically.',
             ], $responsive->map(fn (Placement $p) => ['label' => 'Responsive Display '.data_get($p->metadata, 'responsive_bundle_index'), 'code' => $p->installationCode()])->all());
         }
 
         if ($video->isNotEmpty()) {
-            $this->section($lines, ++$section, 'إعلان الفيديو (Inline → Floating)', [
-                'ضعه داخل محتوى الصفحة حيث تريد أن يبدأ الفيديو، ويفضَّل بعد أول فقرة في المقال أو أسفل العنوان مباشرة.',
-                'يبدأ الفيديو في مكانه، وعندما يتجاوزه الزائر بالتمرير ينتقل إلى أسفل الشاشة كفيديو عائم.',
+            $this->section($lines, ++$section, 'Video ad (Inline → Floating)', [
+                'Place it inside the page content where the video should start, ideally after the first paragraph or right below the headline.',
+                'The video starts in place. Once the visitor scrolls past it, it moves to the lower corner of the screen as a floating player.',
             ], $video->values()->map(fn (Placement $p, int $i) => ['label' => $video->count() > 1 ? 'Video '.($i + 1) : 'Video', 'code' => $p->installationCode()])->all());
         }
 
         if ($manual->isNotEmpty()) {
-            $this->section($lines, ++$section, 'أكواد إعلانات أخرى ('.$this->count($manual->count()).')', [
-                'ضع كل كود داخل <body> في المكان المخصص له، مرة واحدة فقط في الصفحة.',
+            $this->section($lines, ++$section, 'Other ad codes ('.$this->count($manual->count()).')', [
+                'Place each code inside the <body> where the ad should appear, once per page.',
             ], $manual->map(fn (Placement $p) => ['label' => $p->name, 'code' => $p->installationCode()])->all());
         }
 
         if ($automatic->isNotEmpty()) {
             $lines[] = '';
             $lines[] = self::RULE;
-            $lines[] = 'إعلانات تعمل تلقائيًا عبر كود الربط (لا تحتاج أي كود إضافي):';
+            $lines[] = 'Ads that run automatically through the loader (no extra code needed):';
             foreach ($automatic as $placement) {
                 $lines[] = '• '.$this->label($placement);
             }
@@ -74,16 +74,16 @@ final class SiteInstallationMessage
         $lines[] = '';
         $lines[] = self::RULE;
         if ($codes === 0 && $automatic->isEmpty()) {
-            $lines[] = 'لا توجد أكواد إعلانات مفعّلة لهذا الموقع حاليًا، وسنرسلها لك فور تفعيلها دون أي تغيير في كود الربط.';
+            $lines[] = 'There are no active ad codes for this website yet. We will send them as soon as they are enabled, and the loader will not need any change.';
             $lines[] = '';
         }
-        $lines[] = 'ملاحظات مهمة:';
-        $lines[] = '• لا تكرر كود الربط في نفس الصفحة، ولا تضع الأكواد داخل iframe.';
-        $lines[] = '• انسخ الأكواد كما هي دون تعديل.';
-        $lines[] = '• تبدأ الإعلانات في الظهور بعد التركيب مباشرة حسب توفر الإعلانات.';
+        $lines[] = 'Important notes:';
+        $lines[] = '• Add the loader only once per page, and do not place any code inside an iframe.';
+        $lines[] = '• Copy the codes exactly as they are, without changes.';
+        $lines[] = '• Ads start appearing right after installation, subject to ad availability.';
         $lines[] = '';
-        $lines[] = 'مع تحياتنا،';
-        $lines[] = 'فريق '.$this->brand();
+        $lines[] = 'Best regards,';
+        $lines[] = $this->brand().' Team';
 
         return ['text' => implode("\n", $lines), 'codes' => $codes, 'automatic' => $automatic->count()];
     }
@@ -117,12 +117,7 @@ final class SiteInstallationMessage
 
     private function count(int $count): string
     {
-        return match (true) {
-            $count === 1 => 'كود واحد',
-            $count === 2 => 'كودان',
-            $count <= 10 => $count.' أكواد',
-            default => $count.' كودًا',
-        };
+        return $count === 1 ? '1 code' : $count.' codes';
     }
 
     private function brand(): string
