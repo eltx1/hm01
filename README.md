@@ -241,6 +241,7 @@ one change; the sections below list the current references.
 - [GAM setup](docs/GAM_SETUP.md)
 - [Connect GAM reporting accounts](docs/GAM_REPORTING_ACCOUNT_ONBOARDING.md)
 - [Website reporting through a GAM ad unit](docs/GAM_AD_UNIT_REPORTING.md)
+- [Website approval with Google Ad Manager setup](docs/SITE_GAM_APPROVAL.md)
 - [GAM report currency recovery](docs/GAM_REPORT_CURRENCY_RECOVERY.md)
 
 **Compliance and supply chain**
