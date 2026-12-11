@@ -57,18 +57,17 @@ final class GamApprovalInventory
             : 'Role '.($access['role'] ?: 'unknown').': not Administrator, so Google may refuse site and ad unit writes.');
 
         // Google approves the registrable domain; subdomains inherit its ad serving approval.
+        // Google's site review never blocks the setup: Ad Manager inventory, ads and reports
+        // do not depend on it, so a refusal or any review outcome (DISAPPROVED, often left over
+        // from an earlier AdSense review of the domain) is shown and the setup continues.
         $progress('site', 'running', $base);
-        $primary = $this->site($connection, $base) ?? $this->createSite($connection, $base, $dryRun);
-        $status = $this->submitIfNeeded($connection, $primary, $dryRun);
-        if (! in_array($status, [...self::READY, 'SUBMITTED'], true)) {
-            throw new RuntimeException('Google site review requires attention for '.$base.': '.($status ?: 'unknown status'));
-        }
-        $progress('site', 'done', $base.' · '.$status);
-        $inventory = ['access' => $access, 'site_status' => $status, 'site_url' => $primary['url'] ?? $base];
+        $primary = $this->addSite($connection, $base, $dryRun, 'setup continued without Google\'s site review');
+        $progress('site', $primary['state'], $base.' · '.$primary['detail']);
+        $inventory = ['access' => $access, 'site_status' => $primary['status'], 'site_url' => $primary['url']];
 
         if ($host !== $base) {
             $progress('subsite', 'running', $host);
-            $inventory['subsite'] = $this->subsite($connection, $host, $dryRun);
+            $inventory['subsite'] = $this->addSite($connection, $host, $dryRun, 'served under the primary domain approval');
             $progress('subsite', $inventory['subsite']['state'], $host.' · '.$inventory['subsite']['detail']);
         }
 
@@ -156,27 +155,32 @@ final class GamApprovalInventory
     }
 
     /**
-     * Adds the subdomain beside its primary domain. Google lets subdomains inherit the primary
-     * domain's ad serving approval, so a refused subsite never blocks the website setup.
+     * Adds the host to GAM Sites and submits it for review. Google's site review never blocks
+     * the website setup: a refused add, a refused submission or a review status that is not
+     * ready is returned as a warning that says what happens instead ($otherwise).
      *
      * @return array{url:string,state:string,status:?string,detail:string}
      */
-    private function subsite(GamConnection $connection, string $host, bool $dryRun): array
+    private function addSite(GamConnection $connection, string $host, bool $dryRun, string $otherwise): array
     {
         try {
             $site = $this->site($connection, $host) ?? $this->createSite($connection, $host, $dryRun);
         } catch (Throwable $exception) {
             return ['url' => $host, 'state' => 'warning', 'status' => null,
-                'detail' => 'Not added; served under the primary domain approval. Google said: '.mb_substr($exception->getMessage(), 0, 300)];
+                'detail' => 'Not added; '.$otherwise.'. Google said: '.mb_substr($exception->getMessage(), 0, 300)];
         }
         try {
             $status = $this->submitIfNeeded($connection, $site, $dryRun);
         } catch (Throwable $exception) {
-            return ['url' => $host, 'state' => 'warning', 'status' => (string) ($site['approvalStatus'] ?? ''),
-                'detail' => 'Added; submission refused, served under the primary domain approval. Google said: '.mb_substr($exception->getMessage(), 0, 300)];
+            return ['url' => $host, 'state' => 'warning', 'status' => (string) ($site['approvalStatus'] ?? '') ?: null,
+                'detail' => 'Added; submission refused, '.$otherwise.'. Google said: '.mb_substr($exception->getMessage(), 0, 300)];
+        }
+        if (in_array($status, [...self::READY, 'SUBMITTED'], true)) {
+            return ['url' => $host, 'state' => 'done', 'status' => $status, 'detail' => $status];
         }
 
-        return ['url' => $host, 'state' => in_array($status, [...self::READY, 'SUBMITTED'], true) ? 'done' : 'warning', 'status' => $status, 'detail' => $status ?: 'unknown status'];
+        return ['url' => $host, 'state' => 'warning', 'status' => $status ?: null,
+            'detail' => 'Google site review: '.($status ?: 'unknown status').'; '.$otherwise];
     }
 
     private function sizeKey(array $size): string

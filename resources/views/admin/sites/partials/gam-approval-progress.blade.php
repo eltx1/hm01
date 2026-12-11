@@ -13,8 +13,17 @@
             <span class="muted">{{ __('This panel updates by itself.') }}</span>
         @endif
     </p>
-    @if($gamApproval->status === 'FAILED' && $gamApproval->error)
-        <p class="form-error" role="alert">{{ $gamApproval->error }}</p>
+    @if($gamApproval->status === 'FAILED')
+        @if($gamApproval->error)
+            <p class="form-error" role="alert">{{ $gamApproval->error }}</p>
+        @endif
+        @if($site->status === \App\Enums\SiteStatus::PendingReview && auth()->user() && \App\Services\Sites\SiteGamApprovalService::authorized(auth()->user()))
+            <form method="POST" action="{{ route('admin.sites.gam-approval.retry', $site) }}" class="inline-form" data-gam-approval-retry>
+                @csrf
+                <button class="hm-button-primary">{{ __('Retry setup') }}</button>
+                <span class="muted">{{ __('Runs every step again on network :network. Steps that already finished are reused, not duplicated.', ['network' => $gamApproval->network_code]) }}</span>
+            </form>
+        @endif
     @endif
     <ol class="gam-approval-steps">
         @foreach($steps as $key => $step)

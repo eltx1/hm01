@@ -115,6 +115,16 @@ class SiteController extends Controller
         return back()->with('status', $data['done'] ? __('GAM URLs marked as done.') : __('GAM URLs task reopened.'));
     }
 
+    public function retryGamApproval(Request $request, Site $site, SiteGamApprovalService $approvals, SiteAdsTxtInstallationService $adsTxt): RedirectResponse
+    {
+        if ($failure = $adsTxt->primaryVerificationFailure($site, $request->user())) {
+            return back()->withErrors(['approval' => $failure]);
+        }
+        $approvals->retry($site, $request->user());
+
+        return back()->with('status', __('GAM setup queued again. This panel updates by itself.'));
+    }
+
     public function approve(Request $request, Site $site, SiteLifecycleService $lifecycle, SiteAdsTxtInstallationService $adsTxt): RedirectResponse
     {
         if ($request->input('gam_connection_id') === 'manual') $request->merge(['gam_connection_id' => null]);

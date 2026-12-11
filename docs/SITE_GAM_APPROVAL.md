@@ -13,7 +13,7 @@ The selection queues a job (`site_gam_approvals`). The scheduler runs
 | Step | What happens |
 | --- | --- |
 | Google user access | Reads `UserService.getCurrentUser`. Administrator is expected; any other role is shown as a warning because Google may refuse the writes. |
-| Primary domain in Sites | The registrable domain (for `news.example.com` that is `example.com`) is added to **Sites** if missing and submitted for review when it is `DRAFT` or `REQUIRES_REVIEW`. `DISAPPROVED` stops the setup. |
+| Primary domain in Sites | The registrable domain (for `news.example.com` that is `example.com`) is added to **Sites** if missing and submitted for review when it is `DRAFT` or `REQUIRES_REVIEW`. Google's site review never blocks the setup: Ad Manager inventory, ads and reports do not depend on it. A `DISAPPROVED` site (often left over from an earlier AdSense review of the domain), any other status that is not ready, or a refused add or submission shows **Needs attention** with Google's answer, and every later step still runs. |
 | Subdomain | A subdomain is added next to its primary domain and submitted. Google lets subdomains inherit the primary domain's ad serving approval, so if Google refuses the subsite the step shows a warning and setup continues. |
 | Parent ad unit | One unit named after the registrable domain under the network root. Subdomains reuse it. |
 | `<host>-display` | Every standard Google/IAB banner size plus every positive size the network already uses, with the fluid, out-of-page (interstitial) and native flags. |
@@ -37,6 +37,11 @@ records who confirmed it.
 The website page shows each step as Waiting, Running, Done, Needs attention or Failed,
 with Google's message on failures. The panel refreshes itself every few seconds while the
 job is queued or running and reloads the page once the setup finishes.
+
+When the three attempts are used up the job is **Failed**. While the website is still
+pending review, the panel shows **Retry setup**: it queues the job again on the same
+network with the same review notes, after the primary domain ads.txt check passes.
+Steps that already finished in Google are found and reused, not created twice.
 
 ## Post-deploy check
 

@@ -27,6 +27,11 @@ final class FakeGamApprovalTransport implements GamSoapTransportInterface
 
     public bool $failVideo = false;
 
+    public bool $failSiteReads = false;
+
+    /** @var list<string> Site URLs whose review submission Google does not accept. */
+    public array $refuseSubmit = [];
+
     public string $roleName = 'Administrator';
 
     public string $roleId = '-1';
@@ -55,6 +60,9 @@ final class FakeGamApprovalTransport implements GamSoapTransportInterface
             case 'getCurrentUser':
                 return ['id' => '7', 'name' => 'API user', 'roleId' => $this->roleId, 'roleName' => $this->roleName];
             case 'getSitesByStatement':
+                if ($this->failSiteReads) {
+                    throw new \RuntimeException('PERMISSION_DENIED on SiteService');
+                }
                 preg_match("/url = '([^']+)'/", $query, $match);
 
                 return ['results' => isset($this->sites[$match[1] ?? '']) ? [$this->sites[$match[1]]] : []];
@@ -70,6 +78,9 @@ final class FakeGamApprovalTransport implements GamSoapTransportInterface
                 preg_match('/id = (\d+)/', $query, $match);
                 foreach ($this->sites as $url => $site) {
                     if ($site['id'] === $match[1]) {
+                        if (in_array($url, $this->refuseSubmit, true)) {
+                            return ['numChanges' => 0];
+                        }
                         $this->writes[] = 'submit:'.$url;
                         $this->sites[$url]['approvalStatus'] = 'UNCHECKED';
                     }

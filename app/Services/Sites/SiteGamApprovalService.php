@@ -113,6 +113,17 @@ final class SiteGamApprovalService
         });
     }
 
+    /** Queues a stopped (FAILED) setup again on the same GAM network with the same review notes. */
+    public function retry(Site $site, User $actor): void
+    {
+        abort_unless(self::authorized($actor), 403);
+        $job = SiteGamApproval::findOrFail($site->id);
+        if ($job->status !== 'FAILED') {
+            throw ValidationException::withMessages(['approval' => 'Only a stopped GAM setup can be retried.']);
+        }
+        $this->enqueue($site, $actor, $job->gam_connection_id, (array) ($job->review ?? []));
+    }
+
     public function process(SiteGamApproval $job): void
     {
         $lock = Cache::lock('site-gam-approval:'.$job->network_code, 900);

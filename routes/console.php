@@ -82,8 +82,17 @@ Artisan::command('gam:check-site-approval', function (\App\Services\Gam\GamAppro
     foreach ($connections->values() as $index => $connection) {
         $label = 'Network #'.($index + 1);
         try {
-            $preview = $inventory->prepare($connection, 'horus-approval-check.invalid', dryRun: true);
+            $sites = null;
+            $preview = $inventory->prepare($connection, 'horus-approval-check.invalid', dryRun: true, progress: function (string $step, string $state) use (&$sites): void {
+                if ($step === 'site' && $state !== 'running') {
+                    $sites = $state;
+                }
+            });
             $passed++;
+            // Google's site review never blocks a setup, so a GAM Sites problem is only a warning.
+            if ($sites === 'warning') {
+                $this->warn($label.': GAM Sites check needs attention; website setups continue without Google\'s site review');
+            }
             // Reads cannot prove write access, but the Google user's role shows whether writes are expected to pass.
             if ($preview['access']['administrator'] ?? false) {
                 $this->line($label.': Google user role Administrator; site and ad unit writes are expected to pass');

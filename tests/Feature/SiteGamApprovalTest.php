@@ -220,17 +220,109 @@ class SiteGamApprovalTest extends TestCase
         $this->assertSame('/'.$this->gam->network_code.'/publisher.example/publisher.example-video', $inventory['video']['path']);
     }
 
-    public function test_disapproved_primary_site_stops_before_any_inventory_write(): void
+    public function test_disapproved_primary_site_is_flagged_and_every_later_step_still_runs(): void
     {
         $this->transport->sites['publisher.example'] = ['id' => '40', 'url' => 'publisher.example', 'approvalStatus' => 'DISAPPROVED'];
+        $states = [];
 
-        try {
-            app(GamApprovalInventory::class)->prepare($this->gam, 'publisher.example');
-            $this->fail('A disapproved site must stop the setup.');
-        } catch (\RuntimeException $exception) {
-            $this->assertStringContainsString('requires attention for publisher.example: DISAPPROVED', $exception->getMessage());
+        $inventory = app(GamApprovalInventory::class)->prepare($this->gam, 'publisher.example', progress: function (string $step, string $state, ?string $detail) use (&$states) {
+            $states[$step] = [$state, $detail];
+        });
+
+        $this->assertSame('warning', $states['site'][0]);
+        $this->assertStringContainsString('publisher.example · Google site review: DISAPPROVED; setup continued', $states['site'][1]);
+        $this->assertSame('DISAPPROVED', $inventory['site_status']);
+        $this->assertSame('publisher.example', $inventory['site_url']);
+        // A disapproved site is not submitted again; inventory is still created.
+        $this->assertSame(['publisher.example', 'publisher.example-display', 'publisher.example-video'], $this->transport->writes);
+        $this->assertSame(['done', 'done', 'done'], [$states['parent'][0], $states['display_unit'][0], $states['video_unit'][0]]);
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith(['refused add'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['refused submission'])]
+    public function test_google_refusing_the_primary_site_does_not_block_the_setup(string $case): void
+    {
+        if ($case === 'refused add') {
+            $this->transport->refuseSites = ['example-news.com'];
+        } else {
+            $this->transport->refuseSubmit = ['example-news.com'];
         }
-        $this->assertSame([], $this->transport->writes);
+        $states = [];
+
+        $inventory = app(GamApprovalInventory::class)->prepare($this->gam, 'blog.example-news.com', progress: function (string $step, string $state, ?string $detail) use (&$states) {
+            $states[$step] = [$state, $detail];
+        });
+
+        $this->assertSame('warning', $states['site'][0]);
+        $this->assertStringContainsString($case === 'refused add' ? 'Not added; setup continued' : 'Added; submission refused, setup continued', $states['site'][1]);
+        $this->assertStringContainsString($case === 'refused add' ? 'INVALID_URL_FOR_SITE' : 'did not accept the site submission', $states['site'][1]);
+        $this->assertSame($case === 'refused add' ? null : 'DRAFT', $inventory['site_status']);
+        $this->assertSame('done', $inventory['subsite']['state']);
+        $this->assertSame(['done', 'done', 'done'], [$states['parent'][0], $states['display_unit'][0], $states['video_unit'][0]]);
+        $this->assertSame(array_values(array_filter([
+            $case === 'refused add' ? null : 'createSites:example-news.com',
+            'createSites:blog.example-news.com', 'submit:blog.example-news.com',
+            'example-news.com', 'blog.example-news.com-display', 'blog.example-news.com-video',
+        ])), $this->transport->writes);
+    }
+
+    public function test_website_with_a_disapproved_google_site_is_approved_and_activated(): void
+    {
+        $site = $this->pendingSite('publisher.example');
+        $this->transport->sites['publisher.example'] = ['id' => '40', 'url' => 'publisher.example', 'approvalStatus' => 'DISAPPROVED'];
+        $this->actingAs($this->admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+
+        $this->post(route('admin.sites.approve', $site), ['gam_connection_id' => $this->gam->id])->assertSessionHasNoErrors();
+        $this->artisan('gam:process-site-approvals')->assertSuccessful();
+
+        $job = SiteGamApproval::findOrFail($site->id);
+        $this->assertSame('COMPLETE', $job->status, $job->error ?? '');
+        $this->assertSame(SiteStatus::Active, $site->refresh()->status);
+        $this->assertCount(7, $site->placements);
+        $this->assertSame($this->transport->unitNamed('publisher.example-display')['id'], $site->currentGamReportBinding->ad_unit_id);
+        $this->assertSame($this->transport->unitNamed('publisher.example-video')['id'], $site->currentGamVideoReportBinding->ad_unit_id);
+        $steps = collect(\App\Services\Sites\SiteGamApprovalService::steps($job));
+        $this->assertSame('warning', $steps['site']['state']);
+        $this->assertSame(['done'], $steps->except('site')->pluck('state')->unique()->values()->all());
+        $this->get(route('admin.sites.gam-approval.show', $site))->assertOk()
+            ->assertSee('data-step="site" data-state="warning"', false)
+            ->assertSee('Google site review: DISAPPROVED')
+            ->assertDontSee('data-gam-approval-retry', false);
+    }
+
+    public function test_stopped_setup_can_be_retried_in_one_click_and_finishes(): void
+    {
+        $site = $this->pendingSite('publisher.example');
+        $this->transport->failVideo = true;
+        $this->actingAs($this->admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+
+        $this->post(route('admin.sites.gam-approval.retry', $site))->assertNotFound();
+        $this->post(route('admin.sites.approve', $site), ['gam_connection_id' => $this->gam->id])->assertSessionHasNoErrors();
+        $this->post(route('admin.sites.gam-approval.retry', $site))->assertSessionHasErrors('approval');
+        foreach ([1, 2, 3] as $attempt) {
+            $this->artisan('gam:process-site-approvals')->assertSuccessful();
+            $this->travel($attempt + 1)->minutes();
+        }
+        $job = SiteGamApproval::findOrFail($site->id);
+        $this->assertSame('FAILED', $job->status);
+        $this->get(route('admin.sites.gam-approval.show', $site))->assertOk()
+            ->assertSee('data-gam-approval-retry', false)
+            ->assertSee(route('admin.sites.gam-approval.retry', $site), false);
+
+        $this->transport->failVideo = false;
+        $this->post(route('admin.sites.gam-approval.retry', $site))->assertRedirect()->assertSessionHasNoErrors();
+        $job->refresh();
+        $this->assertSame('QUEUED', $job->status);
+        $this->assertSame(0, $job->attempts);
+        $this->assertNull($job->progress);
+        $this->assertSame($this->gam->id, $job->gam_connection_id);
+
+        $this->artisan('gam:process-site-approvals')->assertSuccessful();
+        $this->assertSame('COMPLETE', $job->fresh()->status);
+        $this->assertSame(SiteStatus::Active, $site->refresh()->status);
+        // Units made before the stop are reused, not created twice.
+        $this->assertCount(1, collect($this->transport->units)->where('name', 'publisher.example-display'));
+        $this->post(route('admin.sites.gam-approval.retry', $site))->assertSessionHasErrors('approval');
     }
 
     public function test_non_administrator_google_user_is_flagged_before_writes(): void
@@ -259,6 +351,18 @@ class SiteGamApprovalTest extends TestCase
         $this->artisan('gam:check-site-approval')
             ->expectsOutputToContain('Network #1: Google user role Administrator')
             ->assertSuccessful();
+    }
+
+    public function test_post_deploy_check_warns_about_gam_sites_without_failing_or_printing_google_text(): void
+    {
+        $this->transport->failSiteReads = true;
+
+        $this->artisan('gam:check-site-approval')
+            ->expectsOutputToContain("GAM Sites check needs attention; website setups continue without Google's site review")
+            ->doesntExpectOutputToContain('PERMISSION_DENIED')
+            ->expectsOutputToContain('GAM approval preview: 1/1 connected reporting networks passed')
+            ->assertSuccessful();
+        $this->assertSame([], $this->transport->writes);
     }
 
     public function test_urls_manual_step_is_shown_and_can_be_marked_done_and_reopened(): void
@@ -301,6 +405,7 @@ class SiteGamApprovalTest extends TestCase
 
         $this->get(route('admin.sites.gam-approval.show', $site))->assertForbidden();
         $this->post(route('admin.sites.gam-approval.urls', $site), ['done' => 1])->assertForbidden();
+        $this->post(route('admin.sites.gam-approval.retry', $site))->assertForbidden();
         $this->get(route('publisher.sites.show', $site))->assertOk()->assertDontSee('data-gam-approval-progress', false);
         $this->assertNull(SiteGamApproval::findOrFail($site->id)->urls_confirmed_at);
     }
