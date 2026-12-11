@@ -88,7 +88,7 @@ final class PublicPublisherRegistrationController extends Controller
         if (! config('security.authentication.email_verification_required', true)) {
             $applications->emailVerified($user);
 
-            return redirect()->route('dashboard')->with('status', 'Publisher account activated. Your default 70% commercial terms are active.');
+            return redirect()->route('dashboard')->with('status', 'Publisher account activated. Your default '.\App\Models\Publisher::defaultRevenueShareLabel().'% commercial terms are active.');
         }
 
         $status = 'Publisher account activated. Verify your email to continue.';

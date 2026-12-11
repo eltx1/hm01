@@ -22,8 +22,8 @@ Loader build runs no Prebid auction (see "Current serving state" below).
 Serving mode describes how a website is broadly operated; engine state describes
 which delivery capabilities are active for its placements.
 
-`HORUS_GAM` remains the default, first-class Horus-managed GAM mode and the
-existing GAM path remains backward compatible. `MCM_PARTNER_GAM` and
+New websites start in `HORUS_DIRECT`. `HORUS_GAM` remains the first-class
+Horus-managed GAM mode and the existing GAM path remains backward compatible. `MCM_PARTNER_GAM` and
 `PUBLISHER_GAM` remain optional GAM modes. `HORUS_DIRECT` is the first-class
 Horus-managed mode for a site that does not require any GAM connection.
 `DIRECT_NATIVE_ONLY` remains a legacy/specialized direct-native mode and

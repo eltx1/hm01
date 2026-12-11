@@ -4,7 +4,7 @@
 <div class="application-intro">
     <p class="eyebrow">Publisher partnerships</p>
     <h1>Create a Publisher account</h1>
-    <p class="muted">Your account and default 70% commercial terms become active immediately. Websites are reviewed separately.</p>
+    <p class="muted">Your account and default {{ \App\Models\Publisher::defaultRevenueShareLabel() }}% commercial terms become active immediately. Websites are reviewed separately.</p>
 </div>
 <div class="notice"><strong>One-step setup:</strong> Create the account, then add a website from the dashboard. Only websites require Horus review.</div>
 <form method="POST" action="{{ route('publisher-registration.store') }}" class="form-stack publisher-application-form">

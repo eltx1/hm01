@@ -29,7 +29,7 @@ Open items, in no particular order:
 
 The repository implements the Laravel control plane, identity/tenancy/RBAC, dedicated Admin authentication and TOTP, Publisher applications/onboarding/sites, HMP/HMS supply-chain identities, ads.txt/sellers.json/SChain, GAM integration, standalone Prebid, Direct JS/direct demand, Direct Advertiser Campaign workflow, reporting/finance, privacy readiness, THOTH advisory review, static delivery/Cloudflare edge controls, operations/audit/notifications/support, branding, and production release validation.
 
-`HORUS_GAM` remains the established/default GAM-backed Publisher path. `HORUS_DIRECT` represents a Horus-managed Publisher Website with no required GAM connection. GAM, standalone Prebid, and Direct JS are independent serving engines and one physical DOM surface has one rendering owner at a time.
+New Publisher Websites start in `HORUS_DIRECT`. `HORUS_GAM` remains the established GAM-backed Publisher path. `HORUS_DIRECT` represents a Horus-managed Publisher Website with no required GAM connection. GAM, standalone Prebid, and Direct JS are independent serving engines and one physical DOM surface has one rendering owner at a time.
 
 Direct Advertiser Campaign serving is a separate product truth: the current campaign backend is GAM-backed. `HORUS_DIRECT`, standalone Prebid, and Direct JS are not advertiser campaign backends.
 

@@ -51,7 +51,7 @@ class InventoryConfigurationTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_new_site_defaults_to_horus_gam_and_generated_configuration_uses_primary_network(): void
+    public function test_horus_gam_site_generated_configuration_uses_primary_network(): void
     {
         [$site, $admin, $connection] = $this->siteWithPrimaryHorus();
         $site->update(['status' => 'ACTIVE']);
@@ -247,8 +247,11 @@ class InventoryConfigurationTest extends TestCase
         ]);
         $publisherUser = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
         $site = $this->makeSiteFor($this->makePublisherFor($publisherUser), $publisherUser, ['primary_domain' => 'publisher.example']);
+        // These scenarios exercise the GAM engine; new websites start in Horus Direct.
+        $site->update(['serving_mode' => ServingMode::HorusGam]);
+        $site->servingSettings()->update(['serving_mode' => ServingMode::HorusGam]);
 
-        return [$site, $admin, $connection];
+        return [$site->refresh(), $admin, $connection];
     }
 
     private function cacheToken($connection): void

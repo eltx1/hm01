@@ -55,8 +55,8 @@ class AdminPublisherSiteCreationTest extends TestCase
         $this->assertSame('EG', $site->country);
         $this->assertSame(['EG'], $site->main_traffic_countries);
         $this->assertSame(SiteStatus::Draft, $site->status);
-        $this->assertSame(ServingMode::HorusGam, $site->serving_mode);
-        $this->assertSame('70.00', $site->default_revenue_share_percent);
+        $this->assertSame(ServingMode::HorusDirect, $site->serving_mode);
+        $this->assertSame('80.00', $site->default_revenue_share_percent);
         $this->assertFalse($site->prebid_enabled);
         $this->assertDatabaseHas('site_domains', [
             'site_id' => $site->id,
@@ -66,8 +66,8 @@ class AdminPublisherSiteCreationTest extends TestCase
         $this->assertNotEmpty($site->domains()->firstOrFail()->verification_token);
         $this->assertDatabaseHas('site_serving_settings', [
             'site_id' => $site->id,
-            'serving_mode' => ServingMode::HorusGam->value,
-            'revenue_share_percent' => 70,
+            'serving_mode' => ServingMode::HorusDirect->value,
+            'revenue_share_percent' => 80,
         ]);
         $this->assertDatabaseHas('site_configs', ['site_id' => $site->id, 'status' => 'ACTIVE']);
         $this->assertDatabaseHas('site_status_history', [

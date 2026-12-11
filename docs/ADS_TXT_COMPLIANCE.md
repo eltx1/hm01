@@ -167,6 +167,14 @@ limits it to one Site. Laravel Scheduler runs it daily at `03:20` with overlap
 protection; the implementation requires cron-compatible Scheduler execution,
 not a permanent worker.
 
+Activation switches the expected file from the two HMP/HMS activation records to
+the full production file, so the activation-time check no longer matches and the
+Website would read `STALE` (monetization health `DEGRADED`) until the next daily
+run. Every transition to `ACTIVE` therefore queues `VerifySiteAdsTxt` on the
+cron-driven `database` queue: it re-runs the same verifier as `SCHEDULED` right
+after commit, skips Websites that are no longer active, and never fails the
+activation (the daily sweep stays the fallback).
+
 Recommended remediation sequence:
 
 1. Resolve canonical `CONFLICT` findings in managed records.

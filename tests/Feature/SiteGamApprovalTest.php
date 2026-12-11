@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\OrganizationType;
 use App\Enums\RoleName;
+use App\Enums\ServingMode;
 use App\Enums\SiteStatus;
 use App\Models\GamConnection;
 use App\Models\Site;
@@ -116,8 +117,14 @@ class SiteGamApprovalTest extends TestCase
         $this->assertSame(['done'], $steps->pluck('state')->unique()->values()->all());
         $this->assertStringContainsString('Administrator', $steps['access']['detail']);
 
+        // New websites serve through Horus Direct: the GAM ad unit paths ride the
+        // direct tags while the GAM engine itself stays off.
+        $this->assertSame(ServingMode::HorusDirect, $site->serving_mode);
         $payload = $site->configVersions()->latest('version')->firstOrFail()->payload;
-        $this->assertSame((string) $this->gam->network_code, (string) $payload['gamNetworkCode']);
+        $this->assertSame('HORUS_DIRECT', $payload['servingMode']);
+        $this->assertFalse((bool) data_get($payload, 'engines.gam.enabled'));
+        $this->assertSame($this->gam->id, $site->gam_connection_id);
+        $this->assertSame((string) $this->gam->network_code, (string) $site->current_gam_network_code);
         $this->assertStringContainsString($job->inventory['display']['path'], json_encode($payload, JSON_UNESCAPED_SLASHES));
         $tag = data_get($payload, 'directDemand.placements.quick_video_floating.candidates.0.tag.container.attributes.data-hm-vast-url');
         parse_str(parse_url(base64_decode($tag, true), PHP_URL_QUERY), $query);

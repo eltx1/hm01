@@ -69,8 +69,8 @@ engine state.
 
 | Mode | Purpose | New-website default |
 |---|---|---:|
-| HORUS_GAM | Horus Media's default GAM-managed mode | Yes |
-| HORUS_DIRECT | Horus-managed site with no required GAM connection | No |
+| HORUS_GAM | Horus Media's GAM-managed mode | No |
+| HORUS_DIRECT | Horus-managed site with no required GAM connection | Yes |
 | MCM_PARTNER_GAM | Optional approved MCM partner connection | No |
 | PUBLISHER_GAM | Optional publisher-owned GAM connection | No |
 | DIRECT_NATIVE_ONLY | Legacy/specialized direct-native mode retained for compatibility | No |

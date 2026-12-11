@@ -138,31 +138,34 @@ final class RevenueRuleService
         return $this->syncPublisherCommercialTermsRecord($contract, $actor);
     }
 
+    /**
+     * System-provisioned starting share for a website created now. It is the
+     * same website override an administrator would set from Website 360, so
+     * the ledger and the displayed percentage cannot diverge.
+     */
+    public function provisionNewWebsiteRevenueShare(Site $site, string $percentage): RevenueRule
+    {
+        $existing = RevenueRule::withoutGlobalScopes()
+            ->where('scope_type', RevenueRuleScope::Website->value)
+            ->where('scope_id', $site->id)
+            ->where('name', self::WEBSITE_REVENUE_SHARE_RULE_NAME)
+            ->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        return $this->createRule(
+            $this->websiteRevenueShareAttributes($site, $percentage, 'Starting revenue share for new websites.'),
+            null,
+        );
+    }
+
     public function syncWebsiteRevenueShare(Site $site, string $percentage, User $actor, string $reason): RevenueRule
     {
         $this->authorize($actor, allowSiteServingManager: true);
 
-        $publisherShare = (int) round(((float) $percentage) * 100);
-        if ($publisherShare < 0 || $publisherShare > 10000) {
-            throw ValidationException::withMessages([
-                'revenue_share_percent' => 'Website revenue share must be between 0 and 100 percent.',
-            ]);
-        }
-
-        $attributes = [
-            'name' => self::WEBSITE_REVENUE_SHARE_RULE_NAME,
-            'scope_type' => RevenueRuleScope::Website,
-            'scope_id' => $site->id,
-            'organization_id' => $site->organization_id,
-            'effective_from' => now()->toDateString(),
-            'effective_to' => null,
-            'publisher_share_bp' => $publisherShare,
-            'horus_share_bp' => 10000 - $publisherShare,
-            'mcm_partner_share_bp' => 0,
-            'currency' => null,
-            'priority' => self::WEBSITE_REVENUE_SHARE_PRIORITY,
-            'reason' => $reason,
-        ];
+        $attributes = $this->websiteRevenueShareAttributes($site, $percentage, $reason);
+        $publisherShare = $attributes['publisher_share_bp'];
 
         $rule = RevenueRule::withoutGlobalScopes()
             ->with(['versions', 'currentVersion'])
@@ -207,6 +210,32 @@ final class RevenueRuleService
      * Registration is the only system-owned path allowed to create the initial
      * rule without an administrator. It never edits an existing rule.
      */
+    /** @return array<string, mixed> */
+    private function websiteRevenueShareAttributes(Site $site, string $percentage, string $reason): array
+    {
+        $publisherShare = (int) round(((float) $percentage) * 100);
+        if ($publisherShare < 0 || $publisherShare > 10000) {
+            throw ValidationException::withMessages([
+                'revenue_share_percent' => 'Website revenue share must be between 0 and 100 percent.',
+            ]);
+        }
+
+        return [
+            'name' => self::WEBSITE_REVENUE_SHARE_RULE_NAME,
+            'scope_type' => RevenueRuleScope::Website,
+            'scope_id' => $site->id,
+            'organization_id' => $site->organization_id,
+            'effective_from' => now()->toDateString(),
+            'effective_to' => null,
+            'publisher_share_bp' => $publisherShare,
+            'horus_share_bp' => 10000 - $publisherShare,
+            'mcm_partner_share_bp' => 0,
+            'currency' => null,
+            'priority' => self::WEBSITE_REVENUE_SHARE_PRIORITY,
+            'reason' => $reason,
+        ];
+    }
+
     public function ensurePublisherRegistrationTerms(PublisherContract $contract): RevenueRule
     {
         $rule = RevenueRule::withoutGlobalScopes()

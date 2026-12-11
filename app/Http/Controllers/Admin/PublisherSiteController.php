@@ -29,7 +29,7 @@ class PublisherSiteController extends Controller
         SiteLifecycleService $lifecycle,
     ): RedirectResponse {
         $data = $request->sitePayload();
-        $data['default_revenue_share_percent'] = $publisher->applicableRevenueShare();
+        $data['default_revenue_share_percent'] = $publisher->newWebsiteRevenueShare();
         $site = $lifecycle->create(array_merge($data, [
             'organization_id' => $publisher->organization_id,
             'publisher_id' => $publisher->id,

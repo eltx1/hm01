@@ -49,7 +49,7 @@ class ExpressPublisherOnboardingTest extends TestCase
         $this->get(route('publisher-registration.create'))
             ->assertOk()
             ->assertSee('active immediately')
-            ->assertSee('default 70% commercial terms')
+            ->assertSee('default 80% commercial terms')
             ->assertSee('Use at least 10 characters')
             ->assertDontSee('Use at least 14 characters')
             ->assertDontSee('Primary website or domain')
@@ -88,11 +88,11 @@ class ExpressPublisherOnboardingTest extends TestCase
 
         $contract = PublisherContract::withoutGlobalScopes()->where('publisher_id', $publisher->id)->firstOrFail();
         $this->assertSame(ContractStatus::Active, $contract->status);
-        $this->assertSame('70.00', $contract->revenue_share_percent);
+        $this->assertSame('80.00', $contract->revenue_share_percent);
         $this->assertNull($contract->ends_at);
         $rule = RevenueRule::withoutGlobalScopes()->where('scope_id', $publisher->id)->firstOrFail();
         $this->assertTrue($rule->is_active);
-        $this->assertSame(7000, $rule->currentVersion->publisher_share_bp);
+        $this->assertSame(8000, $rule->currentVersion->publisher_share_bp);
 
         $this->get(route('dashboard'))->assertOk()->assertSee('Add website');
     }

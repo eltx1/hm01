@@ -73,7 +73,8 @@ from the public directory. Monetary thresholds use fixed-precision decimals,
 and revenue shares use `DECIMAL(5,2)`.
 
 `sites.public_key` is a random stable loader identifier. Both the site and its
-one-to-one serving settings default to `HORUS_GAM`. Serving changes increment a
+one-to-one serving settings keep a `HORUS_GAM` column default; websites created
+through the lifecycle service are written as `HORUS_DIRECT`. Serving changes increment a
 configuration version and append a row with administrator, reason, timestamp,
 and optional rollback reference. Status history and verification attempts are
 append-oriented rather than overwritten.

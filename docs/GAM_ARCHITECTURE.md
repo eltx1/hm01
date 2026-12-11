@@ -3,7 +3,8 @@
 ## Fixed default
 
 Horus Media's Google Ad Manager network (`HORUS_GAM`) is the main and default ad
-server. A newly created website persists `HORUS_GAM` as its serving mode. No
+server. A newly created website persists `HORUS_DIRECT` as its serving mode;
+an administrator switches a website to `HORUS_GAM` from Website 360. No
 automatic ownership, MCM, publisher-GAM, or other business-rule gate prevents
 Horus Media administrators from selecting or activating it.
 

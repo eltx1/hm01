@@ -26,7 +26,7 @@ class ContractController extends Controller
         $contract = new PublisherContract([
             'contract_reference' => 'HM-'.now()->format('Y').'-'.str_pad((string) ($publisher->contracts()->count() + 1), 3, '0', STR_PAD_LEFT),
             'starts_at' => now()->toDateString(),
-            'revenue_share_percent' => 70,
+            'revenue_share_percent' => (float) config('reporting.new_website_publisher_share_percent', 80),
             'payment_threshold' => 100,
             'currency' => 'USD',
             'payment_terms' => 'NET_30',

@@ -21,6 +21,9 @@ class Publisher extends Model
 {
     use BelongsToOrganization, HasUlids, SoftDeletes;
 
+    /** Platform default registration share before new websites moved to 80%. */
+    public const FORMER_DEFAULT_REVENUE_SHARE = '70.00';
+
     protected $fillable = [
         'organization_id', 'legal_name', 'display_name', 'business_domain',
         'referral_code', 'referred_by_publisher_id', 'affiliate_commission_override_bp', 'referred_at',
@@ -105,5 +108,28 @@ class Publisher extends Model
 
         return (string) ($contract?->revenue_share_percent
             ?? number_format((int) config('reporting.default_publisher_share_bp', 7000) / 100, 2, '.', ''));
+    }
+
+    /** Configured starting share as shown to people, e.g. "80". */
+    public static function defaultRevenueShareLabel(): string
+    {
+        return rtrim(rtrim(number_format((float) config('reporting.new_website_publisher_share_percent', 80), 2, '.', ''), '0'), '.');
+    }
+
+    /**
+     * Starting publisher share for a website created now. A negotiated active
+     * contract keeps its own percentage; the former platform default (70%) and
+     * publishers without terms start at the configured new-website share.
+     */
+    public function newWebsiteRevenueShare(): string
+    {
+        $default = number_format((float) config('reporting.new_website_publisher_share_percent', 80), 2, '.', '');
+        $contract = $this->contracts()->where('status', 'ACTIVE')->latest()->first();
+        if ($contract?->revenue_share_percent === null) {
+            return $default;
+        }
+        $share = number_format((float) $contract->revenue_share_percent, 2, '.', '');
+
+        return $share === self::FORMER_DEFAULT_REVENUE_SHARE ? $default : $share;
     }
 }

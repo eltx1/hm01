@@ -38,8 +38,8 @@ Publisher page
        +-> Direct JS Engine -> approved provider JavaScript
 ```
 
-`HORUS_GAM` remains the established/default GAM path. `HORUS_DIRECT` may run
-without any GAM connection. Prebid and Direct JS may operate simultaneously on
+New websites start in `HORUS_DIRECT`, which may run without any GAM
+connection. `HORUS_GAM` remains the established GAM path. Prebid and Direct JS may operate simultaneously on
 independent placements, while one physical placement/container retains one clear
 renderer at a time. See `MULTI_ENGINE_SERVING.md` for the authoritative contract.
 

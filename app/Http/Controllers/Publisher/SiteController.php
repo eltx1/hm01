@@ -36,7 +36,7 @@ class SiteController extends Controller
     {
         $publisher = $request->publisherAccount();
         $data = $request->sitePayload();
-        $data['default_revenue_share_percent'] = $publisher->applicableRevenueShare();
+        $data['default_revenue_share_percent'] = $publisher->newWebsiteRevenueShare();
         $site = $lifecycle->create(array_merge($data, ['organization_id' => $publisher->organization_id, 'publisher_id' => $publisher->id]), $request->user());
 
         return redirect()->route('publisher.sites.show', $site)->with('status', 'Website created. Publish the complete ads.txt block, then verify it. Successful verification submits the website for review automatically.');

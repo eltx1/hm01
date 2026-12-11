@@ -32,8 +32,9 @@ flowchart LR
     JS --> N["Approved provider JS / custom direct demand"]
 ~~~
 
-`HORUS_GAM` remains the application/database default serving mode for the
-established GAM-managed path. `HORUS_DIRECT` represents a Horus-managed website
+New websites created through `SiteLifecycleService` start in `HORUS_DIRECT`;
+`HORUS_GAM` remains the database column default and the established
+GAM-managed path an administrator can select per website. `HORUS_DIRECT` represents a Horus-managed website
 that does not require a GAM connection. `DIRECT_NATIVE_ONLY` remains a
 legacy/specialized direct-native mode and `PAUSED` continues to prevent serving.
 
