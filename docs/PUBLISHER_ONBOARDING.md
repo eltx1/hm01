@@ -73,7 +73,12 @@ negotiated active contract keeps its own percentage; the former 70% default and
 publishers without terms start at 80%. When the starting share differs from the
 publisher's contract it is recorded as the website revenue rule, so the ledger
 and Website 360 always agree. New publishers' registration terms also start at
-80%. Existing websites and contracts are unchanged.
+80%. Websites that were not active yet when this shipped (`DRAFT`,
+`PENDING_VERIFICATION`, `PENDING_REVIEW`) were moved once by migration
+(`NotYetActiveSiteDefaults`): `HORUS_GAM` became `HORUS_DIRECT` and the former
+70% default became 80%, with serving-mode history and audit rows. Paused or
+partner GAM modes, negotiated shares and shares set on purpose for a website
+were kept. Approved, active and later websites and all contracts are unchanged.
 Publisher-facing website requests cannot override it; only the audited Horus
 Media serving-control workflow can change the site revenue share. Changes to
 publisher-visible Prebid or native-demand preferences increment the site's
