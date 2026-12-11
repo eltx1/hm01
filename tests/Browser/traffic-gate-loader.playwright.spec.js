@@ -239,6 +239,9 @@ test('BALANCED late PASS after initial recovery starts GAM + Prebid GAM bridge o
 
 
 test('BALANCED technical failure leaves content available and suppresses monetization beyond deadline', async ({ page }) => {
+    // Three bounded attempts of up to 2 seconds each run before the final state;
+    // allow them on top of a cold WebKit start.
+    test.setTimeout(45000);
     const requests = [];
     page.on('request', request => requests.push(request.url()));
 
@@ -290,10 +293,17 @@ test('BALANCED technical failure leaves content available and suppresses monetiz
     expect(await page.evaluate(() => window.__task52Engines || null)).toBeNull();
     expect(requests.filter(url => url.includes('securepubads.g.doubleclick.net')).every(url => new URL(url).pathname === '/tag/js/gpt.js')).toBe(true);
 
+    // Each timed-out attempt is followed by an automatic recovery (a fresh attempt
+    // with its own deadline), at most twice. TIMEOUT is therefore only a short
+    // window between attempts until the last one ends, so wait for that stable
+    // final state instead of trying to sample one of the short windows.
     await expect.poll(
-        () => page.evaluate(() => window.HorusMediaLoader?.getTrafficGateState?.().state),
-        { timeout: 3500 }
-    ).toBe('TIMEOUT');
+        () => page.evaluate(() => ({
+            state: window.HorusMediaLoader?.getTrafficGateState?.().state,
+            recoveries: Number(window.__HORUS_MEDIA_LOADER_STATE__?.gateRecoveryCount || 0),
+        })),
+        { timeout: 15000 }
+    ).toEqual({ state: 'TIMEOUT', recoveries: 2 });
 
     await page.waitForTimeout(2200);
     expect(await page.evaluate(() => window.__task52Engines?.gamRequests || 0)).toBe(0);
