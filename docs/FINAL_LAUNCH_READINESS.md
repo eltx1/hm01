@@ -83,7 +83,7 @@ Repository generation does **not** prove that a Publisher's live public `/ads.tx
 
 ### Publisher serving profiles
 
-`HORUS_GAM` remains the default GAM-backed path. `HORUS_DIRECT` has no required GAM connection. GAM, standalone Prebid, and Direct JS are independent serving engines; Prebid and Direct JS may coexist on different placements. One physical DOM surface has one rendering owner at a time. Pure GAM-less profiles are browser-tested not to create GPT/GAM requests.
+New websites start in `HORUS_DIRECT`, which has no required GAM connection. `HORUS_GAM` remains the GAM-backed path. GAM, standalone Prebid, and Direct JS are independent serving engines; Prebid and Direct JS may coexist on different placements. One physical DOM surface has one rendering owner at a time. Pure GAM-less profiles are browser-tested not to create GPT/GAM requests.
 
 The global static edge contract exposes `adServingDisabled`, `gamDisabled`, `prebidDisabled`, and `directJsDisabled`; AD_SERVING is the master stop. Engine controls remain independent and urgent safety publication bypasses normal batching.
 

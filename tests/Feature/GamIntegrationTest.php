@@ -13,6 +13,7 @@ use App\Models\GamConnection;
 use App\Models\GamRemoteObject;
 use App\Services\Gam\GamConnectionResolver;
 use App\Services\Gam\GamConnectionService;
+use App\Services\Sites\SiteLifecycleService;
 use App\Services\Gam\GamConnectorManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -56,6 +57,8 @@ class GamIntegrationTest extends TestCase
 
         $publisherUser = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
         $site = $this->makeSiteFor($this->makePublisherFor($publisherUser), $publisherUser);
+        $this->assertSame(ServingMode::HorusDirect, $site->serving_mode);
+        app(SiteLifecycleService::class)->changeServingMode($site, ServingMode::HorusGam, $admin, 'Serve this website through Horus GAM.');
         $site->update(['status' => SiteStatus::Approved]);
 
         $resolved = app(GamConnectionResolver::class)->resolve($site->refresh());
@@ -82,7 +85,7 @@ class GamIntegrationTest extends TestCase
         $this->assertSame($partner->id, $first->refresh()->gam_connection_id);
         $this->assertSame(ServingMode::McmPartnerGam, $first->serving_mode);
         $this->assertNull($second->refresh()->gam_connection_id);
-        $this->assertSame(ServingMode::HorusGam, $second->serving_mode);
+        $this->assertSame(ServingMode::HorusDirect, $second->serving_mode);
         $this->assertSame(2, $first->servingSettings->configuration_version);
         $this->assertSame(1, $second->servingSettings->configuration_version);
     }

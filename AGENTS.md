@@ -12,9 +12,10 @@ These rules are mandatory for every contributor and automated agent.
 
 ## Fixed architecture
 
-- `HORUS_GAM` remains the default, first-class Horus-managed GAM serving mode for
-  new publisher websites that use the GAM engine. Existing `HORUS_GAM`,
-  `MCM_PARTNER_GAM`, and `PUBLISHER_GAM` behavior must remain backward compatible.
+- New publisher websites start in `HORUS_DIRECT` (`SiteLifecycleService::NEW_SITE_SERVING_MODE`).
+  `HORUS_GAM` remains the first-class Horus-managed GAM serving mode that an
+  administrator selects per website. Existing `HORUS_GAM`, `MCM_PARTNER_GAM`, and
+  `PUBLISHER_GAM` behavior must remain backward compatible.
 - GAM is optional at the product architecture level. A website may monetize
   without any GAM connection when it uses the `HORUS_DIRECT` serving mode.
 - Serving mode and serving engine are different concepts. A serving mode describes

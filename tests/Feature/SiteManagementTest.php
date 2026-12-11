@@ -24,18 +24,19 @@ class SiteManagementTest extends TestCase
 {
     use InteractsWithIdentity, InteractsWithPublisherSites, RefreshDatabase;
 
-    public function test_new_website_defaults_to_horus_gam_in_site_and_serving_settings(): void
+    public function test_new_website_defaults_to_horus_direct_in_site_and_serving_settings(): void
     {
         $this->seedIdentity();
         $user = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
         $publisher = $this->makePublisherFor($user);
         $site = $this->makeSiteFor($publisher, $user);
 
-        $this->assertSame(ServingMode::HorusGam, $site->serving_mode);
-        $this->assertSame(ServingMode::HorusGam, $site->servingSettings->serving_mode);
+        $this->assertSame(ServingMode::HorusDirect, $site->serving_mode);
+        $this->assertSame(ServingMode::HorusDirect, $site->servingSettings->serving_mode);
         $this->assertDatabaseHas('site_domains', ['site_id' => $site->id, 'domain' => $site->primary_domain, 'is_primary' => true]);
         $this->assertStringContainsString($site->public_key, $site->installationCode());
         $this->assertStringNotContainsString('HORUS_GAM', $site->installationCode());
+        $this->assertStringNotContainsString('HORUS_DIRECT', $site->installationCode());
     }
 
     public function test_publisher_cannot_access_another_publishers_website_and_viewer_cannot_create(): void

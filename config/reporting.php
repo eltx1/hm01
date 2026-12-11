@@ -9,6 +9,11 @@ return [
     'canonical_currency' => 'USD',
     'default_timezone' => env('REPORTING_DEFAULT_TIMEZONE', 'UTC'),
     'default_publisher_share_bp' => (int) env('REPORTING_DEFAULT_PUBLISHER_SHARE_BP', 7000),
+    // Starting publisher share for websites created from now on and for new
+    // publishers' registration terms. Existing websites, contracts and the
+    // finance fallback above are unchanged. Applied through a website revenue
+    // rule so the ledger and Website 360 always show the same percentage.
+    'new_website_publisher_share_percent' => (float) env('NEW_WEBSITE_PUBLISHER_SHARE_PERCENT', 80),
     'default_horus_share_bp' => (int) env('REPORTING_DEFAULT_HORUS_SHARE_BP', 3000),
     'default_mcm_share_bp' => (int) env('REPORTING_DEFAULT_MCM_SHARE_BP', 0),
     'discrepancy_warning_bp' => (int) env('REPORTING_DISCREPANCY_WARNING_BP', 100),

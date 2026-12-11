@@ -64,11 +64,21 @@ Reactivation never silently changes serving mode.
 ```
 
 No network code or serving mode appears in the tag. `sites.serving_mode` and
-`site_serving_settings.serving_mode` both default to `HORUS_GAM` and are updated
-in one transaction. Each real change appends `serving_mode_changes` with the
+`site_serving_settings.serving_mode` both start as `HORUS_DIRECT` for new
+websites and are updated in one transaction. Each real change appends `serving_mode_changes` with the
 previous/new modes, administrator, reason, time, and optional rollback link.
 
-Website revenue share is inherited from the publisher's commercial agreement.
+A new website starts at 80% (`NEW_WEBSITE_PUBLISHER_SHARE_PERCENT`). A
+negotiated active contract keeps its own percentage; the former 70% default and
+publishers without terms start at 80%. When the starting share differs from the
+publisher's contract it is recorded as the website revenue rule, so the ledger
+and Website 360 always agree. New publishers' registration terms also start at
+80%. Websites that were not active yet when this shipped (`DRAFT`,
+`PENDING_VERIFICATION`, `PENDING_REVIEW`) were moved once by migration
+(`NotYetActiveSiteDefaults`): `HORUS_GAM` became `HORUS_DIRECT` and the former
+70% default became 80%, with serving-mode history and audit rows. Paused or
+partner GAM modes, negotiated shares and shares set on purpose for a website
+were kept. Approved, active and later websites and all contracts are unchanged.
 Publisher-facing website requests cannot override it; only the audited Horus
 Media serving-control workflow can change the site revenue share. Changes to
 publisher-visible Prebid or native-demand preferences increment the site's

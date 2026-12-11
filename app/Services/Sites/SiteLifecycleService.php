@@ -7,6 +7,7 @@ use App\Enums\ConfigEnvironment;
 use App\Enums\PublisherApplicationStatus;
 use App\Enums\ServingMode;
 use App\Enums\SiteStatus;
+use App\Jobs\VerifySiteAdsTxt;
 use App\Models\DemandSite;
 use App\Models\LoaderRelease;
 use App\Models\ServingModeChange;
@@ -28,6 +29,9 @@ use Illuminate\Validation\ValidationException;
 
 class SiteLifecycleService
 {
+    /** Serving mode for websites created from now on; administrators can still change it per website. */
+    public const NEW_SITE_SERVING_MODE = ServingMode::HorusDirect;
+
     public function __construct(
         private readonly AuditRecorder $audit,
         private readonly SiteConfigPublisher $publisher,
@@ -39,9 +43,17 @@ class SiteLifecycleService
     public function create(array $data, User $actor): Site
     {
         return DB::transaction(function () use ($data, $actor): Site {
-            $data['serving_mode'] = ServingMode::HorusGam;
+            $data['serving_mode'] = self::NEW_SITE_SERVING_MODE;
             $data['status'] = SiteStatus::Draft;
             $site = Site::create($data);
+            $publisher = $site->publisher()->withoutGlobalScopes()->firstOrFail();
+            $startingShare = $site->default_revenue_share_percent;
+            if ($startingShare !== null
+                && number_format((float) $startingShare, 2, '.', '') !== number_format((float) $publisher->applicableRevenueShare(), 2, '.', '')) {
+                // The ledger follows revenue rules, not this column: record the
+                // starting share as the website rule so both always agree.
+                $this->revenueRules->provisionNewWebsiteRevenueShare($site, (string) $startingShare);
+            }
             SiteDomain::create([
                 'organization_id' => $site->organization_id, 'site_id' => $site->id,
                 'domain' => $site->primary_domain, 'is_primary' => true,
@@ -49,7 +61,7 @@ class SiteLifecycleService
             ]);
             SiteServingSetting::create([
                 'organization_id' => $site->organization_id, 'site_id' => $site->id,
-                'serving_mode' => ServingMode::HorusGam,
+                'serving_mode' => self::NEW_SITE_SERVING_MODE,
                 'revenue_share_percent' => $site->default_revenue_share_percent,
                 'prebid_enabled' => $site->prebid_enabled,
                 'native_demand_enabled' => $site->native_demand_enabled,
@@ -72,7 +84,6 @@ class SiteLifecycleService
             // lifecycle keep the original behavior. Active express registrations
             // receive HMP/HMS identities when their first site supplies the
             // canonical domain required by sellers.json.
-            $publisher = $site->publisher()->withoutGlobalScopes()->firstOrFail();
             $approvedApplication = $publisher->application()->withoutGlobalScopes()
                 ->where('status', PublisherApplicationStatus::Approved->value)
                 ->exists();
@@ -84,7 +95,7 @@ class SiteLifecycleService
                 $this->sellerIdentities->ensureForSite($site, $actor);
             }
 
-            $this->audit->record('site.created', $site->organization_id, $actor, $site, newValues: ['serving_mode' => ServingMode::HorusGam->value, 'status' => SiteStatus::Draft->value, 'primary_domain' => $site->primary_domain]);
+            $this->audit->record('site.created', $site->organization_id, $actor, $site, newValues: ['serving_mode' => self::NEW_SITE_SERVING_MODE->value, 'status' => SiteStatus::Draft->value, 'primary_domain' => $site->primary_domain, 'revenue_share_percent' => $site->default_revenue_share_percent]);
 
             return $site;
         });
@@ -131,6 +142,12 @@ class SiteLifecycleService
                 $this->publisher->publishUrgent($site, ConfigEnvironment::Production, $actor);
             }
         });
+
+        if ($newStatus === SiteStatus::Active) {
+            // Activation switches ads.txt from the activation records to the full
+            // production file; re-verify at once instead of showing it as stale.
+            VerifySiteAdsTxt::dispatch($site->id)->onConnection('database')->onQueue('default')->afterCommit();
+        }
 
         if ($notify) {
             $this->notifications->siteStatusChanged($site->refresh(), $oldStatus);

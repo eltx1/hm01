@@ -39,6 +39,7 @@ final class DefaultPublisherTermsService
                 return $existing;
             }
 
+            $share = number_format((float) config('reporting.new_website_publisher_share_percent', 80), 2, '.', '');
             $contract = PublisherContract::withoutGlobalScopes()->create([
                 'organization_id' => $publisher->organization_id,
                 'publisher_id' => $publisher->id,
@@ -46,7 +47,7 @@ final class DefaultPublisherTermsService
                 'starts_at' => today(),
                 'ends_at' => null,
                 'auto_renews' => false,
-                'revenue_share_percent' => 70,
+                'revenue_share_percent' => $share,
                 'payment_threshold' => 100,
                 'currency' => 'USD',
                 'payment_terms' => 'NET_30',
@@ -58,7 +59,7 @@ final class DefaultPublisherTermsService
             $this->audit->record('publisher_contract.default_provisioned', $publisher->organization_id, $actor, $contract, newValues: [
                 'contract_reference' => $contract->contract_reference,
                 'status' => ContractStatus::Active->value,
-                'revenue_share_percent' => '70.00',
+                'revenue_share_percent' => $share,
                 'ends_at' => null,
             ]);
             $this->revenueRules->ensurePublisherRegistrationTerms($contract);

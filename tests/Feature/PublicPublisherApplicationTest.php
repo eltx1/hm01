@@ -87,7 +87,7 @@ class PublicPublisherApplicationTest extends TestCase
         $this->assertDatabaseHas('publisher_contracts', [
             'publisher_id' => $publisher->id,
             'status' => 'ACTIVE',
-            'revenue_share_percent' => 70,
+            'revenue_share_percent' => 80,
             'ends_at' => null,
         ]);
         $this->assertDatabaseCount('publisher_application_domain_claims', 0);
