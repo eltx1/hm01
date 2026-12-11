@@ -137,22 +137,33 @@ const setCopyFeedback = (button, message) => {
     }, 1800);
 };
 
+// Clipboard API first; a temporary textarea covers older and in-app mobile browsers.
+const copyText = async (text) => {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+        document.body.append(area);
+        area.focus();
+        area.select();
+        area.setSelectionRange(0, text.length);
+        let copied = false;
+        try { copied = document.execCommand('copy'); } catch { copied = false; }
+        area.remove();
+        return copied;
+    }
+};
+
 document.querySelectorAll('[data-copy-target]').forEach((button) => button.addEventListener('click', async () => {
     const target = document.getElementById(button.dataset.copyTarget);
     if (!target) return;
-    const content = target.textContent;
-    try {
-        await navigator.clipboard.writeText(content);
-        setCopyFeedback(button, 'Copied');
-    } catch {
-        const range = document.createRange();
-        range.selectNodeContents(target);
-        window.getSelection()?.removeAllRanges();
-        window.getSelection()?.addRange(range);
-        document.execCommand('copy');
-        window.getSelection()?.removeAllRanges();
-        setCopyFeedback(button, 'Copied');
-    }
+    const content = target instanceof HTMLTextAreaElement ? target.value : target.textContent;
+    const copied = await copyText(content);
+    setCopyFeedback(button, copied ? (button.dataset.copyDone || 'Copied') : 'Copy failed');
 }));
 
 /* Progressive enhancement only: the server remains authoritative. */

@@ -49,3 +49,30 @@ test('CI mirror normalization tolerates runners without Ubuntu source files', ()
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+test('CI restores an empty Ubuntu Deb822 source and leaves populated or missing sources alone', () => {
+    const root = mkdtempSync(join(tmpdir(), 'horus-empty-ubuntu-'));
+    try {
+        mkdirSync(join(root, 'sources.list.d'));
+        writeFileSync(join(root, 'sources.list.d/ubuntu.sources'), '');
+        writeFileSync(join(root, 'sources.list.d/microsoft-prod.list'), 'deb [arch=amd64] https://packages.microsoft.com/ubuntu/26.04/prod resolute main\n');
+        writeFileSync(join(root, 'os-release'), 'NAME="Ubuntu"\nVERSION_ID="26.04"\nVERSION_CODENAME=resolute\nUBUNTU_CODENAME=resolute\n');
+        const run = () => spawnSync('bash', ['scripts/normalize-ubuntu-mirrors.sh', root, join(root, 'os-release')], { encoding: 'utf8' });
+        let result = run();
+        assert.equal(result.status, 0, result.stderr);
+        const restored = readFileSync(join(root, 'sources.list.d/ubuntu.sources'), 'utf8');
+        assert.match(restored, /^Types: deb\nURIs: https:\/\/archive\.ubuntu\.com\/ubuntu\nSuites: resolute resolute-updates resolute-backports\nComponents: main restricted universe multiverse\nSigned-By: \/usr\/share\/keyrings\/ubuntu-archive-keyring\.gpg\n/);
+        assert.match(restored, /URIs: https:\/\/security\.ubuntu\.com\/ubuntu\nSuites: resolute-security\n/);
+        assert.equal(readFileSync(join(root, 'sources.list.d/microsoft-prod.list'), 'utf8'), 'deb [arch=amd64] https://packages.microsoft.com/ubuntu/26.04/prod resolute main\n');
+        result = run();
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(readFileSync(join(root, 'sources.list.d/ubuntu.sources'), 'utf8'), restored, 'idempotent once populated');
+
+        writeFileSync(join(root, 'sources.list.d/ubuntu.sources'), 'Types: deb\nURIs: https://mirror.example/ubuntu\nSuites: resolute\nComponents: main\n');
+        result = run();
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(readFileSync(join(root, 'sources.list.d/ubuntu.sources'), 'utf8'), 'Types: deb\nURIs: https://mirror.example/ubuntu\nSuites: resolute\nComponents: main\n');
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});

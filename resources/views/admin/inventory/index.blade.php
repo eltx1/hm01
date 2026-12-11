@@ -15,6 +15,7 @@
     <h3>Horus Loader</h3>
     <p class="muted">This script remains unchanged when the serving mode, GAM connection, placements, native demand, or configuration version changes.</p>
     <code class="installation-code">{{ $site->installationCode() }}</code>
+    <x-site-tags-copy :site="$site" />
 </article>
 <article>
     <h3>Delivery controls</h3>
