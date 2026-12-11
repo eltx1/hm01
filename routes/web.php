@@ -203,6 +203,8 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::post('/admin/sites/{site}/configuration/pause', [SiteConfigController::class, 'pause'])->middleware('permission:configs.publish')->name('admin.sites.config.pause');
         Route::post('/admin/sites/{site}/configuration/resume', [SiteConfigController::class, 'resume'])->middleware('permission:configs.publish')->name('admin.sites.config.resume');
         Route::post('/admin/sites/{site}/approve', [AdminSiteController::class, 'approve'])->middleware('permission:sites.review')->name('admin.sites.approve');
+        Route::get('/admin/sites/{site}/gam-approval', [AdminSiteController::class, 'gamApproval'])->middleware(['horus', 'permission:sites.review', 'throttle:60,1'])->name('admin.sites.gam-approval.show');
+        Route::post('/admin/sites/{site}/gam-approval/urls', [AdminSiteController::class, 'confirmGamUrls'])->middleware(['horus', 'permission:sites.review', 'throttle:10,1'])->name('admin.sites.gam-approval.urls');
         Route::post('/admin/sites/{site}/reject', [AdminSiteController::class, 'reject'])->middleware('permission:sites.review')->name('admin.sites.reject');
         Route::post('/admin/sites/{site}/activate', [AdminSiteController::class, 'activate'])->middleware('permission:sites.review')->name('admin.sites.activate');
         Route::post('/admin/sites/{site}/force-activate', [AdminSiteController::class, 'forceActivate'])->middleware(['permission:sites.review', 'throttle:sensitive'])->name('admin.sites.force-activate');

@@ -1135,6 +1135,13 @@ article > :is(.table-wrap, .table-scroll):last-child { margin-bottom: 0; }
     [dir="rtl"] .has-bottom-nav .hm-whatsapp-contact { right: auto; left: calc(14px + env(safe-area-inset-left, 0px)); }
 }
 
+/* Website approval: Google Ad Manager setup progress */
+.gam-approval-progress { display: grid; gap: .5rem; margin-block-end: 1rem; }
+.gam-approval-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.gam-approval-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .5rem 0; border-block-end: 1px solid var(--ds-border); min-width: 0; }
+.gam-approval-steps li > .muted, .gam-approval-steps li > .button-row { flex-basis: 100%; overflow-wrap: anywhere; }
+.gam-approval-steps code { overflow-wrap: anywhere; }
+
 /* Copy every installation code for a website as one publisher message */
 .site-tags-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-block: .75rem; }
 .site-tags-copy .muted { overflow-wrap: anywhere; }

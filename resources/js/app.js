@@ -2,6 +2,7 @@ import '@fontsource-variable/inter/wght.css';
 import '../css/fonts.css';
 import './bootstrap';
 import './site-gam-reporting';
+import './site-gam-approval';
 import './payment-profile';
 import './startup-diagnostics';
 import './protection-diagnostics';
