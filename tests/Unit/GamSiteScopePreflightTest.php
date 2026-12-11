@@ -188,6 +188,73 @@ class GamSiteScopePreflightTest extends TestCase
         \HorusGamSiteScopePreflight::run($this->cases(), $google, new GamReportMoneyParser);
     }
 
+    private function bindings(string $gamConnection, int $count, int $firstUnit): array
+    {
+        return array_map(fn (int $i) => ['connection' => new \stdClass, 'gam_connection_id' => $gamConnection, 'network_code' => '123',
+            'unit_id' => (string) ($firstUnit + $i), 'timezone' => 'UTC'], range(0, $count - 1));
+    }
+
+    public function test_small_installation_still_checks_every_binding(): void
+    {
+        $google = $this->google();
+        $result = \HorusGamSiteScopePreflight::check([...$this->bindings('a', 2, 100), ...$this->bindings('b', 1, 200)], $google, new GamReportMoneyParser);
+
+        $this->assertTrue($result['compatible']);
+        $this->assertSame(3, $result['active_bindings']);
+        $this->assertSame(3, $result['validated_bindings']);
+        $this->assertSame(2, $result['active_networks']);
+        $this->assertSame(2, $result['validated_networks']);
+        $this->assertSame('ALL_BINDINGS', $result['coverage']);
+        $this->assertCount(3, $google->queries);
+    }
+
+    public function test_large_installation_checks_every_network_and_shares_the_bounded_capacity(): void
+    {
+        $google = $this->google();
+        $result = \HorusGamSiteScopePreflight::check([...$this->bindings('a', 40, 100), ...$this->bindings('b', 3, 200)], $google, new GamReportMoneyParser);
+
+        $this->assertTrue($result['compatible']);
+        $this->assertSame(43, $result['active_bindings']);
+        $this->assertSame(\HorusGamSiteScopePreflight::CAPACITY, $result['validated_bindings']);
+        $this->assertSame(2, $result['active_networks']);
+        $this->assertSame(2, $result['validated_networks']);
+        $this->assertSame('EVERY_NETWORK_SAMPLED', $result['coverage']);
+        $units = array_map(fn ($query) => $query['statement']['values'][0]['value']['value'], $google->queries);
+        $this->assertCount(25, $units);
+        // Networks take turns, newest first, so the small network is fully covered.
+        $this->assertSame(['100', '200', '101', '201', '102', '202', '103'], array_slice($units, 0, 7));
+        $this->assertSame(['200', '201', '202'], array_values(array_filter($units, fn ($unit) => $unit >= 200)));
+        // Every sampled binding still runs the exact, unchanged contract.
+        foreach ($google->queries as $query) {
+            $this->assertSame(\HorusGamSiteScopePreflight::COLUMNS, $query['columns']);
+            $this->assertSame(['DATE', 'AD_UNIT_ID', 'SITE_NAME'], $query['dimensions']);
+        }
+    }
+
+    public function test_more_networks_than_the_capacity_stops_deployment_instead_of_skipping_one(): void
+    {
+        $google = $this->google();
+        $cases = [];
+        foreach (range(1, 26) as $network) $cases = [...$cases, ...$this->bindings('n'.$network, 1, $network * 10)];
+
+        try {
+            \HorusGamSiteScopePreflight::check($cases, $google, new GamReportMoneyParser);
+            $this->fail('More networks than the capacity must stop the deployment.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('PREFLIGHT_CAPACITY_EXCEEDED', \HorusGamSiteScopePreflight::safeError($error));
+        }
+        $this->assertSame([], $google->calls);
+    }
+
+    public function test_sampled_bindings_still_fail_on_an_incompatible_report(): void
+    {
+        $google = $this->google();
+        $google->status = 'FAILED';
+
+        $this->expectExceptionMessage('GOOGLE_REPORT_FAILED');
+        \HorusGamSiteScopePreflight::check($this->bindings('a', 30, 100), $google, new GamReportMoneyParser);
+    }
+
     public function test_public_repository_gate_runs_before_transfer_and_cannot_invoke_financial_writes(): void
     {
         $root = dirname(__DIR__, 2);
@@ -196,6 +263,9 @@ class GamSiteScopePreflightTest extends TestCase
         $this->assertLessThan(strpos($workflow, 'Transfer validated release'), $gate);
         $this->assertLessThan(strpos($workflow, 'Deploy atomically'), $gate);
         $this->assertGreaterThan(strpos($workflow, 'Require successful main production validation'), $gate);
+        // Every active GAM network must be checked before production changes.
+        $this->assertStringContainsString('and .active_networks == .validated_networks', $workflow);
+        $this->assertStringContainsString('.coverage == "EVERY_NETWORK_SAMPLED" and .validated_bindings == 25', $workflow);
         $script = file_get_contents($root.'/ops/audit/gam-site-scope-preflight.php');
         foreach (['ReportImportService', 'SiteGamReportScope', 'importRows(', '->save(', '->update(', '->delete('] as $forbidden) {
             $this->assertStringNotContainsString($forbidden, $script);

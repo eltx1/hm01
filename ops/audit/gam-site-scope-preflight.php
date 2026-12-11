@@ -22,11 +22,63 @@ final class HorusGamSiteScopePreflight
         'AD_EXCHANGE_TOTAL_REQUESTS', 'AD_EXCHANGE_RESPONSES_SERVED',
         'AD_EXCHANGE_LINE_ITEM_LEVEL_IMPRESSIONS', 'AD_EXCHANGE_LINE_ITEM_LEVEL_CLICKS', 'AD_EXCHANGE_LINE_ITEM_LEVEL_REVENUE',
     ];
+    /** Report jobs one bounded run can schedule and poll inside its 180-second budget. */
+    public const CAPACITY = 25;
+
+    /**
+     * Report compatibility is a property of each GAM network: every binding on a network
+     * runs the same query and only the ad unit filter value differs. When more bindings
+     * are active than one bounded run can check, every network is still checked and the
+     * remaining capacity is shared across networks in turn, in the caller's order
+     * (newest bindings first). More networks than the capacity stops the deployment.
+     *
+     * @return list<array>
+     */
+    public static function sample(array $cases): array
+    {
+        $networks = [];
+        foreach ($cases as $case) $networks[self::networkKey($case)][] = $case;
+        if (count($networks) > self::CAPACITY) throw new RuntimeException('PREFLIGHT_CAPACITY_EXCEEDED');
+        $sample = [];
+        for ($round = 0; count($sample) < self::CAPACITY; $round++) {
+            $added = false;
+            foreach ($networks as $group) {
+                if (isset($group[$round]) && count($sample) < self::CAPACITY) {
+                    $sample[] = $group[$round];
+                    $added = true;
+                }
+            }
+            if (! $added) break;
+        }
+
+        return $sample;
+    }
+
+    public static function networkKey(array $case): string
+    {
+        return ($case['gam_connection_id'] ?? '').'|'.$case['network_code'].'|'.$case['timezone'];
+    }
+
+    /** Checks the bounded sample with the exact contract and reports how much of the installation it covered. */
+    public static function check(array $cases, $google, $money, ?callable $clock = null, ?callable $pause = null): array
+    {
+        $sample = self::sample($cases);
+        $result = self::run($sample, $google, $money, $clock, $pause);
+        $networks = static fn (array $list): int => count(array_unique(array_map([self::class, 'networkKey'], $list)));
+
+        return array_replace($result, [
+            'active_bindings' => count($cases),
+            'active_networks' => $networks($cases),
+            'validated_networks' => $networks($sample),
+            'coverage' => count($sample) === count($cases) ? 'ALL_BINDINGS' : 'EVERY_NETWORK_SAMPLED',
+        ]);
+    }
+
     public static function run(array $cases, $google, $money, ?callable $clock = null, ?callable $pause = null): array
     {
         $clock ??= static fn (): float => microtime(true);
         $pause ??= static fn () => usleep(1000000);
-        if (count($cases) > 25) throw new RuntimeException('PREFLIGHT_CAPACITY_EXCEEDED');
+        if (count($cases) > self::CAPACITY) throw new RuntimeException('PREFLIGHT_CAPACITY_EXCEEDED');
         $deadline = $clock() + 180;
         $jobs = [];
         $columns = self::COLUMNS;
@@ -166,11 +218,12 @@ try {
     $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
     $bindings = App\Models\SiteGamReportBinding::withoutGlobalScopes()->with(['connection', 'gamConnection'])
         ->whereNotNull('active_site_id')->whereHas('connection', fn ($q) => $q->where('is_enabled', true))
-        ->whereHas('gamConnection', fn ($q) => $q->where('is_enabled', true))->limit(26)->get();
+        ->whereHas('gamConnection', fn ($q) => $q->where('is_enabled', true))->orderByDesc('id')->get();
     $cases = $bindings->map(fn ($binding) => ['connection' => $binding->gamConnection,
+        'gam_connection_id' => (string) $binding->gam_connection_id,
         'network_code' => (string) $binding->network_code, 'unit_id' => (string) $binding->ad_unit_id,
         'timezone' => (string) $binding->connection->timezone])->all();
-    $result = HorusGamSiteScopePreflight::run($cases, app(App\Services\Reporting\GamAdUnitReportClient::class), app(App\Services\Reporting\GamReportMoneyParser::class));
+    $result = HorusGamSiteScopePreflight::check($cases, app(App\Services\Reporting\GamAdUnitReportClient::class), app(App\Services\Reporting\GamReportMoneyParser::class));
     echo json_encode($result, JSON_THROW_ON_ERROR).PHP_EOL;
 } catch (Throwable $error) {
     $result = ['schema_version' => 1, 'compatible' => false, 'metric_basis' => 'AD_EXCHANGE_V1', 'reason' => HorusGamSiteScopePreflight::safeError($error)];
