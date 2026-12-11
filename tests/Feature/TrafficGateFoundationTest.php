@@ -188,7 +188,9 @@ class TrafficGateFoundationTest extends TestCase
         app(PublicPayloadGuard::class)->validate($payload);
 
         foreach (['engines', 'prebid', 'directDemand', 'gpt', 'controls', 'placements'] as $key) {
-            $this->assertSame($baseline[$key], $payload[$key], "Traffic Gate must not change existing {$key} configuration.");
+            // Content, not key order: MySQL JSON columns normalize object key order
+            // once standalone Prebid settings are first persisted.
+            $this->assertSame($this->canonical($baseline[$key]), $this->canonical($payload[$key]), "Traffic Gate must not change existing {$key} configuration.");
         }
 
         $this->assertArrayNotHasKey('secret', config('traffic_gate'));
@@ -415,6 +417,19 @@ class TrafficGateFoundationTest extends TestCase
         $auditCount = AuditLog::query()->where('event', 'traffic_gate.timings_changed')->count();
         $migration->up();
         $this->assertSame($auditCount, AuditLog::query()->where('event', 'traffic_gate.timings_changed')->count());
+    }
+
+    private function canonical(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+        $value = array_map(fn (mixed $item): mixed => $this->canonical($item), $value);
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
     }
 
     private function fixture(bool $active = false): array
