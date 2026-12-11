@@ -127,9 +127,15 @@ Pending reports remain inconclusive. Even compatible subsets never turn the
 original rejection into a successful gate. Output contains fixed profile names
 and compatibility flags only.
 
-The probe is bounded to 25 active bindings and a 180-second scheduling/poll budget
-(individual existing network/download timeouts still apply). A larger installation
-requires a reviewed batching adjustment, not a silent skip. With no active bindings,
+Each run is bounded to 25 report jobs and a 180-second scheduling/poll budget
+(individual existing network/download timeouts still apply). Report compatibility is
+a property of the GAM network: every binding on a network runs the same query and only
+the ad unit filter value differs. With up to 25 active bindings every binding is
+checked. Beyond that, every active network is still checked and the 25 jobs are shared
+across networks in turn, newest bindings first; the gate requires
+`active_networks == validated_networks` and reports `coverage` as `ALL_BINDINGS` or
+`EVERY_NETWORK_SAMPLED`. More than 25 active networks stops the deployment
+(`PREFLIGHT_CAPACITY_EXCEEDED`) rather than skipping a network. With no active bindings,
 the gate reports zero tested bindings rather than proving live network compatibility.
 The incoming column contract has a test against the release connector.
 
