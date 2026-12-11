@@ -210,6 +210,7 @@ class DemandNetworkSystemTest extends TestCase
             'display_name' => 'Publisher Site',
             'primary_domain' => 'publisher.example',
             'native_demand_enabled' => true,
+            'serving_mode' => \App\Enums\ServingMode::HorusGam,
         ]);
 
         $inventory = app(InventoryManager::class);

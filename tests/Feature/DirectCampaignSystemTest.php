@@ -280,11 +280,11 @@ class DirectCampaignSystemTest extends TestCase
 
         $publisherUser1 = $this->makeUser($this->makeOrganization(OrganizationType::Publisher, 'Publisher One'), RoleName::PublisherAdmin);
         $publisher1 = $this->makePublisherFor($publisherUser1, ['display_name' => 'Publisher One']);
-        $site1 = $this->makeSiteFor($publisher1, $publisherUser1, ['display_name' => 'Horus Site', 'primary_domain' => 'horus-site.test']);
+        $site1 = $this->makeSiteFor($publisher1, $publisherUser1, ['display_name' => 'Horus Site', 'primary_domain' => 'horus-site.test', 'serving_mode' => ServingMode::HorusGam]);
 
         $publisherUser2 = $this->makeUser($this->makeOrganization(OrganizationType::Publisher, 'Publisher Two'), RoleName::PublisherAdmin);
         $publisher2 = $this->makePublisherFor($publisherUser2, ['display_name' => 'Publisher Two']);
-        $site2 = $this->makeSiteFor($publisher2, $publisherUser2, ['display_name' => 'Partner Site', 'primary_domain' => 'partner-site.test']);
+        $site2 = $this->makeSiteFor($publisher2, $publisherUser2, ['display_name' => 'Partner Site', 'primary_domain' => 'partner-site.test', 'serving_mode' => ServingMode::HorusGam]);
         $site2->update(['serving_mode' => ServingMode::McmPartnerGam, 'gam_connection_id' => $partner->id]);
 
         $inventory = app(InventoryManager::class);

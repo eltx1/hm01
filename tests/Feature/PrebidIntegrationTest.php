@@ -162,7 +162,7 @@ class PrebidIntegrationTest extends TestCase
             'configuration' => ['root_ad_unit_id' => '1111'],
         ]);
         $publisherUser = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
-        $site = $this->makeSiteFor($this->makePublisherFor($publisherUser), $publisherUser, ['primary_domain' => 'publisher.example']);
+        $site = $this->makeSiteFor($this->makePublisherFor($publisherUser), $publisherUser, ['primary_domain' => 'publisher.example', 'serving_mode' => \App\Enums\ServingMode::HorusGam]);
 
         return [$site, $admin, $connection];
     }
