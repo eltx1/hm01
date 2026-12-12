@@ -107,18 +107,27 @@ final class MonetizationFinancialReadinessService
     public function blockersForPeriod(FinancialPeriod $period): Collection
     {
         // A mapping can be recreated. Exclude it only when both the mapping
-        // and the website are provably newer than the month being settled.
+        // and the first opportunity to serve came after the month being settled.
         $nextDay = CarbonImmutable::parse($period->ends_on)->startOfDay()->addDay();
         // Backfilled reports are evidence even if the website was registered later.
         $reportedSites = ReportDimension::withoutGlobalScopes()->select('site_id')
             ->whereNotNull('site_id')->whereIn('id', DailyReport::withoutGlobalScopes()
                 ->select('report_dimension_id')
                 ->whereBetween('report_date', [$period->starts_on->toDateString(), $period->ends_on->toDateString()]));
+        // approved_at can change on reapproval. Require a recorded approval
+        // after month end and retain any evidence of earlier eligibility.
+        $laterApproval = static fn ($site) => $site->where('approved_at', '>=', $nextDay)
+            ->whereHas('statusHistory', fn ($history) => $history->where('created_at', '>=', $nextDay)
+                ->where('previous_status', 'PENDING_REVIEW')->where('new_status', 'APPROVED'))
+            ->whereDoesntHave('statusHistory', fn ($history) => $history->where('created_at', '<', $nextDay)
+                ->where(fn ($state) => $state->whereIn('new_status', ['APPROVED', 'ACTIVE'])
+                    ->orWhereIn('previous_status', ['APPROVED', 'ACTIVE'])));
         $inPeriod = static fn ($query) => $query->where(fn ($mapping) => $mapping
             ->whereNull('created_at')
             ->orWhere('created_at', '<', $nextDay)
             ->orWhereIn('site_id', $reportedSites)
-            ->orWhereDoesntHave('site', fn ($site) => $site->where('created_at', '>=', $nextDay)));
+            ->orWhereDoesntHave('site', fn ($site) => $site->where(fn ($dates) => $dates
+                ->where('created_at', '>=', $nextDay)->orWhere($laterApproval))));
         $subjects = collect();
         DemandAccount::withoutGlobalScopes()
             ->where('is_enabled', true)
@@ -155,7 +164,7 @@ final class MonetizationFinancialReadinessService
                 (array) $subject->financialBinding?->configuration, $period->starts_on, $period->ends_on,
             );
             if ($siteGamDeclared) {
-                if (app(SiteGamCoverageReview::class)->changed($subject, $period)) {
+                if (app(SiteGamCoverageReview::class)->changed($subject, $period, $siteIds->all())) {
                     return [
                         'subject_type' => $subject instanceof DemandAccount ? 'DEMAND_ACCOUNT' : 'BIDDER_ACCOUNT',
                         'subject_id' => $subject->id, 'subject_name' => $subject->name,
