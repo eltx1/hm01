@@ -14,6 +14,9 @@ Route::middleware(['auth', 'active', 'admin.2fa', 'horus'])
         Route::get('/publisher-affiliates', [AdminPublisherAffiliateController::class, 'index'])
             ->middleware('permission:publishers.view')
             ->name('admin.publisher-affiliates.index');
+        Route::post('/publisher-affiliates/assign', [AdminPublisherAffiliateController::class, 'assign'])
+            ->middleware('permission:publishers.manage')
+            ->name('admin.publisher-affiliates.assign');
         Route::put('/publisher-affiliates/settings', [AdminPublisherAffiliateController::class, 'updateSettings'])
             ->middleware('permission:publishers.manage')
             ->name('admin.publisher-affiliates.settings.update');

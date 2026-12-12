@@ -33,7 +33,7 @@
     <div class="notice" role="status">Some amounts are still estimates awaiting Google's final figures. Rows marked “Includes estimates” can still change.</div>
 @endif
 @if($summary['mismatches'] > 0)
-    <div class="notice error" role="alert">{{ $summary['mismatches'] }} {{ \Illuminate\Support\Str::plural('statement', $summary['mismatches']) }} for this month {{ $summary['mismatches'] === 1 ? 'does' : 'do' }} not match the ledger. The statement was generated before later data arrived. Review it before paying.</div>
+    <div class="notice error" role="alert">{{ $summary['mismatches'] }} {{ \Illuminate\Support\Str::plural('statement', $summary['mismatches']) }} for this month {{ $summary['mismatches'] === 1 ? 'does' : 'do' }} not match the ledger. Check approved adjustments and late data before paying.</div>
 @endif
 
 @if($summary['rows']->isEmpty())
@@ -42,8 +42,13 @@
     <section class="metric-grid workspace-section" aria-label="Month totals">
         @foreach($summary['totals'] as $total)
             <article><p class="eyebrow">Gross revenue · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['gross_minor']) }}</strong><span class="muted">{{ $total['publishers'] }} {{ \Illuminate\Support\Str::plural('publisher', $total['publishers']) }}</span></article>
-            <article><p class="eyebrow">Pay to publishers · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['publisher_minor']) }}</strong><span class="muted">Publisher net earnings</span></article>
-            <article><p class="eyebrow">Horus commission · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['horus_minor']) }}</strong><span class="muted">Your share of gross</span></article>
+            <article><p class="eyebrow">Publisher ad earnings · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['publisher_minor']) }}</strong><span class="muted">Publisher net earnings</span></article>
+            <article><p class="eyebrow">Horus commission · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['horus_minor']) }}</strong><span class="muted">Before referral costs and monthly adjustments</span></article>
+            <article><p class="eyebrow">Referral commissions · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['affiliate_minor']) }}</strong><span class="muted">Paid from the Horus share and included in statement credits</span></article>
+            <article><p class="eyebrow">Statement credits · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['credited_minor']) }}</strong><span class="muted">Adjusted ads + referrals for this month</span></article>
+            <article><p class="eyebrow">Ready for payout · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['ready_minor']) }}</strong><span class="muted">Eligible balances after existing reservations</span></article>
+            <article><p class="eyebrow">Statement balances · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['remaining_minor']) }}</strong><span class="muted">Includes carry, less payments. Check threshold and invoice status before paying.</span></article>
+            <article><p class="eyebrow">Horus after referrals · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['horus_after_affiliates_minor']) }}</strong><span class="muted">Provisional until close</span></article>
             <article><p class="eyebrow">Other deductions · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['other_minor']) }}</strong><span class="muted">Partners, invalid traffic and adjustments</span></article>
         @endforeach
     </section>
@@ -56,10 +61,11 @@
                 <thead><tr>
                     <th scope="col">Publisher</th>
                     <th scope="col" class="numeric">Gross</th>
-                    <th scope="col" class="numeric">Publisher net <small>(pay this)</small></th>
+                    <th scope="col" class="numeric">Publisher net <small>(ads)</small></th>
                     <th scope="col" class="numeric">Horus commission</th>
                     <th scope="col" class="numeric">Other</th>
                     <th scope="col">Data</th>
+                    <th scope="col">Statement credits</th>
                     <th scope="col">Statement</th>
                     <th scope="col">Payment details</th>
                 </tr></thead>
@@ -76,12 +82,20 @@
                             @elseif($row['final'])<x-status-badge status="FINALIZED" /><span class="table-note">{{ $row['days'] }} days</span>
                             @else<span class="status-badge status-badge-warning">Includes estimates</span><span class="table-note">{{ $money($row['estimated_publisher_minor']) }} estimated</span>@endif
                         </td>
+                        <td class="money">
+                            @if($row['statement'])
+                                <strong>{{ $money($row['credited_minor']) }}</strong>
+                                <span class="table-note">Ads {{ $money($row['statement']['month_earnings_minor']) }} · Referrals {{ $money($row['affiliate_minor']) }}</span>
+                            @else
+                                —
+                            @endif
+                        </td>
                         <td>
                             @if($row['statement'])
                                 <x-status-badge :status="$row['statement']['status']" />
                                 @if(! $row['statement']['matches_ledger'])<span class="table-note field-error">Statement month earnings {{ $money($row['statement']['month_earnings_minor']) }} ≠ ledger</span>@endif
                                 @if($row['statement']['carried_in_minor'] !== 0)<span class="table-note">+ {{ $money($row['statement']['carried_in_minor']) }} carried in from earlier months</span>@endif
-                                @if($row['statement']['affiliate_minor'] !== 0)<span class="table-note">+ {{ $money($row['statement']['affiliate_minor']) }} referral commission</span>@endif
+                                <strong class="table-note">Ready for payout {{ $money($row['ready_minor']) }}</strong>
                                 <span class="table-note">Balance due {{ $money($row['statement']['balance_due_minor']) }} · paid {{ $money($row['statement']['paid_minor']) }}</span>
                             @else
                                 <span class="muted">Not generated yet</span>
@@ -102,7 +116,7 @@
                         <td class="money"><strong>{{ $money($total['publisher_minor']) }}</strong></td>
                         <td class="money"><strong>{{ $money($total['horus_minor']) }}</strong></td>
                         <td class="money"><strong>{{ $money($total['other_minor']) }}</strong></td>
-                        <td colspan="3"></td>
+                        <td></td><td class="money">{{ $money($total['credited_minor']) }}</td><td colspan="2"></td>
                     </tr>
                 @endforeach
                 </tfoot>

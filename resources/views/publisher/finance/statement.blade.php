@@ -37,7 +37,7 @@
                     @endif
                 </strong><br>
                 @if($isAffiliate)
-                    <span>{{ number_format(((int) ($line['affiliate_commission_rate_bp'] ?? 0)) / 100, 2) }}% of finalized referred Publisher earnings</span>
+                    <span>{{ number_format(((int) ($line['affiliate_commission_rate_bp'] ?? 0)) / 100, 2) }}% of finalized referred Publisher earnings @if(isset($line['affiliate_basis_minor'])) · {{ $statement['currency'] }} {{ \App\Support\Money::formatMinor((int) $line['affiliate_basis_minor']) }} @endif</span>
                 @else
                     <span>{{ number_format((int) ($line['impressions'] ?? 0)) }} impressions</span>
                 @endif

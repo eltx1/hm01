@@ -4,18 +4,25 @@ namespace App\Services\Reporting;
 
 use App\Enums\AccountStatus;
 use App\Enums\FinancialPeriodStatus;
+use App\Models\DailyReport;
 use App\Models\FinancialPeriod;
 use App\Models\GlobalSetting;
 use App\Models\Publisher;
 use App\Models\PublisherAffiliateCommission;
 use App\Models\PublisherStatement;
 use App\Models\User;
+use Brick\Math\BigInteger;
+use Brick\Math\RoundingMode;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class PublisherAffiliateService
 {
     public const DEFAULT_COMMISSION_BP = 500;
+
     public const SETTING_KEY = 'publisher_affiliate.default_commission_bp';
 
     public function defaultRateBp(): int
@@ -64,7 +71,7 @@ final class PublisherAffiliateService
         }
 
         $code = Str::upper(trim((string) $referralCode));
-        $referrer = Publisher::withoutGlobalScopes()
+        $referrer = Publisher::withoutGlobalScope('organization')
             ->where('referral_code', $code)
             ->where('status', AccountStatus::Active->value)
             ->first();
@@ -88,92 +95,199 @@ final class PublisherAffiliateService
         return $referredPublisher->refresh();
     }
 
-    /**
-     * Rebuild the affiliate ledger only while a financial period is actively closing.
-     * Closed-period ledger rows are immutable accounting history.
-     *
-     * @return array<string, array{total_minor:int,line_items:array<int,array<string,mixed>>}>
-     */
-    public function reconcilePeriod(FinancialPeriod $period, ?User $actor): array
+    /** Aggregate only publisher net, never websites, gross, carry or other commissions. */
+    private function daily(array $ids, string $from, string $to, ?FinancialPeriod $period = null): Collection
     {
-        $period = FinancialPeriod::query()->findOrFail($period->id);
-        if ($period->status !== FinancialPeriodStatus::Closing) {
-            throw ValidationException::withMessages([
-                'period' => 'Affiliate commissions can only be reconciled while the financial period is closing.',
-            ]);
+        $query = ReportDisplayQuery::constrain(DailyReport::withoutGlobalScopes(), $period === null)
+            ->join('report_dimensions as d', 'd.id', '=', 'daily_reports.report_dimension_id')
+            ->join('publishers as p', 'p.id', '=', 'd.publisher_id')
+            ->whereColumn('daily_reports.organization_id', 'p.organization_id')
+            ->whereColumn('d.organization_id', 'p.organization_id')
+            ->whereIn('d.publisher_id', $ids)
+            ->whereBetween('daily_reports.report_date', [$from, $to]);
+
+        if ($period) {
+            $query->where('daily_reports.financial_period_id', $period->id)
+                ->where('daily_reports.currency', $period->currency)->where('daily_reports.settlement_eligible', true);
+        } else {
+            $query->where(fn ($q) => $q->where('daily_reports.settlement_eligible', true)
+                ->orWhere('daily_reports.finality', 'ESTIMATED'));
         }
 
-        PublisherAffiliateCommission::query()
-            ->where('financial_period_id', $period->id)
-            ->delete();
+        return $query->groupBy('d.publisher_id', 'daily_reports.currency', 'daily_reports.report_date')
+            ->selectRaw('d.publisher_id, daily_reports.currency, daily_reports.report_date, SUM(daily_reports.publisher_earnings_minor) as net')
+            ->orderBy('daily_reports.report_date')->toBase()->get()->groupBy('publisher_id');
+    }
 
+    /**
+     * Allocate any deductions exceeding their day proportionally across remaining days,
+     * including days before attribution. Cumulative rounding conserves the exact statement net.
+     * Round commissions once per source/referrer, carrying fractional cents across rates.
+     */
+    private function allocations(AffiliateTerms $terms, string $id, Collection $days, int $net): array
+    {
+        $total = (int) $days->sum(fn ($day) => max(0, (int) $day->net));
+        if ($total <= 0 || $net <= 0) {
+            return [];
+        }
+
+        $running = $allocated = 0;
+        $groups = [];
+        foreach ($days as $day) {
+            $running += max(0, (int) $day->net);
+            $through = $net === $total ? $running : BigInteger::of($net)->multipliedBy($running)
+                ->dividedBy($total, RoundingMode::HALF_UP)->toInt();
+            $basis = $through - $allocated;
+            $allocated = $through;
+            $date = substr($day->report_date, 0, 10);
+            $parent = $terms->referrer($id, $date);
+            if (! $parent || $basis === 0) {
+                continue;
+            }
+            $rate = $terms->rate($parent, $date);
+            $groups[$parent][$rate] = ($groups[$parent][$rate] ?? 0) + $basis;
+        }
+
+        $lines = [];
+        foreach ($groups as $parent => $rates) {
+            $weighted = $credited = 0;
+            foreach ($rates as $rate => $basis) {
+                $weighted += $rate * $basis;
+                $rounded = intdiv($weighted + 5000, 10000);
+                $commission = $rounded - $credited;
+                $credited = $rounded;
+                $lines[] = compact('parent', 'rate', 'basis', 'commission');
+            }
+        }
+
+        return $lines;
+    }
+
+    public function preview(Publisher $publisher, string $month): array
+    {
+        $from = CarbonImmutable::createFromFormat('!Y-m', $month);
+        $to = $from->endOfMonth()->min(today())->toDateString();
+        $closed = FinancialPeriod::query()->where('period_key', $month)->whereNull('organization_id')->where('status', 'CLOSED')->pluck('currency');
+        $children = Publisher::withoutGlobalScope('organization')
+            ->where(fn ($q) => $q->where('referred_by_publisher_id', $publisher->id)
+                ->orWhereIn('id', DB::table('affiliate_terms')->select('subject')->where('referrer_id', $publisher->id)))
+            ->get(['id', 'display_name', 'referred_by_publisher_id', 'referred_at', 'affiliate_commission_override_bp']);
+        $terms = new AffiliateTerms($children);
+        $daily = $this->daily($children->modelKeys(), $from->toDateString(), $to);
+        $rows = [];
+        foreach ($children as $child) {
+            foreach ($daily->get($child->id, collect())->groupBy('currency') as $currency => $days) {
+                if ($closed->contains($currency)) {
+                    continue;
+                }
+                foreach ($this->allocations($terms, $child->id, $days, (int) $days->sum('net')) as $line) {
+                    if ($line['parent'] === $publisher->id) {
+                        $rows[] = ['name' => $child->display_name, 'currency' => $currency] + $line;
+                    }
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    public function reconcilePeriod(FinancialPeriod $period, ?User $actor): array
+    {
+        return DB::transaction(function () use ($period, $actor): array {
+            $period = FinancialPeriod::query()->lockForUpdate()->findOrFail($period->id);
+            if ($period->status !== FinancialPeriodStatus::Closing) {
+                throw ValidationException::withMessages(['period' => 'Affiliate commissions require a closing period.']);
+            }
+
+            return $this->rebuild($period, $actor);
+        });
+    }
+
+    private function rebuild(FinancialPeriod $period, ?User $actor): array
+    {
+        PublisherAffiliateCommission::query()->where('financial_period_id', $period->id)->delete();
         $statements = PublisherStatement::withoutGlobalScopes()
-            ->with('publisher')
-            ->where('financial_period_id', $period->id)
-            ->where('currency', $period->currency)
-            ->get();
-
+            ->with(['publisher' => fn ($q) => $q->withoutGlobalScope('organization')])
+            ->where('financial_period_id', $period->id)->where('currency', $period->currency)
+            ->whereNotNull('finalized_at')->where('status', '!=', 'DRAFT')
+            ->where('publisher_earnings_minor', '>', 0)->get();
+        // Only referral sources can produce credits. Include former parents' dates after transfers or removals.
+        $historical = DB::table('affiliate_terms')->whereNotNull('referrer_id')
+            ->whereIn('subject', $statements->pluck('publisher_id'))->pluck('subject')->flip();
+        $statements = $statements->filter(fn ($statement) => $statement->publisher?->referred_by_publisher_id
+            || $historical->has($statement->publisher_id));
+        $terms = new AffiliateTerms($statements->pluck('publisher')->filter());
+        $start = $period->starts_on->toDateString();
+        $end = $period->ends_on->toDateString();
+        $daily = $this->daily($statements->pluck('publisher_id')->all(), $start, $end, $period);
         $result = [];
 
         foreach ($statements as $statement) {
-            $referredPublisher = $statement->publisher;
-            if (! $referredPublisher?->referred_by_publisher_id) {
+            $child = $statement->publisher;
+            if (! $child || $child->organization_id !== $statement->organization_id) {
                 continue;
             }
-            if ($referredPublisher->referred_at
-                && $referredPublisher->referred_at->toDateString() > $period->ends_on->toDateString()) {
-                continue;
+            $net = (int) $statement->publisher_earnings_minor;
+            $days = $daily->get($child->id);
+            if ($days) {
+                // Apply deductions to their own date before allocating any excess.
+                $deductions = collect($statement->line_items)->where('source', 'ADJUSTMENT');
+                if ((int) $days->sum('net') + (int) $deductions->sum('publisher_earnings_minor') !== $net) {
+                    throw ValidationException::withMessages(['period' => 'Daily net does not reconcile with '.$statement->statement_number]);
+                }
+                $byDate = $deductions->groupBy('effective_on')->map->sum('publisher_earnings_minor');
+                foreach ($days as $day) {
+                    $day->net += (int) $byDate->get(substr($day->report_date, 0, 10), 0);
+                }
+            } else {
+                if (! empty($statement->snapshot['monthly_report_hashes'])) {
+                    throw ValidationException::withMessages(['period' => 'Missing daily data for '.$statement->statement_number]);
+                }
+                // Legacy statement-only data cannot safely be split at a mid-month change.
+                $parent = $terms->referrer($child->id, $start);
+                foreach ($period->starts_on->daysUntil($period->ends_on) as $day) {
+                    $date = $day->toDateString();
+                    if ($terms->referrer($child->id, $date) !== $parent
+                        || ($parent && $terms->rate($parent, $date) !== $terms->rate($parent, $start))) {
+                        throw ValidationException::withMessages(['period' => 'Missing daily affiliate breakdown for '.$statement->statement_number]);
+                    }
+                }
+                $days = collect([(object) ['report_date' => $start, 'net' => $net]]);
             }
 
-            $basis = max(0, (int) $statement->publisher_earnings_minor);
-            if ($basis === 0) {
-                continue;
+            foreach ($this->allocations($terms, $child->id, $days, $net) as $line) {
+                ['parent' => $parent, 'rate' => $rate, 'basis' => $basis, 'commission' => $commission] = $line;
+                if (! $period->ends_on->lt(today())) {
+                    throw ValidationException::withMessages(['period' => 'Affiliate credits require an ended reporting month.']);
+                }
+                PublisherAffiliateCommission::query()->create([
+                    'referrer_publisher_id' => $parent,
+                    'referred_publisher_id' => $child->id,
+                    'source_publisher_statement_id' => $statement->id,
+                    'financial_period_id' => $period->id,
+                    'currency' => $period->currency,
+                    'basis_minor' => $basis,
+                    'commission_rate_bp' => $rate,
+                    'commission_minor' => $commission,
+                    'status' => 'EARNED',
+                    'metadata' => ['source_statement_number' => $statement->statement_number, 'basis' => 'publisher_earnings_minor'],
+                    'calculated_by' => $actor?->id,
+                ]);
+                if ($commission === 0) {
+                    continue;
+                }
+                $result[$parent] ??= ['total_minor' => 0, 'line_items' => []];
+                $result[$parent]['total_minor'] += $commission;
+                $result[$parent]['line_items'][] = [
+                    'source' => 'AFFILIATE',
+                    'referred_publisher_id' => $child->id,
+                    'referred_publisher' => $child->display_name,
+                    'description' => 'Publisher referral commission',
+                    'affiliate_basis_minor' => $basis,
+                    'affiliate_commission_rate_bp' => $rate,
+                    'affiliate_earnings_minor' => $commission,
+                ];
             }
-
-            $referrer = Publisher::withoutGlobalScopes()->find($referredPublisher->referred_by_publisher_id);
-            if (! $referrer || $referrer->id === $referredPublisher->id) {
-                continue;
-            }
-
-            $rate = $this->effectiveRateBp($referrer);
-            $commission = $this->calculateCommission($basis, $rate);
-            if ($commission === 0) {
-                continue;
-            }
-
-            PublisherAffiliateCommission::query()->create([
-                'referrer_publisher_id' => $referrer->id,
-                'referred_publisher_id' => $referredPublisher->id,
-                'source_publisher_statement_id' => $statement->id,
-                'financial_period_id' => $period->id,
-                'currency' => $period->currency,
-                'basis_minor' => $basis,
-                'commission_rate_bp' => $rate,
-                'commission_minor' => $commission,
-                'status' => 'EARNED',
-                'metadata' => [
-                    'source_statement_number' => $statement->statement_number,
-                    'basis' => 'publisher_earnings_minor',
-                    'referred_at' => $referredPublisher->referred_at?->toIso8601String(),
-                ],
-                'calculated_by' => $actor?->id,
-            ]);
-
-            $result[$referrer->id] ??= ['total_minor' => 0, 'line_items' => []];
-            $result[$referrer->id]['total_minor'] += $commission;
-            $result[$referrer->id]['line_items'][] = [
-                'source' => 'AFFILIATE',
-                'referred_publisher_id' => $referredPublisher->id,
-                'referred_publisher' => $referredPublisher->display_name,
-                'description' => 'Publisher referral commission',
-                'impressions' => 0,
-                'gross_revenue_minor' => 0,
-                'net_revenue_minor' => 0,
-                'publisher_earnings_minor' => 0,
-                'affiliate_basis_minor' => $basis,
-                'affiliate_commission_rate_bp' => $rate,
-                'affiliate_earnings_minor' => $commission,
-            ];
         }
 
         return $result;
