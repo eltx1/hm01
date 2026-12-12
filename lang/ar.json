@@ -1,4 +1,11 @@
 {
+    "Estimated referral earnings": "أرباح الإحالة التقديرية",
+    "Show month": "عرض الشهر",
+    "Net revenue": "صافي أرباح الناشر",
+    "Your commission": "عمولتك",
+    "Only earnings during your referral dates count. Estimates may change. Your balance is credited when the month closes.": "تُحتسب الأرباح خلال فترة الإحالة فقط. المبالغ تقديرية حتى إغلاق الشهر وإضافة العمولة لرصيدك.",
+    "Applied to publisher net revenue": "تُحسب من صافي أرباح الناشر",
+    "No pending earnings for :month. Closed months appear under finalized affiliate earnings.": "لا توجد أرباح معلقة لشهر :month. ستجد الشهور المغلقة ضمن أرباح الإحالة المعتمدة.",
     "Google Ad Manager network": "شبكة Google Ad Manager",
     "Choose a network or manual approval": "اختر شبكة أو الموافقة اليدوية",
     "Manual approval": "موافقة يدوية",

@@ -199,6 +199,7 @@ final class PublisherFinanceService
                     'amount_minor' => (int) ($isAffiliate
                         ? ($line['affiliate_earnings_minor'] ?? 0)
                         : ($line['publisher_earnings_minor'] ?? 0)),
+                    'affiliate_basis_minor' => $line['affiliate_basis_minor'] ?? null,
                     'affiliate_commission_rate_bp' => (int) ($line['affiliate_commission_rate_bp'] ?? 0),
                     'referred_publisher' => $line['referred_publisher'] ?? null,
                 ];

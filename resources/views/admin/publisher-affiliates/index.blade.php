@@ -5,10 +5,39 @@
 <section class="hero">
     <div>
         <h2>Referral commissions tied to finalized Publisher earnings</h2>
-        <p>Commission is based on the referred publisher’s finalized <strong>publisher earnings</strong>, never gross revenue. Past rows keep the rate that applied at the time.</p>
+        <p>Commission is based on the referred publisher’s finalized <strong>publisher earnings</strong>, never gross revenue. Horus covers the commission from its own share. Publisher earnings stay intact.</p>
     </div>
     <span class="pill">Default {{ number_format($defaultRateBp / 100, 2) }}%</span>
 </section>
+
+<article class="workspace-section">
+    <h2>Assign publishers to a referrer</h2>
+    <p class="field-help">Assignments and rate changes start on {{ today()->addDay()->toDateString() }} (UTC). Use Manage below to transfer or remove an existing referral.</p>
+    <form method="POST" action="{{ route('admin.publisher-affiliates.assign') }}" class="form-stack">
+        @csrf
+        <label for="referrer">Who earns the commission?</label>
+        <select id="referrer" name="referrer_id" class="hm-input" required>
+            <option value="">Select a referrer</option>
+            @foreach($publisherOptions as $option)
+                <option value="{{ $option->id }}" @selected(old('referrer_id') === $option->id)>{{ $option->display_name }} · {{ $option->referral_code }}</option>
+            @endforeach
+        </select>
+        <fieldset>
+            <legend>Unassigned publishers · select one or more</legend>
+            <div style="max-height:16rem;overflow:auto">
+                @forelse($publisherOptions->whereNull('referred_by_publisher_id') as $option)
+                    <label class="compact-row">
+                        <input type="checkbox" name="publisher_ids[]" value="{{ $option->id }}">
+                        <span>{{ $option->display_name }} · {{ $option->referral_code }}</span>
+                    </label>
+                @empty
+                    <p class="muted">All publishers are assigned.</p>
+                @endforelse
+            </div>
+        </fieldset>
+        <button class="hm-button-primary" type="submit">Assign selected publishers</button>
+    </form>
+</article>
 
 <article>
     <h2>Default commission rate</h2>
@@ -17,7 +46,7 @@
         @method('PUT')
         <label for="affiliate-default-rate">Commission percent</label>
         <input id="affiliate-default-rate" class="hm-input" type="number" name="commission_percent" min="0" max="100" step="0.01" value="{{ old('commission_percent', number_format($defaultRateBp / 100, 2, '.', '')) }}" required>
-        <p class="field-help">Used for future finalized periods unless the referrer has an individual override.</p>
+        <p class="field-help">Applies from the next reporting day unless a publisher has an individual rate.</p>
         <button class="hm-button-primary" type="submit">Save default rate</button>
     </form>
 </article>
@@ -26,7 +55,7 @@
     <div class="workspace-heading"><div><h2>Referral attribution, codes, and rate overrides</h2></div></div>
     <div class="table-wrap">
         <table>
-            <thead><tr><th>Publisher</th><th>Referral code</th><th>Referrer</th><th>Referrals</th><th>Future rate</th><th>Manage</th></tr></thead>
+            <thead><tr><th>Publisher</th><th>Referral code</th><th>Referrer from tomorrow</th><th>Referrals</th><th>Future rate</th><th>Manage</th></tr></thead>
             <tbody>
             @foreach($publishers as $publisher)
                 <tr>
@@ -51,7 +80,7 @@
                                     <option value="">Direct / none</option>
                                     @foreach($publisherOptions as $option)
                                         @if($option->id !== $publisher->id)
-                                            <option value="{{ $option->id }}" @selected($publisher->referred_by_publisher_id === $option->id)>{{ $option->display_name }}</option>
+                                            <option value="{{ $option->id }}" @selected($publisher->referred_by_publisher_id === $option->id)>{{ $option->display_name }} · {{ $option->referral_code }}</option>
                                         @endif
                                     @endforeach
                                 </select>
@@ -72,7 +101,7 @@
     @if($commissions->count())
         <div class="table-wrap">
             <table>
-                <thead><tr><th>Period</th><th>Referrer</th><th>Referred Publisher</th><th>Source statement</th><th>Basis</th><th>Rate</th><th>Commission</th><th>Status</th></tr></thead>
+                <thead><tr><th>Period</th><th>Referrer from tomorrow</th><th>Referred Publisher</th><th>Source statement</th><th>Publisher net</th><th>Rate</th><th>Commission</th><th>Status</th></tr></thead>
                 <tbody>
                 @foreach($commissions as $commission)
                     <tr>

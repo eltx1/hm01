@@ -21,7 +21,7 @@
         @endforelse
         <span class="table-note">{{ __('Finalized totals are kept separate by currency') }}</span>
     </article>
-    <article><p class="eyebrow">{{ __('Current commission') }}</p><strong class="metric-small">{{ number_format($effectiveRateBp / 100, 2) }}%</strong><span class="table-note">{{ __('Applied to future finalized Publisher earnings') }}</span></article>
+    <article><p class="eyebrow">{{ __('Current commission') }}</p><strong class="metric-small">{{ number_format($effectiveRateBp / 100, 2) }}%</strong><span class="table-note">@if($nextRateBp !== $effectiveRateBp){{ number_format($nextRateBp / 100, 2) }}% from {{ today()->addDay()->toDateString() }} UTC @else{{ __('Applied to publisher net revenue') }}@endif</span></article>
 </section>
 
 <article>
@@ -30,6 +30,45 @@
         <input class="hm-input" value="{{ $referralUrl }}" readonly onclick="this.select()" aria-label="Publisher referral link">
         <p class="table-note">{{ __('Referral code:') }} <strong>{{ $publisher->referral_code }}</strong></p>
     </div>
+</article>
+
+<article class="workspace-section">
+    <div class="workspace-heading">
+        <h2>{{ __('Estimated referral earnings') }}</h2>
+        <form method="GET" class="inline-form">
+            <select name="month" aria-label="Report month" class="hm-input">
+                @foreach($months as $key)
+                    <option value="{{ $key }}" @selected($month === $key)>{{ $key }}</option>
+                @endforeach
+            </select>
+            <button class="hm-button-secondary" type="submit">{{ __('Show month') }}</button>
+        </form>
+    </div>
+    <p class="muted">{{ __('Only earnings during your referral dates count. Estimates may change. Your balance is credited when the month closes.') }}</p>
+    @if($preview)
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>{{ __('Publisher') }}</th><th>{{ __('Net revenue') }}</th><th>{{ __('Rate') }}</th><th>{{ __('Your commission') }}</th></tr></thead>
+                <tbody>
+                @foreach($preview as $row)
+                    <tr>
+                        <td>{{ $row['name'] }}</td>
+                        <td class="money">{{ $row['currency'] }} {{ \App\Support\Money::formatMinor($row['basis']) }}</td>
+                        <td>{{ number_format($row['rate'] / 100, 2) }}%</td>
+                        <td class="money">{{ $row['currency'] }} {{ \App\Support\Money::formatMinor($row['commission']) }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+                <tfoot>
+                @foreach(collect($preview)->groupBy('currency') as $currency => $group)
+                    <tr><th>{{ __('Total') }}</th><td>{{ $currency }} {{ \App\Support\Money::formatMinor($group->sum('basis')) }}</td><td></td><th>{{ $currency }} {{ \App\Support\Money::formatMinor($group->sum('commission')) }}</th></tr>
+                @endforeach
+                </tfoot>
+            </table>
+        </div>
+    @else
+        <p class="table-note">{{ __('No pending earnings for :month. Closed months appear under finalized affiliate earnings.', ['month' => $month]) }}</p>
+    @endif
 </article>
 
 <section class="workspace-section">
@@ -44,7 +83,7 @@
                 @foreach($referrals as $referral)
                     <tr>
                         <td><strong>{{ $referral->display_name }}</strong></td>
-                        <td>{{ $referral->referred_at?->toDateString() ?? '—' }}</td>
+                        <td>{{ $referral->referred_at?->toDateString() ?? '—' }} @if($referral->referred_at?->isFuture())<span class="pill">{{ __('Scheduled') }}</span>@endif</td>
                         <td><x-status-badge :status="$referral->status" /></td>
                         <td>{{ $referral->active_sites_count }} active website(s) · {{ $referral->setup_sites_count }} awaiting setup or review</td>
                     </tr>
@@ -65,7 +104,7 @@
     @if($commissions->count())
         <div class="table-wrap">
             <table>
-                <thead><tr><th>{{ __('Period') }}</th><th>{{ __('Referred Publisher') }}</th><th>{{ __('Basis') }}</th><th>{{ __('Rate') }}</th><th>{{ __('Commission') }}</th><th>{{ __('Status') }}</th></tr></thead>
+                <thead><tr><th>{{ __('Period') }}</th><th>{{ __('Referred Publisher') }}</th><th>{{ __('Net revenue') }}</th><th>{{ __('Rate') }}</th><th>{{ __('Commission') }}</th><th>{{ __('Status') }}</th></tr></thead>
                 <tbody>
                 @foreach($commissions as $commission)
                     <tr>

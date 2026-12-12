@@ -52,6 +52,8 @@ final class MonthlyPayoutSummaryService
 
         $ledger = $this->ledger($start, $end);
         $statements = $this->statements($month);
+        $periodTotals = FinancialPeriod::query()->where('period_key', $month)->where('status', 'CLOSED')
+            ->whereNull('organization_id')->pluck('totals', 'currency');
         $keys = $ledger->keys()->merge($statements->keys())->unique()->values();
         $publisherIds = $keys->map(fn (string $key): string => explode('|', $key, 2)[0])->unique()->values();
         $publishers = Publisher::withoutGlobalScopes()->whereIn('id', $publisherIds)
@@ -59,7 +61,8 @@ final class MonthlyPayoutSummaryService
             ->withCount(['sites' => fn ($query) => $query->withoutGlobalScopes()])
             ->get()->keyBy('id');
 
-        $rows = $keys->map(function (string $key) use ($ledger, $statements, $publishers): ?array {
+        $finance = app(AdminFinanceService::class);
+        $rows = $keys->map(function (string $key) use ($ledger, $statements, $publishers, $finance): ?array {
             [$publisherId, $currency] = explode('|', $key, 2);
             $publisher = $publishers->get($publisherId);
             if (! $publisher) {
@@ -71,6 +74,7 @@ final class MonthlyPayoutSummaryService
             $commission = (int) ($fact->horus_minor ?? 0);
             $statement = $statements->get($key);
             $profile = $publisher->paymentProfile;
+            $statement?->setRelation('publisher', $publisher);
 
             return [
                 'publisher_id' => $publisher->id,
@@ -78,6 +82,10 @@ final class MonthlyPayoutSummaryService
                 'sites' => (int) $publisher->sites_count,
                 'currency' => $currency,
                 'gross_minor' => $gross,
+                'affiliate_minor' => (int) ($statement?->affiliate_earnings_minor ?? 0),
+                'credited_minor' => $statement ? (int) $statement->publisher_earnings_minor + (int) $statement->affiliate_earnings_minor : 0,
+                'remaining_minor' => (int) ($statement?->balance_due_minor ?? 0),
+                'ready_minor' => $statement && $finance->isEligible($statement) ? $finance->unreservedBalance($statement) : 0,
                 'publisher_minor' => $earnings,
                 'horus_minor' => $commission,
                 // Gross minus both shares: demand-partner deductions, invalid traffic, other adjustments, MCM partner shares.
@@ -93,7 +101,8 @@ final class MonthlyPayoutSummaryService
                     'affiliate_minor' => (int) $statement->affiliate_earnings_minor,
                     'balance_due_minor' => (int) $statement->balance_due_minor,
                     'paid_minor' => (int) $statement->paid_minor,
-                    'matches_ledger' => (int) $statement->publisher_earnings_minor === $earnings,
+                    'matches_ledger' => (int) $statement->publisher_earnings_minor === max(0, $earnings
+                        + (int) collect($statement->line_items)->where('source', 'ADJUSTMENT')->sum('publisher_earnings_minor')),
                 ] : null,
                 'payment_details' => $profile ? $profile->verification_status->value : 'MISSING',
                 'payment_method' => $profile?->payment_method,
@@ -103,6 +112,12 @@ final class MonthlyPayoutSummaryService
         $totals = $rows->groupBy('currency')->map(fn (Collection $group, string $currency): array => [
             'currency' => $currency,
             'publishers' => $group->count(),
+            'affiliate_minor' => (int) $group->sum('affiliate_minor'),
+            'credited_minor' => (int) $group->sum('credited_minor'),
+            'remaining_minor' => (int) $group->sum('remaining_minor'),
+            'ready_minor' => (int) $group->sum('ready_minor'),
+            'horus_after_affiliates_minor' => (int) ($periodTotals->get($currency)['horus_earnings_minor'] ?? $group->sum('horus_minor'))
+                - (int) $group->sum('affiliate_minor'),
             'gross_minor' => (int) $group->sum('gross_minor'),
             'publisher_minor' => (int) $group->sum('publisher_minor'),
             'horus_minor' => (int) $group->sum('horus_minor'),
@@ -159,7 +174,7 @@ final class MonthlyPayoutSummaryService
     {
         $periods = FinancialPeriod::query()->where('period_key', $month)->pluck('id');
 
-        return PublisherStatement::withoutGlobalScopes()->whereIn('financial_period_id', $periods)->get()
+        return PublisherStatement::withoutGlobalScopes()->whereIn('financial_period_id', $periods)->with('payments')->get()
             ->keyBy(fn (PublisherStatement $statement): string => $statement->publisher_id.'|'.strtoupper((string) $statement->currency));
     }
 }

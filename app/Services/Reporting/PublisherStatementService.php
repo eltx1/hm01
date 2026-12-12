@@ -116,6 +116,7 @@ final class PublisherStatementService
         foreach ($adjustments as $adjustment) {
             $lineItems[] = [
                 'source' => 'ADJUSTMENT',
+                'effective_on' => $adjustment->effective_on?->toDateString(),
                 'site_id' => $adjustment->site_id,
                 'site' => null,
                 'description' => $adjustment->reason,

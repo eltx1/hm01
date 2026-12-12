@@ -287,7 +287,17 @@ final class FinancialPeriodService
             $totals['horus_earnings_minor'] = max(0, $totals['horus_earnings_minor'] - $horusImpact);
             $totals['mcm_partner_earnings_minor'] = max(0, $totals['mcm_partner_earnings_minor'] - $mcmImpact);
             $totals['approved_adjustments_minor'] = $adjustments;
+            $posted = \App\Models\PublisherStatement::withoutGlobalScopes()
+                ->where('financial_period_id', $period->id)->where('currency', $period->currency)
+                ->get(['publisher_id', 'publisher_earnings_minor', 'affiliate_earnings_minor']);
+            $credits = $posted->filter(fn ($row) => $row->affiliate_earnings_minor !== 0)
+                ->pluck('affiliate_earnings_minor', 'publisher_id')->sortKeys();
+            if ($credits->all() !== collect($affiliateSummaries)->map(fn ($summary) => $summary['total_minor'])->sortKeys()->all()) {
+                throw ValidationException::withMessages(['period' => 'Referral credits do not match publisher statements.']);
+            }
             $totals['affiliate_commissions_minor'] = $affiliateCommissionTotal;
+            $totals['publisher_credits_minor'] = (int) $posted->sum('publisher_earnings_minor') + $affiliateCommissionTotal;
+            $totals['horus_after_affiliates_minor'] = $totals['horus_earnings_minor'] - $affiliateCommissionTotal;
             $snapshot = [
                 'period' => $period->period_key,
                 'currency' => $period->currency,

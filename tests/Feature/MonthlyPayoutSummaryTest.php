@@ -199,4 +199,123 @@ final class MonthlyPayoutSummaryTest extends TestCase
 
         $this->actingAs($publisherUser)->get(route('admin.finance.monthly-payouts'))->assertForbidden();
     }
+
+    public function test_daily_affiliate_dates_preview_transfer_close_and_payout_totals(): void
+    {
+        $context = $this->context();
+        [$firstUser, $first] = $this->publisher('First Partner');
+        [$secondUser, $second] = $this->publisher('Second Partner');
+        [, $child, $site] = $this->publisher('Nile Media');
+        [, $other] = $this->publisher('Another Media');
+        $binding = $this->binding($context, $child, $site);
+        $finance = app(\App\Services\Reporting\FinancialPeriodService::class);
+        $period = $finance->periodFor('2026-11-01', 'USD');
+        foreach ([24, 26, 27, 28, 29] as $day) {
+            $this->fact($child, $site, $binding, '2026-11-'.$day, 12500, 10000, 2500)
+                ->update(['financial_period_id' => $period->id, 'settlement_eligible' => true]);
+        }
+        $admin = $this->actingAs($context['admin'])->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $admin->get(route('admin.publisher-affiliates.index'))->assertOk()->assertSee('Assign selected publishers');
+        $batch = ['referrer_id' => $first->id, 'publisher_ids' => [$child->id, $other->id]];
+        $admin->withSession(['two_factor_passed_at' => now()->timestamp])->post(route('admin.publisher-affiliates.assign'), $batch)->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->assertSame($first->id, $other->fresh()->referred_by_publisher_id);
+        $this->travelTo('2026-11-26 12:00:00');
+        $admin->withSession(['two_factor_passed_at' => now()->timestamp])->post(route('admin.publisher-affiliates.assign'), $batch)->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->assertSame('2026-11-26', $child->fresh()->referred_at->toDateString());
+        $admin->withSession(['two_factor_passed_at' => now()->timestamp])->put(route('admin.publisher-affiliates.settings.update'), ['commission_percent' => '6.25'])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->travelTo('2026-11-27 12:00:00');
+        $admin->withSession(['two_factor_passed_at' => now()->timestamp])->put(route('admin.publisher-affiliates.publishers.update', $first), [
+            'referral_code' => $first->referral_code, 'commission_percent' => '8',
+        ])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->travelTo('2026-11-28 12:00:00');
+        $admin->withSession(['two_factor_passed_at' => now()->timestamp])->put(route('admin.publisher-affiliates.publishers.update', $child), [
+            'referral_code' => $child->referral_code, 'referred_by_publisher_id' => $second->id,
+        ])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->travelTo('2026-11-30 12:00:00');
+        $this->actingAs($firstUser)->get(route('publisher.affiliate.index'))->assertOk()
+            ->assertSee('USD 19.25')->assertSee('USD 300.00')->assertDontSee($site->primary_domain);
+        $this->actingAs($secondUser)->get(route('publisher.affiliate.index'))->assertOk()
+            ->assertSee('USD 6.25')->assertDontSee('USD 300.00');
+        $this->assertSame(0, PublisherStatement::withoutGlobalScopes()->count());
+
+        $this->travelTo('2026-12-02 12:00:00');
+        $this->actingAs($context['admin'])->withSession(['two_factor_passed_at' => now()->timestamp])
+            ->put(route('admin.publisher-affiliates.settings.update'), ['commission_percent' => 25])->assertSessionHasNoErrors();
+        $closed = $finance->close($period, $context['admin'], 'Test closing with seeded reporting facts');
+        $this->assertSame(2550, $closed->totals['affiliate_commissions_minor']);
+        $this->assertSame(52550, $closed->totals['publisher_credits_minor']);
+        $this->assertSame(9950, $closed->totals['horus_after_affiliates_minor']);
+        $finance->close($period, $context['admin']);
+        $this->assertDatabaseCount('publisher_affiliate_commissions', 4);
+        foreach ([[$first, 1925], [$second, 625], [$child, 50000]] as [$recipient, $balance]) {
+            $this->assertDatabaseHas('publisher_statements', ['publisher_id' => $recipient->id, 'balance_due_minor' => $balance]);
+        }
+        $summary = app(MonthlyPayoutSummaryService::class)->summary('2026-11');
+        $total = $summary['totals']->sole();
+        $this->assertSame([2550, 52550, 9950], [$total['affiliate_minor'], $total['credited_minor'], $total['horus_after_affiliates_minor']]);
+        $csv = $this->get(route('admin.finance.monthly-payouts.csv', ['month' => '2026-11']))->assertOk()->streamedContent();
+        $this->assertStringContainsString('25.50,525.50,99.50', $csv);
+        $this->actingAs($firstUser)->get(route('publisher.affiliate.index', ['month' => '2026-11']))->assertOk()
+            ->assertSee('Nile Media')->assertSee('USD 19.25')->assertViewHas('preview', []);
+    }
+
+    public function test_affiliate_batch_is_admin_only_atomic_and_rejects_cycles(): void
+    {
+        $context = $this->context();
+        [$user, $first] = $this->publisher('First Partner');
+        [, $second] = $this->publisher('Second Partner');
+        [, $third] = $this->publisher('Third Partner');
+        $url = route('admin.publisher-affiliates.assign');
+        $batch = ['referrer_id' => $first->id, 'publisher_ids' => [$second->id]];
+        $this->actingAs($user)->post($url, $batch)->assertForbidden();
+        $admin = $this->actingAs($context['admin'])->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $admin->post($url, $batch)->assertSessionHasNoErrors();
+        $admin->post($url, ['referrer_id' => $second->id, 'publisher_ids' => [$third->id, $first->id]])
+            ->assertSessionHasErrors('referred_by_publisher_id');
+        $admin->post($url, ['referrer_id' => $first->id, 'publisher_ids' => [$third->id, $third->id]])
+            ->assertSessionHasErrors('publisher_ids.0');
+        $admin->post($url, ['referrer_id' => $third->id, 'publisher_ids' => [$second->id]])
+            ->assertSessionHasErrors('publisher_ids');
+        $this->assertNull($third->fresh()->referred_by_publisher_id);
+        $this->assertNull($first->fresh()->referred_by_publisher_id);
+        $this->assertSame($first->id, $second->fresh()->referred_by_publisher_id);
+    }
+
+    public function test_signup_adjustment_zero_rate_and_horus_cost_reconcile(): void
+    {
+        $context = $this->context();
+        [$user, $parent] = $this->publisher('Partner');
+        [, $child, $site] = $this->publisher('Publisher');
+        $binding = $this->binding($context, $child, $site);
+        $finance = app(\App\Services\Reporting\FinancialPeriodService::class);
+        $period = $finance->periodFor('2026-11-01', 'USD');
+        app(\App\Services\Reporting\PublisherAffiliateService::class)->attribute($child, $parent->referral_code);
+        foreach ([25, 26] as $day) {
+            $this->fact($child, $site, $binding, '2026-11-'.$day, 10000, 7000, 3000)
+                ->update(['financial_period_id' => $period->id, 'settlement_eligible' => true]);
+        }
+        $this->actingAs($context['admin'])->withSession(['two_factor_passed_at' => now()->timestamp])
+            ->put(route('admin.publisher-affiliates.publishers.update', $parent), [
+                'referral_code' => $parent->referral_code, 'commission_percent' => '0.00',
+            ])->assertSessionHas('status');
+        $adjustments = app(\App\Services\Reporting\RevenueAdjustmentService::class);
+        $deduction = $adjustments->create([
+            'financial_period_id' => $period->id, 'publisher_id' => $child->id, 'site_id' => $site->id,
+            'effective_on' => '2026-11-25', 'type' => 'INVALID_TRAFFIC', 'amount_minor' => 1000,
+            'currency' => 'USD', 'reason' => 'Approved correction for November 25',
+        ], $context['admin']);
+        $approved = $adjustments->approve($deduction, $this->makeUser($context['admin']->organization, RoleName::FinanceAdmin));
+        $this->travelTo('2026-12-03 12:00:00');
+        $closed = $finance->close($period, $context['admin'], 'Closing fixture for referral deduction');
+        $basis = 7000 - $approved->metadata['publisher_impact_minor'];
+        $earned = intdiv($basis * 500 + 5000, 10000);
+        $this->assertDatabaseHas('publisher_affiliate_commissions', ['basis_minor' => $basis, 'commission_minor' => $earned]);
+        $this->assertDatabaseHas('publisher_affiliate_commissions', ['basis_minor' => 7000, 'commission_rate_bp' => 0, 'commission_minor' => 0]);
+        $this->assertDatabaseHas('publisher_statements', ['publisher_id' => $child->id, 'balance_due_minor' => 7000 + $basis]);
+        $this->assertDatabaseHas('publisher_statements', ['publisher_id' => $parent->id, 'balance_due_minor' => $earned]);
+        $total = app(MonthlyPayoutSummaryService::class)->summary('2026-11')['totals']->sole();
+        $this->assertSame($closed->totals['horus_earnings_minor'] - $earned, $total['horus_after_affiliates_minor']);
+        $this->assertSame(0, $total['ready_minor']);
+        $this->actingAs($user)->get(route('publisher.affiliate.index'))->assertOk()->assertSee('0.00%');
+    }
 }

@@ -66,7 +66,8 @@ final class FinanceOperationsController extends Controller
             $handle = fopen('php://output', 'wb');
             fputcsv($handle, ['Month', 'Publisher', 'Currency', 'Gross revenue', 'Publisher net earnings', 'Horus commission', 'Other deductions and partner shares',
                 'Of which video (publisher)', 'Estimated part of net earnings', 'Days with data', 'Statement status', 'Carried in from earlier months',
-                'Statement balance due', 'Paid', 'Payment details', 'Payment method']);
+                'Statement balance due', 'Paid', 'Payment details', 'Payment method',
+                'Referral commission', 'Statement month credits', 'Horus after referrals (total)', 'Ready for payout']);
             foreach ($summary['rows'] as $row) {
                 fputcsv($handle, [
                     $summary['month'], Csv::safeCell($row['publisher']), $row['currency'],
@@ -77,11 +78,15 @@ final class FinanceOperationsController extends Controller
                     $row['statement'] ? $decimal($row['statement']['balance_due_minor']) : '',
                     $row['statement'] ? $decimal($row['statement']['paid_minor']) : '',
                     $row['payment_details'], Csv::safeCell($row['payment_method']),
+                    $row['statement'] ? $decimal($row['affiliate_minor']) : '',
+                    $row['statement'] ? $decimal($row['credited_minor']) : '', '', $decimal($row['ready_minor']),
                 ]);
             }
             foreach ($summary['totals'] as $total) {
                 fputcsv($handle, [$summary['month'], 'TOTAL', $total['currency'], $decimal($total['gross_minor']), $decimal($total['publisher_minor']),
-                    $decimal($total['horus_minor']), $decimal($total['other_minor']), '', $decimal($total['estimated_publisher_minor'])]);
+                    $decimal($total['horus_minor']), $decimal($total['other_minor']), '', $decimal($total['estimated_publisher_minor']), '', '', '',
+                    $decimal($total['remaining_minor']), '', '', '', $decimal($total['affiliate_minor']), $decimal($total['credited_minor']),
+                    $decimal($total['horus_after_affiliates_minor']), $decimal($total['ready_minor'])]);
             }
             fclose($handle);
         }, 'publisher-payouts-'.$summary['month'].'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

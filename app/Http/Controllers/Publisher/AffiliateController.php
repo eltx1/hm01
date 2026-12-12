@@ -5,19 +5,21 @@ namespace App\Http\Controllers\Publisher;
 use App\Http\Controllers\Controller;
 use App\Models\Publisher;
 use App\Models\PublisherAffiliateCommission;
+use App\Services\Reporting\AffiliateTerms;
+use App\Services\Reporting\MonthlyPayoutSummaryService;
 use App\Services\Reporting\PublisherAffiliateService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 final class AffiliateController extends Controller
 {
-    public function index(Request $request, PublisherAffiliateService $affiliates): View
+    public function index(Request $request, PublisherAffiliateService $affiliates, MonthlyPayoutSummaryService $months): View
     {
-        $publisher = Publisher::withoutGlobalScopes()
+        $publisher = Publisher::withoutGlobalScope('organization')
             ->where('organization_id', $request->user()->organization_id)
             ->firstOrFail();
 
-        $referrals = Publisher::withoutGlobalScopes()
+        $referrals = Publisher::withoutGlobalScope('organization')
             ->where('referred_by_publisher_id', $publisher->id)
             ->select(['id', 'display_name', 'status', 'referred_at'])
             // Only aggregate progress for the already-authorized referral parents.
@@ -31,13 +33,13 @@ final class AffiliateController extends Controller
             ])
             ->orderByDesc('referred_at')
             ->orderBy('display_name')
-            ->paginate(25, ['*'], 'referrals_page');
+            ->paginate(25, ['*'], 'referrals_page')->withQueryString();
 
         $commissions = PublisherAffiliateCommission::query()
-            ->with(['referredPublisher', 'period'])
+            ->with(['referredPublisher' => fn ($q) => $q->withoutGlobalScope('organization')->select('id', 'display_name'), 'period'])
             ->where('referrer_publisher_id', $publisher->id)
-            ->latest('created_at')
-            ->paginate(25, ['*'], 'commissions_page');
+            ->latest('created_at')->orderByDesc('id')
+            ->paginate(25, ['*'], 'commissions_page')->withQueryString();
 
         $earnedByCurrency = PublisherAffiliateCommission::query()
             ->selectRaw('currency, SUM(commission_minor) AS total_minor')
@@ -47,10 +49,17 @@ final class AffiliateController extends Controller
             ->orderBy('currency')
             ->get();
 
+        $month = $months->resolveMonth($request->query('month', today()->format('Y-m')));
+        $terms = new AffiliateTerms([$publisher]);
+
         return view('publisher.affiliate.index', [
             'publisher' => $publisher,
             'referralUrl' => $affiliates->referralUrl($publisher),
-            'effectiveRateBp' => $affiliates->effectiveRateBp($publisher),
+            'effectiveRateBp' => $terms->rate($publisher->id, today()->toDateString()),
+            'nextRateBp' => $terms->rate($publisher->id, today()->addDay()->toDateString()),
+            'month' => $month,
+            'months' => $months->months(),
+            'preview' => $affiliates->preview($publisher, $month),
             'referralsCount' => $referrals->total(),
             'referrals' => $referrals,
             'earnedByCurrency' => $earnedByCurrency,
