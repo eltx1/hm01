@@ -1342,6 +1342,17 @@ class SiteGamReportingTest extends TestCase
         $this->assertCount(0, $readiness->blockersForPeriod($period), 'An October site cannot invalidate verified September coverage.');
         $other->forceFill(['created_at' => '2026-09-21 00:00:00'])->save();
         $this->assertCount(1, $readiness->blockersForPeriod($period));
+
+        // The website was submitted in September, but could only serve in October.
+        $other->update(['approved_at' => now()]);
+        $this->assertCount(1, $readiness->blockersForPeriod($period), 'Approval time alone cannot rule out reactivation.');
+        $other->statusHistory()->create(['organization_id' => $other->organization_id,
+            'previous_status' => 'PENDING_REVIEW', 'new_status' => 'APPROVED', 'changed_by' => $admin->id]);
+        $this->assertCount(0, $readiness->blockersForPeriod($period));
+        $other->statusHistory()->create(['organization_id' => $other->organization_id,
+            'previous_status' => 'ACTIVE', 'new_status' => 'SUSPENDED', 'changed_by' => $admin->id,
+            'created_at' => '2026-09-30 23:59:59']);
+        $this->assertCount(1, $readiness->blockersForPeriod($period), 'Reapproval cannot hide earlier service.');
     }
 
     public function test_declared_site_gam_coverage_is_exclusive_and_cannot_fallback_to_duplicate_provider_rows(): void

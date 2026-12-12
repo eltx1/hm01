@@ -21,12 +21,12 @@ final class SiteGamCoverageReview
         return ['reviewed_at' => now()->toIso8601String(), 'sites' => $sites];
     }
 
-    public function changed(DemandAccount|BidderAccount $subject, FinancialPeriod $period): bool
+    public function changed(DemandAccount|BidderAccount $subject, FinancialPeriod $period, ?array $periodSiteIds = null): bool
     {
         $review = data_get($subject->financialBinding?->configuration, 'site_gam_coverage_review');
         // Existing explicit declarations retain their semantics until re-reviewed.
         if (! is_array($review)) return false;
-        foreach ($this->sites($subject) as $site) {
+        foreach ($this->sites($subject, $periodSiteIds) as $site) {
             if ($site->created_at->toDateString() > $period->ends_on->toDateString()) continue;
             if (! isset($review['sites'][$site->id])) return true;
             foreach ($this->versions($site)->where('published_at', '>=', \Carbon\CarbonImmutable::parse($review['reviewed_at']))
@@ -82,9 +82,9 @@ final class SiteGamCoverageReview
         return json_encode($sort($value), JSON_THROW_ON_ERROR);
     }
 
-    private function sites(DemandAccount|BidderAccount $subject)
+    private function sites(DemandAccount|BidderAccount $subject, ?array $ids = null)
     {
-        $ids = $subject instanceof DemandAccount ? $subject->sites()->where('is_enabled', true)->pluck('site_id')
+        $ids ??= $subject instanceof DemandAccount ? $subject->sites()->where('is_enabled', true)->pluck('site_id')
             : $subject->siteMappings()->where('enabled', true)->pluck('site_id');
         return Site::withoutGlobalScopes()->whereIn('id', $ids)->get();
     }
