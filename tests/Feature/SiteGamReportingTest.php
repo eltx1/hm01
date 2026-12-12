@@ -1338,8 +1338,9 @@ class SiteGamReportingTest extends TestCase
         }
 
         $other = $this->makeSiteFor($publisher, $user);
-        $other->forceFill(['created_at' => '2026-09-21 00:00:00'])->save();
         DemandSite::withoutGlobalScopes()->create($mapping + ['site_id' => $other->id]);
+        $this->assertCount(0, $readiness->blockersForPeriod($period), 'An October site cannot invalidate verified September coverage.');
+        $other->forceFill(['created_at' => '2026-09-21 00:00:00'])->save();
         $this->assertCount(1, $readiness->blockersForPeriod($period));
     }
 

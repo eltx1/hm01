@@ -126,6 +126,39 @@ final class ProviderFinancialSourceIntegrityTest extends TestCase
         $this->assertFalse($review->changed($account->fresh(), $period));
     }
 
+    public function test_new_sites_do_not_retroactively_change_provider_coverage_or_hide_unverified_mappings(): void
+    {
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-11-30 23:59:59', 'UTC'));
+        $this->site->forceFill(['created_at' => now()])->save();
+        $account = $this->demandAccount('CUSTOM_THIRD_PARTY_TAG', []);
+        $bidder = $this->oneTagAccount();
+        $period = app(FinancialPeriodService::class)->periodFor('2026-11-01', 'USD');
+        $source = ReportSource::query()->where('code', ReportSourceCode::CustomCsv->value)->firstOrFail();
+        app(MonetizationFinancialBindingService::class)->bind($account, $source, FinancialReportingMethod::Csv, 'USD', 'UTC', $this->admin,
+            ['site_gam_included' => true, 'site_gam_inclusion_reason' => 'Verified source coverage for the original site.']);
+        $this->travel(1)->seconds();
+        $newSite = $this->makeSiteFor($this->publisher, $this->publisherUser);
+        $account->sites()->create(['organization_id' => $newSite->organization_id, 'site_id' => $newSite->id,
+            'approval_status' => 'APPROVED', 'is_enabled' => true, 'integration_mode' => 'DIRECT_JS', 'sync_status' => 'IN_SYNC']);
+        app(PrebidManager::class)->assignToSite($bidder, $newSite, [
+            'public_parameters' => ['pubId' => 'TEST_ONLY_PUB_ID'], 'enabled' => true, 'sequence' => 1,
+        ], $this->admin);
+        $service = app(MonetizationFinancialReadinessService::class);
+        $blockers = $service->blockersForPeriod($period);
+        $this->assertSame('SITE_GAM_DECLARED_COVERAGE_INCOMPLETE', $blockers->firstWhere('subject_id', $account->id)['reasons'][0]['code']);
+        $this->assertNull($blockers->firstWhere('subject_id', $bidder->id));
+        $account->sites()->where('site_id', $this->site->id)->update(['is_enabled' => false]);
+        $this->assertNull($service->blockersForPeriod($period)->firstWhere('subject_id', $account->id));
+        $december = app(FinancialPeriodService::class)->periodFor('2026-12-01', 'USD');
+        $current = $service->blockersForPeriod($december);
+        $this->assertNotNull($current->firstWhere('subject_id', $bidder->id));
+        $this->assertSame('SITE_GAM_SOURCE_CHANGED', $current->firstWhere('subject_id', $account->id)['reasons'][0]['code']);
+
+        // A recent mapping alone cannot prove an older website had no historical revenue.
+        $newSite->forceFill(['created_at' => '2026-11-30'])->save();
+        $this->assertNotNull($service->blockersForPeriod($period)->firstWhere('subject_id', $bidder->id));
+    }
+
     public function test_bidder_source_fingerprint_detects_parameters_and_delivery_changes(): void
     {
         $account = $this->oneTagAccount();
