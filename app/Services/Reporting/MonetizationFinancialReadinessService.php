@@ -9,10 +9,12 @@ use App\Enums\ReportConnectionStatus;
 use App\Enums\ReportFinality;
 use App\Enums\ReportImportStatus;
 use App\Models\BidderAccount;
+use App\Models\DailyReport;
 use App\Models\DemandAccount;
 use App\Models\FinancialPeriod;
 use App\Models\MonetizationFinancialBinding;
 use App\Models\ReconciliationRun;
+use App\Models\ReportDimension;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -104,25 +106,38 @@ final class MonetizationFinancialReadinessService
     /** @return Collection<int, array{subject_type: string, subject_id: string, subject_name: string, status: string, reasons: array}> */
     public function blockersForPeriod(FinancialPeriod $period): Collection
     {
+        // A mapping can be recreated. Exclude it only when both the mapping
+        // and the website are provably newer than the month being settled.
+        $nextDay = CarbonImmutable::parse($period->ends_on)->startOfDay()->addDay();
+        // Backfilled reports are evidence even if the website was registered later.
+        $reportedSites = ReportDimension::withoutGlobalScopes()->select('site_id')
+            ->whereNotNull('site_id')->whereIn('id', DailyReport::withoutGlobalScopes()
+                ->select('report_dimension_id')
+                ->whereBetween('report_date', [$period->starts_on->toDateString(), $period->ends_on->toDateString()]));
+        $inPeriod = static fn ($query) => $query->where(fn ($mapping) => $mapping
+            ->whereNull('created_at')
+            ->orWhere('created_at', '<', $nextDay)
+            ->orWhereIn('site_id', $reportedSites)
+            ->orWhereDoesntHave('site', fn ($site) => $site->where('created_at', '>=', $nextDay)));
         $subjects = collect();
         DemandAccount::withoutGlobalScopes()
             ->where('is_enabled', true)
             ->where('approval_status', 'APPROVED')
             ->whereDate('created_at', '<=', $period->ends_on)
-            ->whereHas('sites', fn ($query) => $query->where('is_enabled', true))
+            ->withWhereHas('sites', fn ($query) => $inPeriod($query->where('is_enabled', true)))
             ->get()
             ->each(fn (DemandAccount $account) => $subjects->push($account));
         BidderAccount::withoutGlobalScopes()
             ->where('enabled', true)
             ->whereDate('created_at', '<=', $period->ends_on)
-            ->whereHas('siteMappings', fn ($query) => $query->where('enabled', true))
+            ->withWhereHas('siteMappings', fn ($query) => $inPeriod($query->where('enabled', true)))
             ->get()
             ->each(fn (BidderAccount $account) => $subjects->push($account));
 
         $subjectBlockers = $subjects->map(function (DemandAccount|BidderAccount $subject) use ($period): ?array {
             $siteIds = $subject instanceof DemandAccount
-                ? $subject->sites()->where('is_enabled', true)->pluck('site_id')
-                : $subject->siteMappings()->where('enabled', true)->pluck('site_id');
+                ? $subject->sites->pluck('site_id')
+                : $subject->siteMappings->pluck('site_id');
             $configuredCurrency = strtoupper((string) (
                 $subject->financialBinding?->currency
                 ?? ($subject instanceof DemandAccount ? data_get($subject->configuration, 'currency') : null)
@@ -206,8 +221,8 @@ final class MonetizationFinancialReadinessService
 
             return true;
         })->flatMap(fn (DemandAccount|BidderAccount $subject) => $subject instanceof DemandAccount
-            ? $subject->sites()->where('is_enabled', true)->pluck('site_id')
-            : $subject->siteMappings()->where('enabled', true)->pluck('site_id')
+            ? $subject->sites->pluck('site_id')
+            : $subject->siteMappings->pluck('site_id')
         )->filter()->unique()->values();
 
         $siteBlockers = $this->siteReports->blockers($period)
