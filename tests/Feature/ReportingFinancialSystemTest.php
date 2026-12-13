@@ -282,14 +282,22 @@ class ReportingFinancialSystemTest extends TestCase
             'effective_on' => $secondDate, 'type' => 'INVALID_TRAFFIC', 'amount_minor' => 1000,
             'currency' => 'USD', 'reason' => 'Approved IVT correction',
         ], $admin);
-        app(RevenueAdjustmentService::class)->approve($adjustment, $approver);
-        $this->assertDatabaseHas('audit_logs', ['event' => 'reporting.revenue_adjustment.created', 'auditable_id' => $adjustment->id]);
-        $this->assertDatabaseHas('audit_logs', ['event' => 'reporting.revenue_adjustment.approved', 'auditable_id' => $adjustment->id]);
+        try {
+            app(RevenueAdjustmentService::class)->approve($adjustment, $approver);
+            $this->fail('A deduction needs finalized revenue before approval.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('amount_minor', $exception->errors());
+            $this->assertSame('PENDING', $adjustment->fresh()->status->value);
+        }
 
         $imports->importRows($connection, [[
             'date' => $secondDate->toDateString(), 'publisher_id' => $publisher->id, 'site_id' => $site->id,
             'impressions' => 2000, 'gross_revenue_minor' => 20000, 'currency' => 'USD',
         ]], ReportGranularity::Daily, ReportFinality::Finalized, $secondDate, $secondDate, $admin, 'close-two');
+        app(RevenueAdjustmentService::class)->approve($adjustment, $approver);
+        $this->assertDatabaseHas('audit_logs', ['event' => 'reporting.revenue_adjustment.created', 'auditable_id' => $adjustment->id]);
+        $this->assertDatabaseHas('audit_logs', ['event' => 'reporting.revenue_adjustment.approved', 'auditable_id' => $adjustment->id]);
+
         $periods->close($periodTwo->fresh(), $admin);
         $statementTwo = PublisherStatement::withoutGlobalScopes()->where('publisher_id', $publisher->id)->where('financial_period_id', $periodTwo->id)->firstOrFail();
         $this->assertSame(7000, $statementTwo->opening_balance_minor);
