@@ -28,11 +28,15 @@ class WhatsAppContactTest extends TestCase
         foreach ([RoleName::PublisherAdmin, RoleName::PublisherViewer] as $role) {
             $user = $this->makeUser($organization, $role);
             foreach (['dashboard', 'account.index'] as $route) {
-                $this->actingAs($user)->get(route($route))->assertOk()
+                $response = $this->actingAs($user)->get(route($route))->assertOk()
                     ->assertSee('href="https://wa.me/18058318277"', false)
                     ->assertSee('Chat with Horus Media on WhatsApp (opens in a new tab)')
-                    ->assertSee('rel="noopener noreferrer"', false)
-                    ->assertSee('class="hm-whatsapp-enabled has-bottom-nav"', false);
+                    ->assertSee('rel="noopener noreferrer"', false);
+
+                $classes = $this->bodyClasses($response->getContent());
+                $this->assertContains('hm-whatsapp-enabled', $classes);
+                $this->assertContains('has-bottom-nav', $classes);
+                $this->assertSame($route === 'dashboard', in_array('workspace-command-home', $classes, true));
             }
         }
     }
@@ -48,10 +52,20 @@ class WhatsAppContactTest extends TestCase
             [OrganizationType::Partner, RoleName::PartnerAdmin],
         ] as [$type, $role]) {
             $user = $this->makeUser($this->makeOrganization($type), $role);
-            $this->actingAs($user)->withSession(['two_factor_passed_at' => now()->timestamp])
+            $response = $this->actingAs($user)->withSession(['two_factor_passed_at' => now()->timestamp])
                 ->get(route('account.index'))->assertOk()
-                ->assertDontSee('https://wa.me/18058318277', false)
-                ->assertDontSee('class="hm-whatsapp-enabled"', false);
+                ->assertDontSee('https://wa.me/18058318277', false);
+
+            $this->assertNotContains('hm-whatsapp-enabled', $this->bodyClasses($response->getContent()));
         }
+    }
+
+    /** @return list<string> */
+    private function bodyClasses(string $html): array
+    {
+        $matched = preg_match('/<body\\b[^>]*\\sclass="([^"]*)"/i', $html, $matches);
+        $this->assertSame(1, $matched, 'The workspace body must expose its CSS classes.');
+
+        return preg_split('/\\s+/', trim($matches[1]), -1, PREG_SPLIT_NO_EMPTY) ?: [];
     }
 }
