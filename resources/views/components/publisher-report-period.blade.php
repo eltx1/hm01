@@ -1,5 +1,6 @@
 @props(['from', 'to', 'metrics', 'context' => [], 'anchor' => null, 'formId' => 'publisher-report-filter'])
-<div class="publisher-report-period">
+<div class="publisher-report-period workspace-report-controls">
+    <h3 class="report-control-heading">{{ __('Date range') }}</h3>
     <nav class="report-shortcuts" aria-label="{{ __('Quick reporting periods') }}">
         @foreach([
             ['Today', now()->toDateString(), now()->toDateString()],

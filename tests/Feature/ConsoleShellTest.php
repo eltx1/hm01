@@ -24,7 +24,7 @@ final class ConsoleShellTest extends TestCase
             ->get(route('dashboard'))->assertOk()->getContent();
 
         $this->assertStringContainsString('data-hm-theme="light" data-hm-theme-default="light"', $html);
-        $this->assertMatchesRegularExpression('/<body class="[^"]*has-bottom-nav/', $html);
+        $this->assertMatchesRegularExpression('/<body\b[^>]*\sclass="(?:[^"]*\s)?has-bottom-nav(?=\s|")[^"]*"/', $html);
         $this->assertStringContainsString('<nav class="bottom-nav" aria-label="Main sections">', $html);
         foreach (['Home', 'Websites', 'Payments', 'More'] as $tab) {
             $this->assertStringContainsString('<span>'.$tab.'</span>', $html);

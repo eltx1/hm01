@@ -1,0 +1,98 @@
+import json
+import mimetypes
+import os
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+from playwright.sync_api import sync_playwright, expect
+
+root=Path.cwd()
+fixtures=root/'storage/framework/testing/dashboard-workspace'
+artifacts=Path(os.environ.get('HORUS_PREVIEW_OUTPUT', 'storage/framework/testing/dashboard-workspace-previews'))
+artifacts.mkdir(exist_ok=True)
+manifest=json.loads((root/'public/build/manifest.json').read_text())
+app=manifest['resources/js/app.js']
+styles=[manifest['resources/css/app.css']['file'],*app.get('css',[])]
+style=''.join('<link rel="stylesheet" href="/build/'+f+'">' for f in dict.fromkeys(styles))
+script='<script type="module" src="/build/'+app['file']+'"></script>'
+
+def source(name):
+ return (fixtures/(name+'.html')).read_text().replace('</head>',style+'</head>').replace('</body>',script+'</body>')
+
+screens=0
+with sync_playwright() as p:
+ browser=p.chromium.launch(executable_path=os.environ.get('CHROME_BIN') or None,args=['--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-zygote','--disable-setuid-sandbox','--no-proxy-server'])
+ for name in ['admin-en','publisher-en','publisher-ar','admin-reports','publisher-reports-ar']:
+  report='reports' in name
+  for width in [320,390,1440]:
+   page=browser.new_page(viewport={'width':width,'height':900},has_touch=width<500,service_workers='block')
+   errors=[]
+   page.on('pageerror',lambda err:errors.append(str(err)))
+   def respond(route):
+    url=urlparse(route.request.url)
+    if url.path=='/preview': return route.fulfill(content_type='text/html',body=source(name))
+    if url.path.startswith(('/assets/','/build/')):
+     path=root/'public'/url.path[1:]
+     if path.is_file():
+      mime={'.js':'application/javascript','.woff2':'font/woff2'}.get(path.suffix,mimetypes.guess_type(path)[0] or 'application/octet-stream')
+      return route.fulfill(content_type=mime,body=path.read_bytes())
+    return route.fulfill(status=204)
+   page.route('**/*',respond)
+   page.goto('http://localhost/preview')
+   page.evaluate('document.fonts.ready')
+   expect(page.locator('#main-content')).to_be_visible()
+   assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), (name,width,page.evaluate("Array.from(document.querySelectorAll('main *')).filter(e=>e.getBoundingClientRect().right>innerWidth+5&&(!e.closest('.table-wrap, .report-performance-table, .report-chart, .table-scroll'))).slice(0,10).map(e=>[e.className,e.getBoundingClientRect().right])"))
+   if report:
+    toolbar=page.locator('.workspace-report-controls').first
+    expect(toolbar).to_be_visible()
+    if 'publisher' in name: toolbar.locator('.publisher-date-picker summary').click()
+    expect(toolbar.locator('input[name="from"]')).to_have_value('2026-10-27')
+    expect(toolbar.locator('input[name="to"]')).to_have_value('2026-11-25')
+    form=toolbar.locator('form').first
+    assert form.get_attribute('method').lower()=='get'
+    query=toolbar.locator('nav a').first.get_attribute('href')
+    assert {'from','to'} <= set(parse_qs(urlparse(query).query)),query
+   else:
+    main=page.locator('.workspace-dashboard')
+    expect(main).to_be_visible()
+    expect(main.locator('.dashboard-scope-meta time')).to_have_count(2)
+    scope=main.locator('.dashboard-scope-meta time').evaluate_all('(els)=>els.map(e=>e.dateTime)')
+    assert scope==['2026-10-27','2026-11-25'],scope
+    report_link=page.locator('.page-heading-actions a').first.get_attribute('href')
+    assert parse_qs(urlparse(report_link).query)=={'from':['2026-10-27'],'to':['2026-11-25']},report_link
+    expect(main.locator('.dashboard-kpis .dashboard-kpi-lead bdi')).to_have_text('$200.00' if name=='admin-en' else '$140.00')
+    table=main.locator('.dashboard-data-table')
+    expect(table.locator('th[scope="col"]')).to_have_count(5 if name=='admin-en' else 4)
+    for th in table.locator('th[scope="col"]').all(): assert th.evaluate("(e)=>getComputedStyle(e).display !== 'none'")
+    if width<500:
+     assert table.locator('..').evaluate('(e) => e.scrollWidth>e.clientWidth')
+    expect(main.locator('.earnings-chart-point')).to_have_count(1)
+    expect(main.locator('.earnings-chart-point')).to_be_visible()
+    details=main.locator('.dashboard-chart-data')
+    expect(details).to_be_visible()
+    details.locator('summary').focus()
+    page.keyboard.press('Enter')
+    expect(details.locator('tbody tr')).to_have_count(30)
+    details.locator('summary').click()
+    if 'publisher' in name:
+     expect(main.locator('.dashboard-kpis .stat-value').nth(1)).to_have_text('—')
+     expect(main.locator('.payments-balance bdi')).to_have_text('—')
+    if width<500:
+     toggle=page.locator('[data-nav-toggle]')
+     toggle.click()
+     expect(toggle).to_have_attribute('aria-expanded','true')
+     finder=page.locator('[data-nav-filter]')
+     finder.fill('there-is-no-match')
+     expect(page.locator('[data-nav-filter-status]')).not_to_have_text('')
+     expect(page.locator('[data-nav-empty]')).to_be_visible()
+     finder.fill('')
+     page.keyboard.press('Escape')
+     expect(toggle).to_be_focused()
+   if 'publisher-ar'==name or 'publisher-reports-ar'==name:
+    assert page.locator('html').get_attribute('dir')=='rtl'
+   assert not errors,(name,width,errors)
+   page.evaluate('document.activeElement.blur(); window.scrollTo(0,0)')
+   page.screenshot(path=str(artifacts/f'{name}-{width}.png'),full_page=True)
+   screens+=1
+   print(f'PASS {name} {width}px')
+   page.close()
+ print(f'{screens} authenticated-route fixture browser previews')

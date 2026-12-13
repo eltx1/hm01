@@ -18,17 +18,18 @@
         ->values()->take(6);
 @endphp
 @section('heading-actions')
-    @if($home)<span class="muted">{{ __('Last 30 days') }}</span>@endif
-    @if($canMoney || auth()->user()->hasPermission('reporting.publisher.view'))<a class="hm-button-secondary" href="{{ route($reportsRoute) }}"><x-ui-icon name="chart" />{{ __('Reports & earnings') }}</a>@endif
+    @if($canMoney || auth()->user()->hasPermission('reporting.publisher.view'))<a class="hm-button-secondary" href="{{ route($reportsRoute, $home ? ['from' => $home['from'], 'to' => $home['to']] : []) }}"><x-ui-icon name="chart" />{{ __('Reports & earnings') }}</a>@endif
 @endsection
 @section('content')
+<div class="workspace-dashboard workspace-dashboard-publisher">
 
 @if($actionItems !== [])
-    <section class="overview-alerts" aria-label="{{ __('Needs your attention') }}">
+    <section class="overview-alerts dashboard-attention" aria-labelledby="dashboard-attention-heading">
+        <h2 id="dashboard-attention-heading">{{ __('Needs your attention') }}</h2>
         @foreach($actionItems as $item)
             <a @class(['overview-alert', 'is-danger' => $item['severity'] === 'danger']) href="{{ route($item['route'], $item['parameters']) }}">
                 <x-ui-icon name="info" />
-                <span><strong>{{ __($item['label']) }}</strong> · {{ __($item['description']) }}</span>
+                <span><strong>{{ __($item['label']) }}</strong><small>{{ __($item['description']) }}</small></span>
                 <b>{{ __('Fix this') }}</b>
             </a>
         @endforeach
@@ -36,15 +37,17 @@
 @endif
 
 @if($home)
-    <section class="stat-strip" aria-label="{{ __('Key figures') }}">
-        <div class="stat">
+    <section class="dashboard-performance" aria-labelledby="dashboard-performance-heading">
+    <x-dashboard-report-scope :home="$home" heading="Your earnings" description="Performance is separate from the balance on your finalized statement." />
+    <div class="stat-strip dashboard-kpis">
+        <div class="stat dashboard-kpi-lead">
             <span class="stat-label">{{ __('Earnings · last 30 days') }}</span>
-            <strong class="stat-value is-money">{{ $money($home['earnings_minor']) }}</strong>
+            <strong class="stat-value is-money"><bdi>{{ $home['available'] ? $money($home['earnings_minor']) : '—' }}</bdi></strong>
             <span class="stat-foot"><x-delta :change="$home['earnings_change']" />@if($home['earnings_change'] !== null) {{ __('vs previous 30 days') }} @elseif($home['has_estimates']) {{ __('Includes estimates') }} @endif</span>
         </div>
         <div class="stat">
             <span class="stat-label">{{ __('Today so far') }}</span>
-            <strong class="stat-value">{{ $money((int) $primary['today_estimated_earnings_minor']) }}</strong>
+            <strong class="stat-value"><bdi>{{ $primary['today_available'] ? $money((int) $primary['today_estimated_earnings_minor']) : '—' }}</bdi></strong>
             <span class="stat-foot">@if($primary['today_available']){{ $primary['today_impressions'] === null ? __('Impressions unavailable') : \App\Services\Reporting\PerformanceMetrics::display('impressions', $primary['today_impressions']).' '.__('impressions so far') }} · {{ __('estimated') }} @else {{ __('Waiting for today’s report') }} @endif</span>
         </div>
         <div class="stat">
@@ -57,15 +60,16 @@
             <strong class="stat-value">{{ $home['impressions'] === null ? '—' : \App\Support\Money::compactCount($home['impressions']) }}</strong>
             <span class="stat-foot"><x-delta :change="$home['impressions_change']" />@if($home['impressions'] === null) {{ __('Not reported by every source') }} @endif</span>
         </div>
+    </div>
     </section>
 @endif
 
-<div class="overview-grid">
+<div class="overview-grid dashboard-detail-grid">
     @if($home)
         <article class="overview-card" aria-labelledby="earnings-chart-heading">
             <div class="overview-card-header">
                 <h2 id="earnings-chart-heading">{{ __('Daily earnings') }}</h2>
-                <p>{{ \Carbon\CarbonImmutable::parse($home['from'])->translatedFormat('j M') }} – {{ __('today') }} · {{ $currency }}@if($home['has_estimates']) · {{ __('includes estimates') }} @endif</p>
+                <p>{{ __('Same 30-day period') }} · {{ $currency }}</p>
             </div>
             @if($home['available'])
                 <x-earnings-chart :series="$home['series']" :currency="$currency" />
@@ -88,8 +92,8 @@
         @if($canMoney)
             <div class="stat payments-balance">
                 <span class="stat-label">{{ __('Balance due') }}</span>
-                <strong class="stat-value is-money">{{ $money((int) $primary['statement_balance_due_minor']) }}</strong>
-                <span class="stat-foot">{{ __('From your latest finalized statement') }}</span>
+                <strong class="stat-value is-money"><bdi>{{ ($primary['latest_statement_id'] ?? null) ? $money((int) $primary['statement_balance_due_minor']) : '—' }}</bdi></strong>
+                <span class="stat-foot">{{ ($primary['latest_statement_id'] ?? null) ? __('From your latest finalized statement') : __('No finalized statement yet') }}</span>
             </div>
         @endif
         <ul class="overview-list">
@@ -119,11 +123,12 @@
             @if(auth()->user()->hasPermission('sites.manage'))<a class="hm-button-primary button-link" href="{{ route('publisher.sites.create') }}">{{ __('Add website') }}</a>@endif
         </x-empty-state>
     @else
-        <div class="table-wrap" role="region" aria-label="{{ __('Your websites') }}" tabindex="0">
-            <table class="overview-table">
+        <p class="dashboard-table-hint muted" id="dashboard-table-hint">{{ __('Scroll the table sideways to see all columns.') }}</p>
+        <div class="table-wrap" role="region" aria-describedby="dashboard-table-hint" aria-label="{{ __('Your websites') }}" tabindex="0">
+            <table class="overview-table dashboard-data-table">
                 <thead><tr>
                     <th scope="col">{{ __('Website') }}</th>
-                    @if($home)<th scope="col" class="numeric">{{ __('Earnings · 30 days') }}</th><th scope="col" class="numeric hide-phone">{{ __('Change') }}</th>@endif
+                    @if($home)<th scope="col" class="numeric">{{ __('Earnings · 30 days') }}</th><th scope="col" class="numeric">{{ __('Change') }}</th>@endif
                     <th scope="col">{{ __('Status') }}</th>
                 </tr></thead>
                 <tbody>
@@ -133,7 +138,7 @@
                         <th scope="row">@if($canSites)<a href="{{ route('publisher.sites.show', $site) }}">{{ $site->primary_domain }}</a>@else{{ $site->primary_domain }}@endif<span class="table-note">{{ $site->display_name }}</span></th>
                         @if($home)
                             <td class="money">{{ $figures ? $money($figures['earnings_minor']) : '—' }}</td>
-                            <td class="money hide-phone">@if($figures && $figures['change'] !== null)<x-delta :change="$figures['change']" />@else<span class="muted">—</span>@endif</td>
+                            <td class="money">@if($figures && $figures['change'] !== null)<x-delta :change="$figures['change']" />@else<span class="muted">—</span>@endif</td>
                         @endif
                         <td><x-status-badge :status="$site->status" /></td>
                     </tr>
@@ -143,4 +148,5 @@
         </div>
     @endif
 </article>
+</div>
 @endsection

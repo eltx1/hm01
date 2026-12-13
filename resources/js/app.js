@@ -86,13 +86,22 @@ setNavigation(false);
 
 const navigationFilter = document.querySelector('[data-nav-filter]');
 const navigationEmpty = document.querySelector('[data-nav-empty]');
+const navigationStatus = document.querySelector('[data-nav-filter-status]');
+const navigationSearchText = (text) => text.toLocaleLowerCase().normalize('NFD')
+    .replace(/\p{M}/gu, '').replace(/[ٱـ]/g, character => character === 'ٱ' ? 'ا' : '');
+let groupsBeforeFiltering = null;
+
 navigationFilter?.addEventListener('input', () => {
-    const query = navigationFilter.value.trim().toLocaleLowerCase();
+    const query = navigationSearchText(navigationFilter.value.trim());
+    const groups = [...(navigation?.querySelectorAll('[data-nav-group]') || [])];
+    if (query && !groupsBeforeFiltering) {
+        groupsBeforeFiltering = new Map(groups.map(group => [group, group.open]));
+    }
     let visibleLinks = 0;
-    navigation?.querySelectorAll('[data-nav-group]').forEach((group) => {
+    groups.forEach((group) => {
         let visible = 0;
         group.querySelectorAll('.navigation-links a').forEach((link) => {
-            const matches = query === '' || link.textContent.trim().toLocaleLowerCase().includes(query);
+            const matches = query === '' || navigationSearchText(link.textContent.trim()).includes(query);
             link.hidden = !matches;
             if (matches) {
                 visible += 1;
@@ -100,13 +109,17 @@ navigationFilter?.addEventListener('input', () => {
             }
         });
         group.hidden = visible === 0;
-        if (group instanceof HTMLDetailsElement) {
-            group.open = query !== ''
-                ? visible > 0
-                : group.dataset.defaultOpen === 'true';
+        if (group instanceof HTMLDetailsElement && groupsBeforeFiltering) {
+            group.open = query ? visible > 0 : groupsBeforeFiltering.get(group);
         }
     });
+    if (!query) groupsBeforeFiltering = null;
     if (navigationEmpty) navigationEmpty.hidden = visibleLinks !== 0;
+    if (navigationStatus) {
+        navigationStatus.textContent = !query ? '' : visibleLinks
+            ? navigationStatus.dataset.labelMatches.replace('%count%', String(visibleLinks))
+            : navigationStatus.dataset.labelEmpty;
+    }
 });
 
 document.addEventListener('keydown', (event) => {

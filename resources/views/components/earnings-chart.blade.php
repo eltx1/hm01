@@ -20,6 +20,9 @@
     if ($current) { $segments[] = $current; }
     $line = collect($segments)->map(fn ($segment) => 'M'.collect($segment)->map(fn ($p) => $p[0].' '.$p[1])->implode(' L'))->implode(' ');
     $area = collect($segments)->map(fn ($segment) => 'M'.$segment[0][0].' 100 L'.collect($segment)->map(fn ($p) => $p[0].' '.$p[1])->implode(' L').' L'.end($segment)[0].' 100 Z')->implode(' ');
+    // An SVG move command does not draw a one-point segment. Render only
+    // the actual imported point, not a bridge across dates without data.
+    $singletons = collect($segments)->filter(fn ($segment) => count($segment) === 1)->map(fn ($segment) => $segment[0]);
     $total = (int) $points->sum('earnings_minor');
     $first = $points->first();
     $last = $points->last();
@@ -46,6 +49,9 @@
                     <path class="earnings-chart-line" d="{{ $line }}" />
                 @endif
             </svg>
+            @foreach($singletons as [$pointX, $pointY])
+                <span class="earnings-chart-point" aria-hidden="true" style="left: {{ $pointX }}%; top: {{ $pointY }}%"></span>
+            @endforeach
             <span class="earnings-chart-guide" data-chart-guide hidden></span>
             <span class="earnings-chart-dot" data-chart-dot hidden></span>
             <div class="earnings-chart-tip" data-chart-tip hidden></div>
@@ -57,3 +63,21 @@
         <span>{{ $last ? (\Carbon\CarbonImmutable::parse($last['date'])->isToday() ? __('Today') : \Carbon\CarbonImmutable::parse($last['date'])->translatedFormat('j M')) : '' }}</span>
     </div>
 </figure>
+<details class="dashboard-chart-data">
+    <summary>{{ __('View daily values') }}</summary>
+    <div class="table-wrap" role="region" aria-label="{{ __('Daily values') }}" tabindex="0">
+        <table class="overview-table dashboard-chart-table">
+            <caption class="sr-only">{{ __($label) }} · {{ $currency }}</caption>
+            <thead><tr><th scope="col">{{ __('Date') }}</th><th scope="col" class="numeric">{{ __('Amount') }}</th><th scope="col">{{ __('Data status') }}</th></tr></thead>
+            <tbody>
+                @foreach($points as $point)
+                <tr>
+                    <th scope="row"><time datetime="{{ $point['date'] }}">{{ \Carbon\CarbonImmutable::parse($point['date'])->translatedFormat('j M Y') }}</time></th>
+                    <td class="money">{{ $point['earnings_minor'] === null ? '—' : \App\Support\Money::display((int) $point['earnings_minor'], $currency) }}</td>
+                    <td>{{ __($point['earnings_minor'] === null ? 'No data' : (($point['estimated'] ?? false) ? 'Estimated' : 'Finalized')) }}</td>
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+</details>

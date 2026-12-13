@@ -497,7 +497,7 @@ for (const state of ['ready', 'blocked', 'applied']) {
                 await expect(page.getByText(/Whole-range totals are withheld/)).toBeVisible();
             } else {
                 await expect(page.getByRole('heading', { name: 'Applied correction receipt', exact: true })).toBeVisible();
-                await expect(page.getByRole('status')).toContainText('This correction was applied');
+                await expect(page.getByRole('main').getByRole('status')).toContainText('This correction was applied');
                 await expect(page.getByText('Before evidence hash', { exact: true })).toBeVisible();
                 await expect(page.getByText('After evidence hash', { exact: true })).toBeVisible();
                 for (const stage of ['Before application', 'After application']) {

@@ -126,10 +126,26 @@ final class AdminHomeServiceTest extends TestCase
 
         $owner = $this->actingAs($context['admin'])->withSession($session)->get(route('dashboard'))->assertOk()->getContent();
         $this->assertStringContainsString('Gross revenue · 30 days', $owner);
-        $this->assertStringContainsString('<strong class="stat-value is-money">$60.00</strong>', $owner);
+        $this->assertStringContainsString('<strong class="stat-value is-money"><bdi>$60.00</bdi></strong>', $owner);
         $this->assertStringContainsString('30.0% of gross', $owner);
         $this->assertStringContainsString('href="'.route('admin.publishers.show', $nile).'">Nile Media</a>', $owner);
         $this->assertStringContainsString('data-earnings-chart', $owner);
+        $this->assertStringContainsString('id="dashboard-performance-heading">Network performance', $owner);
+        $this->assertStringContainsString('datetime="2026-10-27"', $owner);
+        $this->assertStringContainsString('datetime="2026-11-25"', $owner);
+        $this->assertStringContainsString('from=2026-10-27&amp;to=2026-11-25', $owner);
+        $this->assertStringContainsString('Outstanding on latest statements, not limited to this month', $owner);
+        $this->assertStringContainsString('View daily values', $owner);
+        $this->assertSame(1, substr_count($owner, 'class="earnings-chart-point"'), 'Only the imported nonadjacent day gets a dot.');
+        $this->assertStringNotContainsString('hide-phone', $owner);
+        if (getenv('HORUS_UI_FIXTURES') === '1') {
+            $directory = storage_path('framework/testing/dashboard-workspace');
+            if (! is_dir($directory)) mkdir($directory, 0755, true);
+            file_put_contents($directory.'/admin-en.html', $owner);
+            $reports = $this->get(route('admin.reporting.index', ['from' => '2026-10-27', 'to' => '2026-11-25']))->assertOk()->getContent();
+            file_put_contents($directory.'/admin-reports.html', $reports);
+        }
+
 
         $support = $this->makeUser($context['admin']->organization, RoleName::SupportAgent);
         $limited = $this->actingAs($support)->withSession($session)->get(route('dashboard'))->assertOk()->getContent();

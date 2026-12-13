@@ -27,22 +27,23 @@
     <script src="{{ asset('assets/dashboard-theme.js') }}?v={{ substr(hash_file('sha256', public_path('assets/dashboard-theme.js')), 0, 12) }}"></script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body @class(['hm-whatsapp-enabled' => $brand?->type === \App\Enums\OrganizationType::Publisher, 'has-bottom-nav' => $mobileTabs !== []]) @if(! $isHorusWorkspace && $brand?->primary_color)style="--hm-tenant-accent: {{ $brand->primary_color }}"@endif>
+<body data-workspace-shell="{{ $brand?->type?->value ?? 'HORUS_MEDIA' }}" @class(['hm-whatsapp-enabled' => $brand?->type === \App\Enums\OrganizationType::Publisher, 'has-bottom-nav' => $mobileTabs !== []]) @if(! $isHorusWorkspace && $brand?->primary_color)style="--hm-tenant-accent: {{ $brand->primary_color }}"@endif>
     <a class="skip-link" href="#main-content">{{ __('Skip to main content') }}</a>
     <div class="admin-shell">
-        <aside class="sidebar" id="control-navigation" aria-label="Primary navigation">
+        <aside class="sidebar" id="control-navigation" aria-label="{{ __('Primary navigation') }}">
             <div class="sidebar-header">
                 <x-brand.product-lockup context="workspace" variant="emblem" :href="url('/')" class="sidebar-brand" />
                 <button class="sidebar-close" type="button" data-nav-close aria-label="{{ __('Close navigation') }}"><x-ui-icon name="close" /></button>
             </div>
             <div class="sidebar-scroll">
-                <p class="eyebrow sidebar-workspace">{{ $workspaceLabel }}</p>
+                <p class="eyebrow sidebar-workspace">{{ __($workspaceLabel) }}</p>
                 <label class="navigation-finder">
                     <span class="sr-only">{{ __('Find a page') }}</span>
                     <x-ui-icon name="search" class="navigation-finder-icon" />
                     <input type="search" placeholder="{{ __('Find a page…') }}" autocomplete="off" data-nav-filter aria-label="{{ __('Find a page in navigation') }}">
                 </label>
                 <p class="navigation-empty muted" data-nav-empty hidden>{{ __('No matching page.') }}</p>
+                <span class="sr-only" role="status" data-nav-filter-status data-label-matches="{{ __(':count matching pages', ['count' => '%count%']) }}" data-label-empty="{{ __('No matching page.') }}"></span>
                 <x-control-plane.navigation :groups="$navigationGroups" />
             </div>
             @php($accountInitials = collect(preg_split('/\s+/u', trim((string) auth()->user()->name)) ?: [])->filter()->reject(fn ($word) => str_ends_with($word, '.'))->take(2)->map(fn ($word) => mb_strtoupper(mb_substr($word, 0, 1)))->implode('') ?: 'H')
@@ -57,7 +58,7 @@
                 </div>
             </div>
         </aside>
-        <button class="sidebar-scrim" tabindex="-1" type="button" data-nav-close aria-label="Close navigation"></button>
+        <button class="sidebar-scrim" tabindex="-1" type="button" data-nav-close aria-label="{{ __('Close navigation') }}"></button>
         <main id="main-content" tabindex="-1">
             <header class="topbar">
                 <button class="mobile-nav-toggle" type="button" data-nav-toggle aria-controls="control-navigation" aria-expanded="false"><x-ui-icon name="menu" /><span class="sr-only">{{ __('Open navigation') }}</span></button>
