@@ -23,8 +23,9 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('CHROME_BIN') or None,args=['--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-zygote','--disable-setuid-sandbox','--no-proxy-server'])
  for name in ['admin-en','publisher-en','publisher-ar','admin-reports','publisher-reports-ar']:
   report='reports' in name
-  for width in [320,390,1440]:
+  for width,theme in [(w,t) for w in (320,390,1440) for t in ((None,) if report else ("light","dark"))]:
    page=browser.new_page(viewport={'width':width,'height':900},has_touch=width<500,service_workers='block')
+   if theme: page.add_init_script(f'localStorage.setItem("hm:dashboard:theme","{theme}")')
    errors=[]
    page.on('pageerror',lambda err:errors.append(str(err)))
    def respond(route):
@@ -65,12 +66,40 @@ with sync_playwright() as p:
     nav.locator('a[href="#dashboard-settlement"]').click()
     assert urlparse(page.url).fragment=='dashboard-settlement'
     expect(main.locator('#dashboard-settlement')).to_be_focused()
+    expect(page.locator('html')).to_have_attribute('data-hm-theme',theme)
+    theme_styles=main.locator('.command-metrics').evaluate("""e=>{
+     const style=getComputedStyle(e);
+     const cols=['--command-ink','--command-surface','--command-muted','--command-primary','--command-warning','--command-success','--command-danger'];
+     return cols.map(c=>style.getPropertyValue(c).trim());
+    }""")
+    def luminance(rgb):
+     channels=[int(rgb[i:i+2],16)/255 for i in (1,3,5)]
+     return sum(weight*(c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4) for weight,c in zip((.2126,.7152,.0722),channels))
+    lums=list(map(luminance,theme_styles))
+    surface=lums.pop(1)
+    assert (surface>=.80 if theme=='light' else surface<=.10), (name,theme,theme_styles)
+    assert all((max(x,surface)+.05)/(min(x,surface)+.05)>=4.5 for x in lums),theme_styles
     box=main.locator('.command-metrics').bounding_box()
     assert box['height']>=200, (name,width,box)
     if 'publisher' in name and width<500:
      # Measure both in the same frame, including during any anchor scrolling.
      gap=main.evaluate("(root)=>root.querySelector('.command-settlement').getBoundingClientRect().top-root.querySelector('.command-metrics').getBoundingClientRect().bottom")
      assert 0 <= gap < 25, (name,width,gap)
+    if name=='admin-en' and width==1440:
+     bounds=main.locator('.command-operator-rail').evaluate("(rail)=>[rail,...rail.children].map(e=>{const b=e.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,bottom:b.bottom}})")
+     rail,attention,settle=bounds
+     assert rail['width'] >= 300 and abs(settle['width']-rail['width']) < 2
+     assert abs(attention['x']-settle['x']) < 2 and settle['y'] >= attention['bottom']
+     assert main.locator('.command-settlement .kv-value').first.evaluate("(e)=>getComputedStyle(e).whiteSpace==='nowrap'")
+     assert main.locator('.command-attention').evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
+    if 'publisher' in name and width<500:
+     # The contact stays clickable without overlapping the page or navigation tabs.
+     dock=page.locator('.hm-whatsapp-contact').bounding_box()
+     bottom=page.locator('.bottom-nav').bounding_box()
+     assert dock['y']>=bottom['y'] and dock['height']>=44 and dock['width']>=44
+     for tab in page.locator('.bottom-nav > *').all():
+      target=tab.bounding_box()
+      assert target['x']>=dock['x']+dock['width']-1 or dock['x']>=target['x']+target['width']-1,(name,width,target,dock)
     table=main.locator('.dashboard-data-table')
     expect(table.locator('th[scope="col"]')).to_have_count(5 if name=='admin-en' else 4)
     for th in table.locator('th[scope="col"]').all(): assert th.evaluate("(e)=>getComputedStyle(e).display !== 'none'")
@@ -102,10 +131,11 @@ with sync_playwright() as p:
     assert page.locator('html').get_attribute('dir')=='rtl'
    assert not errors,(name,width,errors)
    page.evaluate('document.activeElement.blur(); window.scrollTo({top:0,behavior:"instant"})')
-   page.screenshot(path=str(artifacts/f'{name}-{width}.png'),full_page=True)
+   stem=f'{name}-{width}'+(f'-{theme}' if theme else '')
+   page.screenshot(path=str(artifacts/f'{stem}.png'),full_page=True)
    if not report and width in [390,1440]:
-    page.screenshot(path=str(artifacts/f'{name}-{width}-first-screen.png'))
+    page.screenshot(path=str(artifacts/f'{stem}-first-screen.png'))
    screens+=1
-   print(f'PASS {name} {width}px')
+   print(f'PASS {name} {width}px {theme or "default"}')
    page.close()
  print(f'{screens} authenticated-route fixture browser previews')
