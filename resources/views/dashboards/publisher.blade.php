@@ -23,21 +23,15 @@
 @section('content')
 <div class="workspace-dashboard workspace-dashboard-publisher">
 
-@if($actionItems !== [])
-    <section class="overview-alerts dashboard-attention" aria-labelledby="dashboard-attention-heading">
-        <h2 id="dashboard-attention-heading">{{ __('Needs your attention') }}</h2>
-        @foreach($actionItems as $item)
-            <a @class(['overview-alert', 'is-danger' => $item['severity'] === 'danger']) href="{{ route($item['route'], $item['parameters']) }}">
-                <x-ui-icon name="info" />
-                <span><strong>{{ __($item['label']) }}</strong><small>{{ __($item['description']) }}</small></span>
-                <b>{{ __('Fix this') }}</b>
-            </a>
-        @endforeach
-    </section>
-@endif
+<nav class="command-page-nav" aria-label="{{ __('On this dashboard') }}">
+    @if($home)<a href="#dashboard-performance"><x-ui-icon name="chart" />{{ __('Performance') }}</a>@endif
+    <a href="#dashboard-settlement"><x-ui-icon name="wallet" />{{ __('Payments') }}</a>
+    <a href="#dashboard-websites"><x-ui-icon name="globe" />{{ __('Websites') }}</a>
+</nav>
 
+<div class="dashboard-command-grid{{ $home ? '' : ' command-without-metrics' }}">
 @if($home)
-    <section class="dashboard-performance" aria-labelledby="dashboard-performance-heading">
+    <section class="dashboard-performance command-metrics" id="dashboard-performance" tabindex="-1" aria-labelledby="dashboard-performance-heading">
     <x-dashboard-report-scope :home="$home" heading="Your earnings" description="Performance is separate from the balance on your finalized statement." />
     <div class="stat-strip dashboard-kpis">
         <div class="stat dashboard-kpi-lead">
@@ -64,27 +58,7 @@
     </section>
 @endif
 
-<div class="overview-grid dashboard-detail-grid">
-    @if($home)
-        <article class="overview-card" aria-labelledby="earnings-chart-heading">
-            <div class="overview-card-header">
-                <h2 id="earnings-chart-heading">{{ __('Daily earnings') }}</h2>
-                <p>{{ __('Same 30-day period') }} · {{ $currency }}</p>
-            </div>
-            @if($home['available'])
-                <x-earnings-chart :series="$home['series']" :currency="$currency" />
-            @else
-                <x-empty-state title="No earnings yet" description="Your daily earnings appear here once your websites start showing ads." />
-            @endif
-        </article>
-    @else
-        <article class="overview-card">
-            <div class="overview-card-header"><h2>{{ __('Websites') }}</h2><p>{{ $activeSites }} active · {{ $pendingSites }} pending</p></div>
-            <p class="muted">{{ __('Earnings are not available to your role. Ask your account owner for access.') }}</p>
-        </article>
-    @endif
-
-    <article class="overview-card" aria-labelledby="payments-heading">
+<article class="overview-card command-settlement" id="dashboard-settlement" tabindex="-1" aria-labelledby="payments-heading">
         <div class="overview-card-header">
             <h2 id="payments-heading">{{ __('Payments') }}</h2>
             @if($canMoney)<a class="section-anchor" href="{{ route('publisher.finance.statements.index') }}">{{ __('Statements') }}</a>@endif
@@ -111,9 +85,41 @@
             <p class="muted table-note">{{ __('Figures are in') }} {{ $currency }}. {{ __('Older records in other currencies stay in Statements.') }}</p>
         @endif
     </article>
+
+@if($home)
+        <article class="overview-card command-trend" id="dashboard-trend" tabindex="-1" aria-labelledby="earnings-chart-heading">
+            <div class="overview-card-header">
+                <h2 id="earnings-chart-heading">{{ __('Daily earnings') }}</h2>
+                <p>{{ __('Same 30-day period') }} · {{ $currency }}</p>
+            </div>
+            @if($home['available'])
+                <x-earnings-chart :series="$home['series']" :currency="$currency" />
+            @else
+                <x-empty-state title="No earnings yet" description="Your daily earnings appear here once your websites start showing ads." />
+            @endif
+        </article>
+    @else
+        <article class="overview-card command-trend" id="dashboard-trend" tabindex="-1">
+            <div class="overview-card-header"><h2>{{ __('Websites') }}</h2><p>{{ $activeSites }} active · {{ $pendingSites }} pending</p></div>
+            <p class="muted">{{ __('Earnings are not available to your role. Ask your account owner for access.') }}</p>
+        </article>
+    @endif
+
+@if($actionItems !== [])
+    <section class="overview-alerts dashboard-attention command-attention" aria-labelledby="dashboard-attention-heading">
+        <h2 id="dashboard-attention-heading">{{ __('Needs your attention') }}</h2>
+        @foreach($actionItems as $item)
+            <a @class(['overview-alert', 'is-danger' => $item['severity'] === 'danger']) href="{{ route($item['route'], $item['parameters']) }}">
+                <x-ui-icon name="info" />
+                <span><strong>{{ __($item['label']) }}</strong><small>{{ __($item['description']) }}</small></span>
+                <b>{{ __('Fix this') }}</b>
+            </a>
+        @endforeach
+    </section>
+@endif
 </div>
 
-<article class="overview-card workspace-section" aria-labelledby="websites-heading">
+<article class="overview-card workspace-section" id="dashboard-websites" tabindex="-1" aria-labelledby="websites-heading">
     <div class="overview-card-header">
         <h2 id="websites-heading">{{ __('Websites') }}</h2>
         <p>{{ $activeSites }} {{ __('active') }} · {{ $pendingSites }} {{ __('pending') }} @if($canSites)· <a class="section-anchor" href="{{ route('publisher.sites.index') }}">{{ __('All websites') }}</a>@endif</p>

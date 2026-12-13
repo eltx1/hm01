@@ -131,6 +131,9 @@ final class AdminHomeServiceTest extends TestCase
         $this->assertStringContainsString('href="'.route('admin.publishers.show', $nile).'">Nile Media</a>', $owner);
         $this->assertStringContainsString('data-earnings-chart', $owner);
         $this->assertStringContainsString('id="dashboard-performance-heading">Network performance', $owner);
+        $this->assertStringContainsString('command-page-nav', $owner);
+        $this->assertStringContainsString('command-attention', $owner);
+        $this->assertStringContainsString('command-settlement', $owner);
         $this->assertStringContainsString('datetime="2026-10-27"', $owner);
         $this->assertStringContainsString('datetime="2026-11-25"', $owner);
         $this->assertStringContainsString('from=2026-10-27&amp;to=2026-11-25', $owner);

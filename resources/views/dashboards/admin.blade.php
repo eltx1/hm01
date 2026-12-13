@@ -13,21 +13,15 @@
 @section('content')
 <div class="workspace-dashboard workspace-dashboard-admin">
 
-@if($actionItems !== [])
-    <section class="overview-alerts dashboard-attention" aria-labelledby="dashboard-attention-heading">
-        <h2 id="dashboard-attention-heading">Needs your attention</h2>
-        @foreach($actionItems as $item)
-            <a @class(['overview-alert', 'is-danger' => $item['severity'] === 'danger']) href="{{ route($item['route'], $item['parameters']) }}">
-                <x-ui-icon name="info" />
-                <span><strong>{{ $item['count'] }} · {{ $item['label'] }}</strong><small>{{ $item['description'] }}</small></span>
-                <b>Review</b>
-            </a>
-        @endforeach
-    </section>
-@endif
+<nav class="command-page-nav" aria-label="{{ __('On this dashboard') }}">
+    @if($home)<a href="#dashboard-performance"><x-ui-icon name="chart" />{{ __('Performance') }}</a>@endif
+    <a href="#dashboard-settlement"><x-ui-icon name="wallet" />{{ __('Payments') }}</a>
+    @if($home && $home['publishers'] !== [])<a href="#dashboard-publishers"><x-ui-icon name="users" />Publishers</a>@endif
+</nav>
 
+<div class="dashboard-command-grid{{ $home ? '' : ' command-without-metrics' }}">
 @if($home)
-    <section class="dashboard-performance" aria-labelledby="dashboard-performance-heading">
+    <section class="dashboard-performance command-metrics" id="dashboard-performance" tabindex="-1" aria-labelledby="dashboard-performance-heading">
     <x-dashboard-report-scope :home="$home" heading="Network performance" description="Daily ledger before approved adjustments; not a payout balance." />
     <div class="stat-strip dashboard-kpis">
         <div class="stat dashboard-kpi-lead">
@@ -56,23 +50,26 @@
     </section>
 @endif
 
-<div class="overview-grid dashboard-detail-grid">
-    @if($home)
-        <article class="overview-card" aria-labelledby="revenue-chart-heading">
-            <div class="overview-card-header">
-                <h2 id="revenue-chart-heading">Daily revenue</h2>
-                <p>Gross · {{ $currency }} · same 30-day period</p>
-            </div>
-            @if($home['available'])
-                <x-earnings-chart :series="$home['series']" :currency="$currency" label="Daily gross revenue" />
-                <p class="chart-note">From the daily ledger. Approved adjustments are applied in Reports and statements.</p>
-            @else
-                <x-empty-state title="No revenue yet" description="Daily revenue appears here once report imports complete." />
-            @endif
-        </article>
-    @endif
+<div class="command-operator-rail">
+@if($actionItems !== [])
+    <section class="overview-alerts dashboard-attention command-attention" aria-labelledby="dashboard-attention-heading">
+        <h2 id="dashboard-attention-heading">Needs your attention</h2>
+        @foreach($actionItems as $item)
+            <a @class(['overview-alert', 'is-danger' => $item['severity'] === 'danger']) href="{{ route($item['route'], $item['parameters']) }}">
+                <x-ui-icon name="info" />
+                <span><strong>{{ $item['count'] }} · {{ $item['label'] }}</strong><small>{{ $item['description'] }}</small></span>
+                <b>Review</b>
+            </a>
+        @endforeach
+    </section>
+@else
+    <section class="command-attention command-attention-clear overview-card" aria-labelledby="dashboard-attention-heading">
+        <div class="overview-card-header"><h2 id="dashboard-attention-heading">Action Center</h2></div>
+        <p class="overview-clear dashboard-all-clear"><x-ui-icon name="check-circle" /> Nothing needs your attention.</p>
+    </section>
+@endif
 
-    <article class="overview-card" aria-label="Platform summary">
+<article class="overview-card command-settlement" id="dashboard-settlement" tabindex="-1" aria-label="Platform summary">
         <div class="overview-card-header"><h2>This month</h2><p>Finalized only</p></div>
         @if($reporting)<p class="dashboard-detail-scope"><time datetime="{{ $reporting['from']->toDateString() }}">{{ $reporting['from']->format('j M Y') }}</time><span aria-hidden="true"> – </span><span class="sr-only">to</span><time datetime="{{ $reporting['to']->toDateString() }}">{{ $reporting['to']->format('j M Y') }}</time></p>@endif
         <dl class="kv-list">
@@ -102,8 +99,26 @@
     </article>
 </div>
 
+@if($home)
+        <article class="overview-card command-trend" id="dashboard-trend" tabindex="-1" aria-labelledby="revenue-chart-heading">
+            <div class="overview-card-header">
+                <h2 id="revenue-chart-heading">Daily revenue</h2>
+                <p>Gross · {{ $currency }} · same 30-day period</p>
+            </div>
+            @if($home['available'])
+                <x-earnings-chart :series="$home['series']" :currency="$currency" label="Daily gross revenue" />
+                <p class="chart-note">From the daily ledger. Approved adjustments are applied in Reports and statements.</p>
+            @else
+                <x-empty-state title="No revenue yet" description="Daily revenue appears here once report imports complete." />
+            @endif
+        </article>
+    @endif
+
+
+</div>
+
 @if($home && $home['publishers'] !== [])
-    <article class="overview-card workspace-section" aria-labelledby="top-publishers-heading">
+    <article class="overview-card workspace-section" id="dashboard-publishers" tabindex="-1" aria-labelledby="top-publishers-heading">
         <div class="overview-card-header">
             <h2 id="top-publishers-heading">Top publishers</h2>
             <p>Last 30 days · {{ $currency }} @if(auth()->user()->hasPermission('publishers.view')) · <a class="section-anchor" href="{{ route('admin.publishers.index') }}">All publishers</a>@endif</p>
@@ -160,6 +175,5 @@
         @endif
     </div>
 @endif
-@if($actionItems === [])<p class="overview-clear dashboard-all-clear"><x-ui-icon name="check-circle" /> Action Center: nothing needs your attention.</p>@endif
 </div>
 @endsection
