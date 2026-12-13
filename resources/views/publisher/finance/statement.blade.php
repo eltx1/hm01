@@ -9,12 +9,10 @@
 </section>
 <section class="metric-grid">
     @foreach([
-        ['Opening balance', $statement['opening_balance_minor']],
         ['Publisher earnings', $statement['publisher_earnings_minor']],
         ['Affiliate earnings', $statement['affiliate_earnings_minor']],
-        ['Paid', $statement['paid_minor']],
+        ['Recorded settlements', $statement['paid_minor']],
         ['Balance due', $statement['balance_due_minor']],
-        ['Carry-forward', $statement['carry_forward_minor']],
         ['Payment threshold', $statement['payment_threshold_minor']],
     ] as [$label, $minor])
         <article><p class="eyebrow">{{ $label }}</p><strong class="metric-small">{{ $statement['currency'] }} {{ \App\Support\Money::formatMinor((int) $minor) }}</strong></article>

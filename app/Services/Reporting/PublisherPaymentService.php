@@ -271,13 +271,14 @@ final class PublisherPaymentService
                 $statementPaid = (int) PublisherPaymentSettlement::withoutGlobalScopes()
                     ->whereIn('publisher_payment_id', $paymentIds)
                     ->sum('amount_minor');
-                $balance = max(0, (int) $statement->opening_balance_minor + (int) $statement->publisher_earnings_minor
-                    + (int) $statement->affiliate_earnings_minor - $statementPaid);
+                if (! $statement->isMonthlyBalance() || $statementPaid !== (int) $statement->paid_minor + $amountMinor
+                    || $statementPaid > $statement->monthlyCredits()) {
+                    throw ValidationException::withMessages(['statement' => 'Reconcile the monthly statement with its recorded settlements before paying.']);
+                }
+                $balance = $statement->monthlyCredits() - $statementPaid;
                 $statement->update([
                     'paid_minor' => $statementPaid,
                     'balance_due_minor' => $balance,
-                    // This debt remains payable on its original statement.
-                    // Rolling it into another statement would duplicate it.
                     'carry_forward_minor' => 0,
                     'status' => $balance === 0
                         ? PublisherStatementStatus::Paid

@@ -65,8 +65,8 @@ final class FinanceOperationsController extends Controller
         return response()->streamDownload(function () use ($summary, $decimal): void {
             $handle = fopen('php://output', 'wb');
             fputcsv($handle, ['Month', 'Publisher', 'Currency', 'Gross revenue', 'Publisher net earnings', 'Horus commission', 'Other deductions and partner shares',
-                'Of which video (publisher)', 'Estimated part of net earnings', 'Days with data', 'Statement status', 'Carried in from earlier months',
-                'Statement balance due', 'Paid', 'Payment details', 'Payment method',
+                'Of which video (publisher)', 'Estimated part of net earnings', 'Days with data', 'Statement status', 'Statement month ad earnings',
+                'Month balance', 'Recorded settlements', 'Payment details', 'Payment method',
                 'Referral commission', 'Statement month credits', 'Horus after referrals (total)', 'Ready for payout']);
             foreach ($summary['rows'] as $row) {
                 fputcsv($handle, [
@@ -74,7 +74,7 @@ final class FinanceOperationsController extends Controller
                     $decimal($row['gross_minor']), $decimal($row['publisher_minor']), $decimal($row['horus_minor']), $decimal($row['other_minor']),
                     $decimal($row['video_publisher_minor']), $decimal($row['estimated_publisher_minor']), $row['days'],
                     $row['statement']['status'] ?? 'NO_STATEMENT',
-                    $row['statement'] ? $decimal($row['statement']['carried_in_minor']) : '',
+                    $row['statement'] ? $decimal($row['statement']['month_earnings_minor']) : '',
                     $row['statement'] ? $decimal($row['statement']['balance_due_minor']) : '',
                     $row['statement'] ? $decimal($row['statement']['paid_minor']) : '',
                     $row['payment_details'], Csv::safeCell($row['payment_method']),
@@ -84,8 +84,8 @@ final class FinanceOperationsController extends Controller
             }
             foreach ($summary['totals'] as $total) {
                 fputcsv($handle, [$summary['month'], 'TOTAL', $total['currency'], $decimal($total['gross_minor']), $decimal($total['publisher_minor']),
-                    $decimal($total['horus_minor']), $decimal($total['other_minor']), '', $decimal($total['estimated_publisher_minor']), '', '', '',
-                    $decimal($total['remaining_minor']), '', '', '', $decimal($total['affiliate_minor']), $decimal($total['credited_minor']),
+                    $decimal($total['horus_minor']), $decimal($total['other_minor']), '', $decimal($total['estimated_publisher_minor']), '', '', $decimal($total['credited_minor'] - $total['affiliate_minor']),
+                    $decimal($total['remaining_minor']), $decimal($total['paid_minor']), '', '', $decimal($total['affiliate_minor']), $decimal($total['credited_minor']),
                     $decimal($total['horus_after_affiliates_minor']), $decimal($total['ready_minor'])]);
             }
             fclose($handle);

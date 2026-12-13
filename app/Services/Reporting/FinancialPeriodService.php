@@ -206,8 +206,7 @@ final class FinancialPeriodService
     {
         $ledger = FinancialPeriod::query()->where('organization_id', $period->organization_id)
             ->where('currency', $period->currency);
-        // Ignore unused placeholders. An earlier open month with activity can
-        // still change the balance carried into this month's statements.
+        // Preserve the chronological close policy while ignoring empty placeholders.
         $earlier = (clone $ledger)->where('period_key', '<', $period->period_key)
             ->where('status', '!=', FinancialPeriodStatus::Closed->value)
             ->where(function ($query): void {
@@ -218,14 +217,14 @@ final class FinancialPeriodService
                         ->whereIn('status', [AdjustmentStatus::Pending->value, AdjustmentStatus::Approved->value]));
             })->orderBy('period_key')->value('period_key');
         if ($earlier) {
-            return ['code' => 'EARLIER_PERIOD_OPEN', 'message' => "Close {$earlier} {$period->currency} first to include carried balances.", 'count' => 1];
+            return ['code' => 'EARLIER_PERIOD_OPEN', 'message' => "Close {$earlier} {$period->currency} first to keep closes in chronological order.", 'count' => 1];
         }
 
         $later = $ledger->where('period_key', '>', $period->period_key)
             ->whereHas('statements', fn ($query) => $query->withoutGlobalScopes()->whereNotNull('finalized_at')->where('status', '!=', 'DRAFT'))
             ->orderBy('period_key')->value('period_key');
         if ($later) {
-            return ['code' => 'LATER_STATEMENTS_ISSUED', 'message' => "Statements already exist for {$later} {$period->currency}. Reconcile carried balances before backfilling.", 'count' => 1];
+            return ['code' => 'LATER_STATEMENTS_ISSUED', 'message' => "Statements already exist for {$later} {$period->currency}. Review the period history before backfilling.", 'count' => 1];
         }
 
         return null;

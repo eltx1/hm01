@@ -115,9 +115,9 @@ Normal close also checks active production Demand and Bidder accounts relevant t
 
 ## Publisher statements and payments
 
-A statement contains opening carry-forward, gross revenue, deductions, net revenue, publisher earnings, payment threshold, paid amount, balance due, line items, source rows, and an immutable snapshot hash.
+A statement contains gross revenue, deductions, net revenue, publisher earnings, payment threshold, paid amount, balance due, line items, source rows, and an immutable snapshot hash.
 
-Balances below threshold carry forward. Payable statements may require the publisher to upload a private PDF or image invoice. Finance can create and approve payments, settle a full or partial amount, and store the Horus payment reference. Partial settlement updates the remaining statement balance without deleting payment history.
+Each month retains its own credits and settlements, including balances below the contractual threshold. A new statement always starts at zero. Payable statements may require the publisher to upload a private PDF or image invoice. Finance can create and approve payments, settle a full or partial amount, and store the Horus payment reference. Partial settlement updates the remaining statement balance without deleting payment history.
 
 Finance operations use an append-only settlement ledger. Creation, independent
 approval, scheduling, and external-processing state do not reduce a statement
@@ -170,7 +170,7 @@ php artisan test \
   tests/Feature/DemandNetworkSystemTest.php
 ```
 
-The focused suite verifies duplicate and checksum protection, unified Horus GAM and alternative-source totals, revenue formulas and exact rounding, rule specificity and version history, reconciliation, closed-period immutability, statement thresholds and carry-forward, audited adjustments, private invoice upload, partial payment, advertiser balances, and publisher isolation.
+The focused suite verifies duplicate and checksum protection, unified Horus GAM and alternative-source totals, revenue formulas and exact rounding, rule specificity and version history, reconciliation, closed-period immutability, statement thresholds and independent monthly balances, audited adjustments, private invoice upload, partial payment, advertiser balances, and publisher isolation.
 
 A reporting release must additionally pass PHP 8.2, PHP 8.3, PHP 8.4, SQLite and MySQL migrations, the complete backend suite, dependency audit, Horus Loader browser tests, production asset compilation, and browser distribution verification. Temporary transport or materialization files must never remain in the final tree.
 

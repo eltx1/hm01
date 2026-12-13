@@ -53,8 +53,8 @@ final class PublisherFinanceService
             $latest = $currencyStatements->first(fn ($statement) => $statement->finalized_at !== null
                 && $statement->status !== PublisherStatementStatus::Draft);
             $outstanding = $currencyStatements->filter(fn (PublisherStatement $statement): bool => $statement->finalized_at !== null
-                && $statement->status !== PublisherStatementStatus::Draft
-                && ($statement->is($latest) || ! in_array($statement->status, [PublisherStatementStatus::BelowThreshold, PublisherStatementStatus::CarriedForward], true)));
+                && ! in_array($statement->status, [PublisherStatementStatus::Draft, PublisherStatementStatus::Paid], true)
+                && (int) $statement->balance_due_minor > 0);
             $currencyPayments = $payments->where('currency', $currency);
             $pendingStatuses = [
                 PublisherPaymentStatus::Pending,
@@ -68,7 +68,7 @@ final class PublisherFinanceService
             $threshold = $latest
                 ? (int) $latest->payment_threshold_minor
                 : $this->contractThreshold($contract, $currency);
-            $readiness = $this->readiness($profile, $currency, $outstanding->first(fn ($statement) => $this->isPayable($statement)) ?? $latest, $pending->isNotEmpty());
+            $readiness = $this->readiness($profile, $currency, $outstanding->first(fn ($statement) => $this->isPayable($statement)) ?? $outstanding->first() ?? $latest, $pending->isNotEmpty());
 
             return [
                 'currency' => $currency,
@@ -88,12 +88,10 @@ final class PublisherFinanceService
                 'affiliate_earnings_minor' => (int) ($latest?->affiliate_earnings_minor ?? 0),
                 'current_payable_minor' => (int) $outstanding->filter(fn ($statement) => $this->isPayable($statement))->sum('balance_due_minor'),
                 'outstanding_balance_minor' => (int) $outstanding->sum('balance_due_minor'),
-                'below_threshold_minor' => $latest && in_array($latest->status, [
-                    PublisherStatementStatus::BelowThreshold,
-                    PublisherStatementStatus::CarriedForward,
-                ], true) ? (int) $latest->balance_due_minor : 0,
-                'opening_carry_forward_minor' => (int) ($latest?->opening_balance_minor ?? 0),
-                'carry_forward_minor' => (int) ($latest?->carry_forward_minor ?? 0),
+                'below_threshold_minor' => (int) $outstanding->whereIn('status', [
+                    PublisherStatementStatus::BelowThreshold, PublisherStatementStatus::CarriedForward,
+                ])->sum('balance_due_minor'),
+                'statement_earnings_minor' => (int) ($latest?->publisher_earnings_minor ?? 0),
                 'pending_payout_minor' => (int) $pending->sum(fn (PublisherPayment $payment): int => $payment->remainingAmountMinor()),
                 'scheduled_payout_minor' => (int) $pending
                     ->where('status', PublisherPaymentStatus::Scheduled)
@@ -180,7 +178,6 @@ final class PublisherFinanceService
 
         return [
             ...$this->publisherStatementSummary($statement),
-            'opening_balance_minor' => (int) $statement->opening_balance_minor,
             'payment_threshold_minor' => (int) $statement->payment_threshold_minor,
             'has_publisher_invoice' => filled($statement->publisher_invoice_path),
             'can_upload_invoice' => $statement->canUploadInvoice(),
@@ -251,7 +248,6 @@ final class PublisherFinanceService
             'affiliate_earnings_minor' => (int) $statement->affiliate_earnings_minor,
             'paid_minor' => (int) $statement->paid_minor,
             'balance_due_minor' => (int) $statement->balance_due_minor,
-            'carry_forward_minor' => (int) $statement->carry_forward_minor,
             'publisher_invoice_status' => $statement->publisher_invoice_status->value,
             'finalized_at' => $statement->finalized_at,
         ];

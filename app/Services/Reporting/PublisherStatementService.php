@@ -52,20 +52,7 @@ final class PublisherStatementService
             ->whereHas('dimension', fn ($query) => $query->where('publisher_id', $publisher->id))
             ->get();
 
-        $previous = PublisherStatement::withoutGlobalScopes()
-            ->where('publisher_id', $publisher->id)
-            ->where('currency', $period->currency)
-            ->whereNotNull('finalized_at')
-            ->where('status', '!=', PublisherStatementStatus::Draft->value)
-            ->whereHas('period', fn ($query) => $query->where('ends_on', '<', $period->starts_on))
-            ->orderByDesc(FinancialPeriod::select('ends_on')
-                ->whereColumn('financial_periods.id', 'publisher_statements.financial_period_id'))
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->first();
-        $opening = $previous && in_array($previous->status, [PublisherStatementStatus::BelowThreshold, PublisherStatementStatus::CarriedForward], true)
-            ? max(0, (int) $previous->carry_forward_minor) : 0;
-
+        // Only this period's finalized entries contribute to its statement.
         $gross = (int) $rows->sum('gross_revenue_minor');
         $baseDeductions = (int) $rows->sum(fn ($row) => (int) $row->demand_partner_deductions_minor
             + (int) $row->invalid_traffic_adjustments_minor
@@ -87,7 +74,7 @@ final class PublisherStatementService
             throw ValidationException::withMessages(['period' => 'Deductions exceed this statement’s current earnings.']);
         }
         $affiliateEarnings = max(0, $affiliateEarningsMinor);
-        $balance = $opening + $earnings + $affiliateEarnings;
+        $balance = $earnings + $affiliateEarnings;
 
         $contract = PublisherContract::withoutGlobalScopes()
             ->where('publisher_id', $publisher->id)
@@ -160,7 +147,7 @@ final class PublisherStatementService
             'period_key' => $period->period_key,
             'publisher_id' => $publisher->id,
             'currency' => $period->currency,
-            'opening_balance_minor' => $opening,
+            'opening_balance_minor' => 0,
             'gross_revenue_minor' => $gross,
             'deductions_minor' => $deductions,
             'net_revenue_minor' => $net,
@@ -176,7 +163,6 @@ final class PublisherStatementService
         $status = $balance <= 0
             ? PublisherStatementStatus::Finalized
             : ($balance < $threshold ? PublisherStatementStatus::BelowThreshold : PublisherStatementStatus::PendingInvoice);
-        $carryForward = $status === PublisherStatementStatus::BelowThreshold ? $balance : 0;
 
         $statement = PublisherStatement::withoutGlobalScopes()->updateOrCreate(
             $identity,
@@ -184,7 +170,7 @@ final class PublisherStatementService
                 'organization_id' => $publisher->organization_id,
                 'statement_number' => 'HM-PS-'.$period->period_key.'-'.$period->currency.'-'.Str::upper(substr(hash('sha256', $publisher->id.'|'.$period->id), 0, 20)),
                 'status' => $status,
-                'opening_balance_minor' => $opening,
+                'opening_balance_minor' => 0,
                 'gross_revenue_minor' => $gross,
                 'deductions_minor' => $deductions,
                 'net_revenue_minor' => $net,
@@ -192,7 +178,7 @@ final class PublisherStatementService
                 'affiliate_earnings_minor' => $affiliateEarnings,
                 'paid_minor' => 0,
                 'balance_due_minor' => $balance,
-                'carry_forward_minor' => $carryForward,
+                'carry_forward_minor' => 0,
                 'payment_threshold_minor' => $threshold,
                 'revenue_rule_version_id' => $rows->pluck('revenue_rule_version_id')->filter()->unique()->count() === 1
                     ? $rows->pluck('revenue_rule_version_id')->filter()->first()
@@ -321,12 +307,10 @@ final class PublisherStatementService
             if ($publisherSafe) {
                 fputcsv($handle, ['Category', 'Description', 'Amount Minor', 'Currency', 'Impressions']);
                 foreach ([
-                    ['Opening balance', $statement->opening_balance_minor],
                     ['Publisher earnings', $statement->publisher_earnings_minor],
                     ['Affiliate earnings', $statement->affiliate_earnings_minor],
                     ['Paid', $statement->paid_minor],
                     ['Balance due', $statement->balance_due_minor],
-                    ['Carry-forward', $statement->carry_forward_minor],
                     ['Payment threshold', $statement->payment_threshold_minor],
                 ] as [$description, $amount]) {
                     fputcsv($handle, ['SUMMARY', $description, $amount, $statement->currency, '']);

@@ -4,7 +4,7 @@
 @section('content')
 @include('admin.finance._tabs')
 <x-unclosed-earnings :periods="$unclosed_earnings" />
-<section class="hero"><div><h2>Liability, readiness, payouts, and reconciliation</h2><p>Totals are kept per currency. A payout counts as paid only once its settlement is recorded.</p></div></section>
+<section class="hero"><div><h2>Liability, readiness, payouts, and reconciliation</h2><p>Totals cover all monthly statements in each currency. Review external payments before paying any balance without a recorded settlement.</p></div></section>
 
 <article class="workspace-section">
     <div class="workspace-heading"><div><h2>Publisher liability and payout state</h2></div></div>

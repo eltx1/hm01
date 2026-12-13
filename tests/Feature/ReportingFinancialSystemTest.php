@@ -265,7 +265,8 @@ class ReportingFinancialSystemTest extends TestCase
         $periods->close($periodOne, $admin);
         $statementOne = PublisherStatement::withoutGlobalScopes()->where('publisher_id', $publisher->id)->where('financial_period_id', $periodOne->id)->firstOrFail();
         $this->assertSame('BELOW_THRESHOLD', $statementOne->status->value);
-        $this->assertSame(7000, $statementOne->carry_forward_minor);
+        $this->assertSame(0, $statementOne->carry_forward_minor);
+        $this->assertSame(7000, $statementOne->balance_due_minor);
         $snapshot = $statementOne->snapshot_hash;
 
         $blocked = $imports->importRows($connection, [[
@@ -300,8 +301,8 @@ class ReportingFinancialSystemTest extends TestCase
 
         $periods->close($periodTwo->fresh(), $admin);
         $statementTwo = PublisherStatement::withoutGlobalScopes()->where('publisher_id', $publisher->id)->where('financial_period_id', $periodTwo->id)->firstOrFail();
-        $this->assertSame(7000, $statementTwo->opening_balance_minor);
-        $this->assertSame(20300, $statementTwo->balance_due_minor);
+        $this->assertSame(0, $statementTwo->opening_balance_minor);
+        $this->assertSame(13300, $statementTwo->balance_due_minor);
         $this->assertSame('PENDING_INVOICE', $statementTwo->status->value);
 
         app(PublisherStatementService::class)->uploadInvoice(
@@ -329,7 +330,10 @@ class ReportingFinancialSystemTest extends TestCase
         $payments->approve($payment, $approver);
         $payments->markPaid($payment->fresh(), 'HM-BANK-REF-001', $admin, 5000);
         $this->assertDatabaseHas('publisher_payments', ['id' => $payment->id, 'status' => 'PARTIALLY_PAID', 'amount_minor' => 10000, 'settled_amount_minor' => 5000, 'horus_payment_reference' => 'HM-BANK-REF-001']);
-        $this->assertSame(15300, $statementTwo->fresh()->balance_due_minor);
+        $this->assertSame(8300, $statementTwo->fresh()->balance_due_minor);
+        $this->assertSame(7000, $statementOne->fresh()->balance_due_minor);
+        $this->assertSame(0, $statementOne->fresh()->paid_minor);
+        $this->assertSame(15300, (int) PublisherStatement::withoutGlobalScopes()->outstandingBalances()->sum('balance_due_minor'));
         $this->assertSame('PARTIALLY_PAID', $statementTwo->fresh()->status->value);
     }
 

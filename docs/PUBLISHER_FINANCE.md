@@ -19,7 +19,7 @@ The role-aware navigation exposes four non-overlapping sections:
 - **Overview** separates current-period estimated earnings from finalized
   earnings and shows a Publisher-safe **Today so far** block (impressions,
   clicks, and estimated Publisher earnings only), plus payable, below-threshold,
-  carry-forward, pending, scheduled, and settled amounts per currency.
+  pending, scheduled, and settled amounts per currency.
 - **Statements** lists immutable finalized statements and provides a
   Publisher-safe detail and CSV projection.
 - **Payment Method** manages the Publisher's own encrypted payout destination.
@@ -129,7 +129,7 @@ Focused coverage is in `PublisherFinanceExperienceTest`,
 `PublisherPaymentProfileTest`, `ReportingFinancialSystemTest`, and
 `MoneyAndCsvSafetyTest`. It covers access, permissions, cross-Publisher IDOR,
 private invoice ownership, encryption, masking, validation input redaction,
-verification reset, finality, thresholds, carry-forward, currency isolation,
+verification reset, finality, thresholds, month isolation, currency isolation,
 payout history, partial payment, safe CSV, and regression of the existing
 statement/payment services.
 

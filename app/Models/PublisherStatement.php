@@ -65,9 +65,22 @@ class PublisherStatement extends Model
         return $this->publisher_invoice_status !== PublisherInvoiceStatus::NotRequired;
     }
 
+    public function monthlyCredits(): int
+    {
+        return (int) $this->publisher_earnings_minor + (int) $this->affiliate_earnings_minor;
+    }
+
+    public function isMonthlyBalance(): bool
+    {
+        return (int) $this->opening_balance_minor === 0 && (int) $this->carry_forward_minor === 0
+            && (int) $this->paid_minor >= 0
+            && $this->monthlyCredits() === (int) $this->paid_minor + (int) $this->balance_due_minor;
+    }
+
     public function hasPayableBalance(): bool
     {
         return $this->finalized_at !== null
+            && $this->isMonthlyBalance()
             && (int) $this->balance_due_minor > 0
             && (int) $this->balance_due_minor + (int) $this->paid_minor >= (int) $this->payment_threshold_minor
             && ! in_array($this->status, [
@@ -82,32 +95,10 @@ class PublisherStatement extends Model
             && in_array($this->publisher_invoice_status, [PublisherInvoiceStatus::Required, PublisherInvoiceStatus::Rejected], true);
     }
 
-    public function scopeLatestPerPublisherCurrency(Builder $query): Builder
-    {
-        return $query->whereRaw(<<<'SQL'
-            publisher_statements.financial_period_id = (
-                SELECT latest_statements.financial_period_id
-                FROM publisher_statements AS latest_statements
-                INNER JOIN financial_periods AS latest_periods
-                    ON latest_periods.id = latest_statements.financial_period_id
-                WHERE latest_statements.publisher_id = publisher_statements.publisher_id
-                    AND latest_statements.currency = publisher_statements.currency
-                    AND latest_statements.finalized_at IS NOT NULL
-                    AND latest_statements.status != 'DRAFT'
-                ORDER BY latest_periods.ends_on DESC, latest_statements.created_at DESC, latest_statements.id DESC
-                LIMIT 1
-            )
-            SQL);
-    }
-
     public function scopeOutstandingBalances(Builder $query): Builder
     {
-        // Payable statements remain independent debts. Only below-threshold
-        // balances roll into the next statement and must not be counted twice.
-        return $query->whereNotNull('finalized_at')->where('status', '!=', PublisherStatementStatus::Draft->value)
-            ->where(function (Builder $balances): void {
-                $balances->whereNotIn('status', [PublisherStatementStatus::BelowThreshold->value, PublisherStatementStatus::CarriedForward->value])
-                    ->orWhere(fn (Builder $carry) => $carry->latestPerPublisherCurrency());
-            });
+        return $query->whereNotNull('finalized_at')
+            ->whereNotIn('status', [PublisherStatementStatus::Draft->value, PublisherStatementStatus::Paid->value])
+            ->where('balance_due_minor', '>', 0);
     }
 }
