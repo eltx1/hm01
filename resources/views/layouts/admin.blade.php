@@ -27,7 +27,7 @@
     <script src="{{ asset('assets/dashboard-theme.js') }}?v={{ substr(hash_file('sha256', public_path('assets/dashboard-theme.js')), 0, 12) }}"></script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body data-workspace-shell="{{ $brand?->type?->value ?? 'HORUS_MEDIA' }}" @class(['hm-whatsapp-enabled' => $brand?->type === \App\Enums\OrganizationType::Publisher, 'has-bottom-nav' => $mobileTabs !== []]) @if(! $isHorusWorkspace && $brand?->primary_color)style="--hm-tenant-accent: {{ $brand->primary_color }}"@endif>
+<body data-workspace-shell="{{ $brand?->type?->value ?? 'HORUS_MEDIA' }}" @class(['hm-whatsapp-enabled' => $brand?->type === \App\Enums\OrganizationType::Publisher, 'has-bottom-nav' => $mobileTabs !== [], 'workspace-command-home' => request()->routeIs('dashboard') && in_array($brand?->type, [\App\Enums\OrganizationType::HorusMedia, \App\Enums\OrganizationType::Publisher], true)]) @if(! $isHorusWorkspace && $brand?->primary_color)style="--hm-tenant-accent: {{ $brand->primary_color }}"@endif>
     <a class="skip-link" href="#main-content">{{ __('Skip to main content') }}</a>
     <div class="admin-shell">
         <aside class="sidebar" id="control-navigation" aria-label="{{ __('Primary navigation') }}">

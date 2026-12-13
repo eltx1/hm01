@@ -1,5 +1,7 @@
 # Dashboard workspace design update
 
+The signed-in home uses a navy, data-bearing performance surface, same-page shortcuts, a dedicated operations rail for Admin, and a separately sourced statement balance directly after performance for Publisher. The table and daily trend remain available from the same dashboard, with no simulated figures or extra permissions.
+
 The console uses the approved Horus brand assets and quiet light/dark console tokens. This refresh covers the common authenticated shell, the Admin and Publisher overview pages and shared date controls used by reports. The advertising runtime, access checks, permissions, report joins, report calculations, GAM, currency conversion, contracts, shares and payouts are unchanged.
 
 - Always show the real date range, canonical currency and report state together. Dashboard report links preserve that date range. Show a dash, rather than a zero amount, where the existing services have no data or no finalized statement.

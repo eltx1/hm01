@@ -162,6 +162,9 @@ final class PublisherHomeServiceTest extends TestCase
         $html = $this->actingAs($user)->get(route('dashboard'))->assertOk()->getContent();
 
         $this->assertStringContainsString('Earnings · last 30 days', $html);
+        $this->assertStringContainsString('command-metrics', $html);
+        $this->assertStringContainsString('href="#dashboard-settlement"', $html);
+        $this->assertLessThan(strpos($html, 'class="overview-card command-trend"'), strpos($html, 'class="overview-card command-settlement"'));
         $this->assertStringContainsString('<strong class="stat-value is-money"><bdi>$140.00</bdi></strong>', $html);
         $this->assertStringContainsString('<span class="delta delta-up"><span aria-hidden="true">▲</span> 100%', $html);
         $this->assertStringContainsString('data-earnings-chart data-currency="USD"', $html);

@@ -60,6 +60,17 @@ with sync_playwright() as p:
     report_link=page.locator('.page-heading-actions a').first.get_attribute('href')
     assert parse_qs(urlparse(report_link).query)=={'from':['2026-10-27'],'to':['2026-11-25']},report_link
     expect(main.locator('.dashboard-kpis .dashboard-kpi-lead bdi')).to_have_text('$200.00' if name=='admin-en' else '$140.00')
+    nav=main.locator('.command-page-nav')
+    expect(nav).to_be_visible()
+    nav.locator('a[href="#dashboard-settlement"]').click()
+    assert urlparse(page.url).fragment=='dashboard-settlement'
+    expect(main.locator('#dashboard-settlement')).to_be_focused()
+    box=main.locator('.command-metrics').bounding_box()
+    assert box['height']>=200, (name,width,box)
+    if 'publisher' in name and width<500:
+     # Measure both in the same frame, including during any anchor scrolling.
+     gap=main.evaluate("(root)=>root.querySelector('.command-settlement').getBoundingClientRect().top-root.querySelector('.command-metrics').getBoundingClientRect().bottom")
+     assert 0 <= gap < 25, (name,width,gap)
     table=main.locator('.dashboard-data-table')
     expect(table.locator('th[scope="col"]')).to_have_count(5 if name=='admin-en' else 4)
     for th in table.locator('th[scope="col"]').all(): assert th.evaluate("(e)=>getComputedStyle(e).display !== 'none'")
@@ -90,8 +101,10 @@ with sync_playwright() as p:
    if 'publisher-ar'==name or 'publisher-reports-ar'==name:
     assert page.locator('html').get_attribute('dir')=='rtl'
    assert not errors,(name,width,errors)
-   page.evaluate('document.activeElement.blur(); window.scrollTo(0,0)')
+   page.evaluate('document.activeElement.blur(); window.scrollTo({top:0,behavior:"instant"})')
    page.screenshot(path=str(artifacts/f'{name}-{width}.png'),full_page=True)
+   if not report and width in [390,1440]:
+    page.screenshot(path=str(artifacts/f'{name}-{width}-first-screen.png'))
    screens+=1
    print(f'PASS {name} {width}px')
    page.close()
