@@ -3,11 +3,11 @@
 @section('heading', 'Revenue Adjustments')
 @section('content')
 @include('admin.finance._tabs')
-<section class="hero"><div><h2>Explicit Publisher and Horus impact</h2><p>Every adjustment needs a reason, and a second person approves or rejects it.</p></div></section>
+<section class="hero"><div><h2>Explicit Publisher and Horus impact</h2><p>Choose a publisher or website and give a reason. A second person can approve deductions once finalized revenue covers them.</p></div></section>
 @if(auth()->user()->hasPermission('finance.adjustments.create'))
 <article class="workspace-section"><div class="workspace-heading"><div><h2>Create pending adjustment</h2></div></div><form method="post" action="{{ route('admin.finance.adjustments.store') }}" class="form-grid">@csrf
     <label>Financial period<select name="financial_period_id" required>@foreach($periods as $period)<option value="{{ $period->id }}">{{ $period->period_key }} · {{ $period->currency }}</option>@endforeach</select></label>
-    <label>Publisher<select name="publisher_id"><option value="">No Publisher scope</option>@foreach($publishers as $publisher)<option value="{{ $publisher->id }}">{{ $publisher->display_name }}</option>@endforeach</select></label>
+    <label>Publisher<select name="publisher_id"><option value="">Use website owner</option>@foreach($publishers as $publisher)<option value="{{ $publisher->id }}">{{ $publisher->display_name }}</option>@endforeach</select></label>
     <label>Website<select name="site_id"><option value="">No website scope</option>@foreach($sites as $site)<option value="{{ $site->id }}">{{ $site->publisher?->display_name }} · {{ $site->display_name }}</option>@endforeach</select></label>
     <label>Effective date<input class="hm-input" type="date" name="effective_on" required></label>
     <label>Type<select name="type" required><option value="DEMAND_PARTNER_DEDUCTION">Demand partner deduction</option><option value="INVALID_TRAFFIC">Invalid traffic</option><option value="OTHER_APPROVED">Other approved</option></select></label>

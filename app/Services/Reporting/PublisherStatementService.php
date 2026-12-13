@@ -34,6 +34,17 @@ final class PublisherStatementService
         int $affiliateEarningsMinor = 0,
         array $affiliateLineItems = [],
     ): PublisherStatement {
+        $identity = [
+            'publisher_id' => $publisher->id,
+            'financial_period_id' => $period->id,
+            'currency' => $period->currency,
+        ];
+        // A retry must never reset paid amounts, invoice status or historical numbers.
+        if (FinancialPeriod::query()->findOrFail($period->id)->isClosed()) {
+            return PublisherStatement::withoutGlobalScopes()->where($identity)
+                ->where('organization_id', $publisher->organization_id)->firstOrFail();
+        }
+
         $rows = MonthlyReport::withoutGlobalScopes()
             ->with(['dimension.site', 'dimension.mobileApp', 'connection.source'])
             ->where('financial_period_id', $period->id)
@@ -44,10 +55,13 @@ final class PublisherStatementService
         $previous = PublisherStatement::withoutGlobalScopes()
             ->where('publisher_id', $publisher->id)
             ->where('currency', $period->currency)
+            ->whereNotNull('finalized_at')
+            ->where('status', '!=', PublisherStatementStatus::Draft->value)
             ->whereHas('period', fn ($query) => $query->where('ends_on', '<', $period->starts_on))
             ->orderByDesc(FinancialPeriod::select('ends_on')
                 ->whereColumn('financial_periods.id', 'publisher_statements.financial_period_id'))
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->first();
         $opening = $previous && in_array($previous->status, [PublisherStatementStatus::BelowThreshold, PublisherStatementStatus::CarriedForward], true)
             ? max(0, (int) $previous->carry_forward_minor) : 0;
@@ -57,21 +71,21 @@ final class PublisherStatementService
             + (int) $row->invalid_traffic_adjustments_minor
             + (int) $row->other_adjustments_minor
         );
-        $siteIds = $publisher->sites()->pluck('id');
         $adjustments = RevenueAdjustment::withoutGlobalScopes()
             ->where('financial_period_id', $period->id)
             ->where('currency', $period->currency)
             ->where('status', 'APPROVED')
-            ->where(function ($query) use ($publisher, $siteIds): void {
-                $query->where('publisher_id', $publisher->id)
-                    ->orWhereIn('site_id', $siteIds);
-            })
+            ->where('publisher_id', $publisher->id)
+            ->where('organization_id', $publisher->organization_id)
             ->get();
         $adjustmentDeductions = (int) $adjustments->sum('amount_minor');
         $publisherAdjustmentImpact = (int) $adjustments->sum(fn ($adjustment) => (int) data_get($adjustment->metadata, 'publisher_impact_minor', 0));
         $deductions = $baseDeductions + $adjustmentDeductions;
-        $net = max(0, (int) $rows->sum('net_revenue_minor') - $adjustmentDeductions);
-        $earnings = max(0, (int) $rows->sum('publisher_earnings_minor') - $publisherAdjustmentImpact);
+        $net = (int) $rows->sum('net_revenue_minor') - $adjustmentDeductions;
+        $earnings = (int) $rows->sum('publisher_earnings_minor') - $publisherAdjustmentImpact;
+        if ($net < 0 || $earnings < 0) {
+            throw ValidationException::withMessages(['period' => 'Deductions exceed this statement’s current earnings.']);
+        }
         $affiliateEarnings = max(0, $affiliateEarningsMinor);
         $balance = $opening + $earnings + $affiliateEarnings;
 
@@ -165,14 +179,10 @@ final class PublisherStatementService
         $carryForward = $status === PublisherStatementStatus::BelowThreshold ? $balance : 0;
 
         $statement = PublisherStatement::withoutGlobalScopes()->updateOrCreate(
-            [
-                'publisher_id' => $publisher->id,
-                'financial_period_id' => $period->id,
-                'currency' => $period->currency,
-            ],
+            $identity,
             [
                 'organization_id' => $publisher->organization_id,
-                'statement_number' => 'HM-PS-'.$period->period_key.'-'.Str::upper(substr(hash('sha256', $publisher->id), 0, 10)),
+                'statement_number' => 'HM-PS-'.$period->period_key.'-'.$period->currency.'-'.Str::upper(substr(hash('sha256', $publisher->id.'|'.$period->id), 0, 20)),
                 'status' => $status,
                 'opening_balance_minor' => $opening,
                 'gross_revenue_minor' => $gross,

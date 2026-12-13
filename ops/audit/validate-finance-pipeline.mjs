@@ -18,7 +18,8 @@ export function validate(report) {
         assert.ok(Buffer.from(box.ciphertext,'base64').length<=524288);
     }
     assert.ok(Array.isArray(report.periods) && report.periods.length <= 24);
-    const blockers = ['PERIOD_NOT_ENDED','MISSING_FINALIZED_DATA','NON_FINAL_REPORTING','SETTLEMENT_INELIGIBLE_FINALIZED_ROWS','MONETIZATION_SOURCE_COVERAGE','FAILED_IMPORTS','IMPORTS_IN_PROGRESS','RECONCILIATION_ISSUES','PENDING_ADJUSTMENTS','CURRENCY_MISMATCH'];
+    const blockers = ['PERIOD_NOT_ENDED','MISSING_FINALIZED_DATA','NON_FINAL_REPORTING','SETTLEMENT_INELIGIBLE_FINALIZED_ROWS','MONETIZATION_SOURCE_COVERAGE','FAILED_IMPORTS','IMPORTS_IN_PROGRESS','RECONCILIATION_ISSUES','PENDING_ADJUSTMENTS','CURRENCY_MISMATCH',
+        'PERIOD_NOT_OPEN','EARLIER_PERIOD_OPEN','LATER_STATEMENTS_ISSUED','INVALID_ADJUSTMENTS'];
     const countKeys = ['finalizedRows','ineligibleFinalizedRows','nonFinalRows','failedImports','activeImports','reconciliationIssues','pendingAdjustments','currencyMismatchRows','currencyMismatchAdjustments','monetizationCoverageBlockers'];
     const types = ['GAM_CONNECTION','SITE_GAM_AD_UNIT','SITE_GAM_VIDEO_AD_UNIT','MOBILE_APP_GAM','DEMAND_ACCOUNT','BIDDER_ACCOUNT'];
     for (const period of report.periods) {

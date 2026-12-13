@@ -19,6 +19,7 @@ final class RevenueAdjustmentService
 {
     public function __construct(
         private readonly RevenueRuleService $rules,
+        private readonly AdjustmentCoverage $coverage,
         private readonly AuditRecorder $audit,
     ) {}
 
@@ -58,6 +59,9 @@ final class RevenueAdjustmentService
             if (! $publisher && $site) {
                 $publisher = Publisher::withoutGlobalScopes()->findOrFail($site->publisher_id);
                 $attributes['publisher_id'] = $publisher->id;
+            }
+            if (! $publisher || ($period->organization_id && $period->organization_id !== $publisher->organization_id)) {
+                throw ValidationException::withMessages(['publisher_id' => 'Choose a publisher or one of its websites for this period.']);
             }
             $targetOrganizations = collect([
                 $publisher?->organization_id,
@@ -125,14 +129,20 @@ final class RevenueAdjustmentService
                 throw ValidationException::withMessages(['currency' => 'Adjustment and period currencies no longer match.']);
             }
 
+            if (! $adjustment->publisher_id) {
+                throw ValidationException::withMessages(['publisher_id' => 'Reject this unallocated deduction and submit it for the correct publisher.']);
+            }
             $rule = $this->rules->resolve($adjustment->effective_on, [
                 'publisher_id' => $adjustment->publisher_id,
                 'site_id' => $adjustment->site_id,
                 'campaign_id' => $adjustment->campaign_id,
                 'report_source_id' => $adjustment->connection?->report_source_id,
             ], $adjustment->currency);
-            $publisherImpact = intdiv((int) $adjustment->amount_minor * (int) $rule->publisher_share_bp, 10000);
-            $mcmImpact = intdiv((int) $adjustment->amount_minor * (int) $rule->mcm_partner_share_bp, 10000);
+            // Avoid overflowing the intermediate amount times basis points.
+            $amount = (int) $adjustment->amount_minor;
+            $share = static fn (int $bp): int => intdiv($amount, 10000) * $bp + intdiv(($amount % 10000) * $bp, 10000);
+            $publisherImpact = $share((int) $rule->publisher_share_bp);
+            $mcmImpact = $share((int) $rule->mcm_partner_share_bp);
             $horusImpact = (int) $adjustment->amount_minor - $publisherImpact - $mcmImpact;
 
             $metadata = array_merge((array) $adjustment->metadata, [
@@ -142,12 +152,13 @@ final class RevenueAdjustmentService
                 'mcm_partner_impact_minor' => $mcmImpact,
                 'formula' => 'approved deduction allocated by the active revenue-share version',
             ]);
+            $adjustment->metadata = $metadata;
+            $this->coverage->validate($period, $adjustment);
             $adjustment->update([
                 'status' => AdjustmentStatus::Approved,
                 'approved_by' => $actor->id,
                 'approved_at' => now(),
                 'decision_reason' => filled($decisionReason) ? trim((string) $decisionReason) : null,
-                'metadata' => $metadata,
             ]);
 
             $this->audit->record('reporting.revenue_adjustment.approved', $adjustment->organization_id, $actor, $adjustment, [
