@@ -32,8 +32,9 @@ final class InterfaceLanguageTest extends TestCase
         $this->assertStringContainsString('<h1>لوحة التحكم</h1>', $arabic);
         $this->assertStringContainsString('المواقع', $arabic);
         $this->assertStringContainsString('lang="en" title="اللغة">English</button>', $arabic);
-        // Amounts stay as written numbers, never translated text.
-        $this->assertStringContainsString('$0.00', $arabic);
+        // Missing data is not converted into a false zero in any language.
+        $this->assertStringContainsString('<bdi>—</bdi>', $arabic);
+        $this->assertStringNotContainsString('$0.00', $arabic);
 
         $this->post(route('account.language'), ['locale' => 'en'])->assertRedirect();
         $this->assertNull($user->fresh()->locale);

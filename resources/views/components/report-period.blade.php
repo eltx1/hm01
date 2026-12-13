@@ -3,7 +3,8 @@
     $fromValue = is_string($from) ? $from : $from->toDateString();
     $toValue = is_string($to) ? $to : $to->toDateString();
 @endphp
-<div class="report-period workspace-section">
+<div class="report-period workspace-section workspace-report-controls">
+    <h3 class="report-control-heading">{{ __('Date range and columns') }}</h3>
     <form method="get" class="report-filter" aria-label="{{ __('Reporting period') }}">
         @foreach($context as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
         <label>{{ __('From') }}<input class="hm-input" type="date" name="from" value="{{ $fromValue }}" required></label>
@@ -12,7 +13,7 @@
         @if($metrics !== null && $exportable)<button class="hm-button-secondary" type="submit" name="export" value="csv">{{ __('Download CSV') }}</button>@endif
         @if($metrics !== null)
         <input type="hidden" name="customize" value="1">
-        <details class="report-column-picker"><summary>{{ __('Customize columns') }} <span>{{ count($metrics) }} selected</span></summary>
+        <details class="report-column-picker"><summary>{{ __('Customize columns') }} <span>{{ __(':count selected', ['count' => count($metrics)]) }}</span></summary>
             <fieldset><legend>{{ __('Performance columns') }}</legend>
                 @foreach(\App\Services\Reporting\PerformanceMetrics::COLUMNS as $key => $label)
                 <label><input type="checkbox" name="metrics[]" value="{{ $key }}" @checked(in_array($key, $metrics, true))> {{ $label }}</label>

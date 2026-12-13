@@ -209,6 +209,22 @@ class PublisherFinanceExperienceTest extends TestCase
         $this->assertArrayNotHasKey('latest_statement', $usd);
     }
 
+    public function test_dashboard_keeps_finalized_statement_balance_separate_from_performance(): void
+    {
+        [$admin, $publisher, $publisherAdmin] = $this->context();
+        $this->statement($publisher, 'HM-SYNTHETIC-STATEMENT', 12345, 10000, PublisherInvoiceStatus::NotRequired);
+
+        $this->actingAs($publisherAdmin)->get(route('dashboard'))->assertOk()
+            ->assertSee('From your latest finalized statement')
+            ->assertSee('<bdi>$123.45</bdi>', false)
+            ->assertSee('Waiting for today’s report');
+
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp])
+            ->get(route('dashboard'))->assertOk()
+            ->assertSee('Outstanding on latest statements, not limited to this month')
+            ->assertSee('<bdi>$123.45</bdi>', false);
+    }
+
     public function test_publisher_finance_projection_never_contains_gross_net_or_horus_margin(): void
     {
         [, $publisher] = $this->context();

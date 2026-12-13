@@ -162,11 +162,31 @@ final class PublisherHomeServiceTest extends TestCase
         $html = $this->actingAs($user)->get(route('dashboard'))->assertOk()->getContent();
 
         $this->assertStringContainsString('Earnings · last 30 days', $html);
-        $this->assertStringContainsString('<strong class="stat-value is-money">$140.00</strong>', $html);
+        $this->assertStringContainsString('<strong class="stat-value is-money"><bdi>$140.00</bdi></strong>', $html);
         $this->assertStringContainsString('<span class="delta delta-up"><span aria-hidden="true">▲</span> 100%', $html);
         $this->assertStringContainsString('data-earnings-chart data-currency="USD"', $html);
         $this->assertStringContainsString('href="'.route('publisher.sites.show', $site).'">'.$site->primary_domain.'</a>', $html);
         $this->assertStringContainsString('<td class="money">$140.00</td>', $html);
         $this->assertStringNotContainsString('gross', strtolower(strip_tags($html)));
+        $this->assertStringContainsString('from=2026-10-27&amp;to=2026-11-25', $html);
+        $this->assertStringContainsString('Waiting for today’s report', $html);
+        $this->assertStringContainsString('No finalized statement yet', $html);
+        $this->assertMatchesRegularExpression('/Today so far<\/span>\s*<strong class="stat-value"><bdi>—<\/bdi><\/strong>/', $html);
+        $this->assertStringNotContainsString('hide-phone', $html);
+
+        if (getenv('HORUS_UI_FIXTURES') === '1') {
+            $directory = storage_path('framework/testing/dashboard-workspace');
+            if (! is_dir($directory)) mkdir($directory, 0755, true);
+            file_put_contents($directory.'/publisher-en.html', $html);
+            $this->from(route('dashboard'))->post(route('account.language'), ['locale' => 'ar'])->assertRedirect(route('dashboard'));
+            $this->assertSame('ar', $user->fresh()->locale);
+            $ar = $this->actingAs($user->fresh())->get(route('dashboard'))->assertOk()->getContent();
+            $this->assertStringContainsString('dir="rtl"', $ar);
+            $this->assertStringContainsString('عرض القيم اليومية', $ar);
+            file_put_contents($directory.'/publisher-ar.html', $ar);
+            $reports = $this->get(route('publisher.reporting.index', ['from' => '2026-10-27', 'to' => '2026-11-25']))->assertOk()->getContent();
+            file_put_contents($directory.'/publisher-reports-ar.html', $reports);
+        }
+
     }
 }
