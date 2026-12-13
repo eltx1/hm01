@@ -148,7 +148,7 @@ final class MonthlyPayoutSummaryTest extends TestCase
         $this->assertSame(['USD', 2, 40000, 28000, 12000], [$total['currency'], $total['publishers'], $total['gross_minor'], $total['publisher_minor'], $total['horus_minor']]);
     }
 
-    public function test_statement_balances_from_earlier_months_are_shown_beside_the_month_never_added(): void
+    public function test_only_selected_month_credits_and_its_recorded_settlements_are_shown(): void
     {
         $context = $this->context();
         [, $nile, $site] = $this->publisher('Nile Media');
@@ -158,8 +158,8 @@ final class MonthlyPayoutSummaryTest extends TestCase
         PublisherStatement::withoutGlobalScopes()->create([
             'organization_id' => $nile->organization_id, 'publisher_id' => $nile->id, 'financial_period_id' => $period->id,
             'statement_number' => 'HM-PS-2026-10-TEST', 'currency' => 'USD', 'status' => PublisherStatementStatus::PendingInvoice,
-            'opening_balance_minor' => 2500, 'gross_revenue_minor' => 9000, 'deductions_minor' => 0, 'net_revenue_minor' => 9000,
-            'publisher_earnings_minor' => 6300, 'affiliate_earnings_minor' => 0, 'paid_minor' => 0, 'balance_due_minor' => 8800,
+            'opening_balance_minor' => 0, 'gross_revenue_minor' => 9000, 'deductions_minor' => 0, 'net_revenue_minor' => 9000,
+            'publisher_earnings_minor' => 6300, 'affiliate_earnings_minor' => 100, 'paid_minor' => 2100, 'balance_due_minor' => 4300,
             'carry_forward_minor' => 0, 'payment_threshold_minor' => 5000, 'line_items' => [], 'snapshot' => [], 'snapshot_hash' => str_repeat('a', 64),
         ]);
 
@@ -167,8 +167,10 @@ final class MonthlyPayoutSummaryTest extends TestCase
         $row = $summary['rows']->sole();
 
         $this->assertSame(7000, $row['publisher_minor'], 'the carried-in balance is not part of October');
-        $this->assertSame(2500, $row['statement']['carried_in_minor']);
-        $this->assertSame(8800, $row['statement']['balance_due_minor']);
+        $this->assertArrayNotHasKey('carried_in_minor', $row['statement']);
+        $this->assertSame(4300, $row['statement']['balance_due_minor']);
+        $this->assertSame(4300, $summary['totals']->sole()['remaining_minor']);
+        $this->assertSame(2100, $summary['totals']->sole()['paid_minor']);
         $this->assertFalse($row['statement']['matches_ledger']);
         $this->assertSame(1, $summary['mismatches']);
     }

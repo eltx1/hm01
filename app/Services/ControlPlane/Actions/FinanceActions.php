@@ -24,12 +24,8 @@ final class FinanceActions implements ActionCenterProvider
         if ($user->hasPermission('finance.operations.view') || $user->hasPermission('finance.payments.view') || $user->hasPermission('finance.reconciliation.manage')) {
             $financeCounts = DB::query()->selectRaw(<<<'SQL'
                 (SELECT COUNT(*) FROM publisher_statements ps
-                    WHERE ps.balance_due_minor > 0 AND ps.financial_period_id = (
-                        SELECT latest_statements.financial_period_id FROM publisher_statements latest_statements
-                        INNER JOIN financial_periods periods ON periods.id = latest_statements.financial_period_id
-                        WHERE latest_statements.publisher_id = ps.publisher_id AND latest_statements.currency = ps.currency
-                        ORDER BY periods.ends_on DESC, latest_statements.created_at DESC, latest_statements.id DESC LIMIT 1
-                    )) AS outstanding_balances,
+                    WHERE ps.balance_due_minor > 0 AND ps.finalized_at IS NOT NULL
+                    AND ps.status NOT IN ('DRAFT', 'PAID')) AS outstanding_balances,
                 (SELECT COUNT(*) FROM publisher_payments WHERE status IN (?, ?)) AS failed_payouts,
                 (SELECT COUNT(*) FROM reconciliation_runs WHERE status IN (?, ?)) AS reconciliation_mismatches
                 SQL, [

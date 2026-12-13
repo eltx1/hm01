@@ -3,7 +3,7 @@
 @section('heading', 'Publisher Statements')
 @section('content')
 @include('admin.finance._tabs')
-<section class="hero"><div><h2>Validate, select, and create payouts</h2><p>A statement can be paid once it is payable, has its invoice when required, and a verified payment method in the same currency.</p></div></section>
+<section class="hero"><div><h2>Validate, select, and create payouts</h2><p>Each balance belongs to the month shown. Check any payments made outside Horus before creating a payout.</p></div></section>
 <form method="get" class="form-grid workspace-section">
     <label>Status<select name="status"><option value="">All</option>@foreach($statementStatuses as $status)<option value="{{ $status->value }}" @selected(request('status') === $status->value)>{{ str($status->value)->label() }}</option>@endforeach</select></label>
     <label>Invoice<select name="invoice_status"><option value="">All</option>@foreach($invoiceStatuses as $status)<option value="{{ $status->value }}" @selected(request('invoice_status') === $status->value)>{{ str($status->value)->label() }}</option>@endforeach</select></label>
@@ -23,6 +23,11 @@
             <td>
                 <strong>{{ \App\Support\Money::formatMinor((int) $statement->balance_due_minor) }} {{ $statement->currency }}</strong>
                 <span class="table-note">Publisher {{ \App\Support\Money::formatMinor((int) $statement->publisher_earnings_minor) }} + Affiliate {{ \App\Support\Money::formatMinor((int) $statement->affiliate_earnings_minor) }}</span>
+                @if((int) $statement->paid_minor > 0)
+                    <span class="table-note">Recorded settlements {{ \App\Support\Money::formatMinor((int) $statement->paid_minor) }}</span>
+                @elseif($statement->balance_due_minor > 0)
+                    <span class="table-note">No settlement recorded. Verify payment history.</span>
+                @endif
                 <span class="table-note">Unreserved {{ \App\Support\Money::formatMinor($available) }}</span>
             </td>
             <td><x-status-badge :status="$statement->publisher_invoice_status" /><span class="table-note">{{ $statement->publisher_invoice_number ?: 'No invoice number' }}</span>

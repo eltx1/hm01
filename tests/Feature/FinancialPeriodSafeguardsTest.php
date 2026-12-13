@@ -91,7 +91,7 @@ class FinancialPeriodSafeguardsTest extends TestCase
         return $f->periods->periodFor($date, 'USD');
     }
 
-    public function test_manual_close_cannot_skip_activity_and_carried_balance_is_counted_once(): void
+    public function test_manual_close_cannot_skip_activity_and_each_month_retains_its_own_balance(): void
     {
         $f = $this->fixture();
         $two = $this->importMonth($f, 1);
@@ -106,7 +106,13 @@ class FinancialPeriodSafeguardsTest extends TestCase
         $this->assertSame($closed->snapshot_hash, $f->periods->close($two, null)->snapshot_hash);
         $this->assertDatabaseCount('publisher_statements', 2);
         $this->assertSame(14000, (int) PublisherStatement::withoutGlobalScopes()->outstandingBalances()->sum('balance_due_minor'));
-        $this->assertDatabaseHas('publisher_statements', ['financial_period_id' => $two->id, 'opening_balance_minor' => 7000, 'balance_due_minor' => 14000]);
+        foreach ([$f->periodOne, $two] as $month) {
+            $this->assertDatabaseHas('publisher_statements', ['financial_period_id' => $month->id, 'opening_balance_minor' => 0,
+                'carry_forward_minor' => 0, 'balance_due_minor' => 7000, 'status' => 'BELOW_THRESHOLD']);
+            $summary = app(\App\Services\Reporting\MonthlyPayoutSummaryService::class)->summary($month->period_key);
+            $this->assertSame(7000, $summary['totals']->sole()['remaining_minor']);
+            $this->assertSame(0, $summary['totals']->sole()['ready_minor']);
+        }
         $this->assertFalse($placeholder->fresh()->isClosed());
     }
 

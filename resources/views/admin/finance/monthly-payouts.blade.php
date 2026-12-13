@@ -10,7 +10,7 @@
 
 <section class="hero">
     <div>
-        <p class="eyebrow">What to pay each publisher</p>
+        <p class="eyebrow">Monthly publisher statements</p>
         <h2>{{ $monthLabel($summary['month']) }}</h2>
         <p>Gross, publisher net and Horus commission for {{ $summary['from'] }} to {{ $summary['to'] }} only. These are the same figures each publisher sees in Reports &amp; earnings.</p>
     </div>
@@ -47,7 +47,8 @@
             <article><p class="eyebrow">Referral commissions · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['affiliate_minor']) }}</strong><span class="muted">Paid from the Horus share and included in statement credits</span></article>
             <article><p class="eyebrow">Statement credits · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['credited_minor']) }}</strong><span class="muted">Adjusted ads + referrals for this month</span></article>
             <article><p class="eyebrow">Ready for payout · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['ready_minor']) }}</strong><span class="muted">Eligible balances after existing reservations</span></article>
-            <article><p class="eyebrow">Statement balances · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['remaining_minor']) }}</strong><span class="muted">Includes carry, less payments. Check threshold and invoice status before paying.</span></article>
+            <article><p class="eyebrow">Recorded settlements · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['paid_minor']) }}</strong><span class="muted">Payments applied to this month, regardless of payment date</span></article>
+            <article><p class="eyebrow">Month balance · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['remaining_minor']) }}</strong><span class="muted">This month’s credits less recorded settlements. Check external payments before paying.</span></article>
             <article><p class="eyebrow">Horus after referrals · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['horus_after_affiliates_minor']) }}</strong><span class="muted">Provisional until close</span></article>
             <article><p class="eyebrow">Other deductions · {{ $total['currency'] }}</p><strong class="metric">{{ $money($total['other_minor']) }}</strong><span class="muted">Partners, invalid traffic and adjustments</span></article>
         @endforeach
@@ -94,9 +95,12 @@
                             @if($row['statement'])
                                 <x-status-badge :status="$row['statement']['status']" />
                                 @if(! $row['statement']['matches_ledger'])<span class="table-note field-error">Statement month earnings {{ $money($row['statement']['month_earnings_minor']) }} ≠ ledger</span>@endif
-                                @if($row['statement']['carried_in_minor'] !== 0)<span class="table-note">+ {{ $money($row['statement']['carried_in_minor']) }} carried in from earlier months</span>@endif
+                                @if(auth()->user()->hasPermission('finance.publisher.view'))
+                                    <a class="table-note text-link" href="{{ route('admin.finance.statements.show', $row['statement']['id']) }}">View {{ $summary['month'] }} statement</a>
+                                @endif
                                 <strong class="table-note">Ready for payout {{ $money($row['ready_minor']) }}</strong>
-                                <span class="table-note">Balance due {{ $money($row['statement']['balance_due_minor']) }} · paid {{ $money($row['statement']['paid_minor']) }}</span>
+                                <span class="table-note">Month balance {{ $money($row['remaining_minor']) }}</span>
+                                <span class="table-note">{{ $row['paid_minor'] > 0 ? 'Recorded settlements '.$money($row['paid_minor']) : ($row['remaining_minor'] > 0 ? 'No settlement recorded. Check payment history.' : 'No payment due.') }}</span>
                             @else
                                 <span class="muted">Not generated yet</span>
                             @endif
@@ -122,7 +126,7 @@
                 </tfoot>
             </table>
         </div>
-        <p class="report-footnote muted">Gross = publisher net + Horus commission + other (demand-partner deductions, invalid traffic, adjustments and MCM partner shares). “Carried in from earlier months” are unpaid balances that were below the payment threshold; they belong to their own months and are shown only beside the statement, never added to this month's figures.</p>
+        <p class="report-footnote muted">Gross = publisher net + Horus commission + other (demand-partner deductions, invalid traffic, adjustments and MCM partner shares). Each statement covers one month. A missing settlement in Horus does not prove that a publisher has not been paid elsewhere.</p>
     </article>
 @endif
 @endsection

@@ -61,13 +61,13 @@
 <section class="workspace-section">
     <div class="workspace-heading"><div><h2>{{ __('Your statement and payouts') }}</h2></div><span class="pill">{{ $primary['readiness']['label'] }}</span></div>
     <div class="report-metrics">
-        <article><p class="eyebrow">{{ __('Outstanding across statements') }}</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['outstanding_balance_minor']) }}</strong><span class="muted">{{ __('Includes unpaid earlier months; carried balances counted once') }}</span></article>
-        <article><p class="eyebrow">{{ __('Latest statement balance') }}</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['statement_balance_due_minor']) }}</strong><span class="muted">{{ $primary['last_finalized_period'] ?: 'No finalized statement yet' }} · includes carry-forward</span>@if($primary['latest_statement_id'])<a class="section-anchor" href="{{ route('publisher.finance.statements.show', $primary['latest_statement_id']) }}">{{ __('View statement →') }}</a>@endif</article>
+        <article><p class="eyebrow">{{ __('Outstanding across statements') }}</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['outstanding_balance_minor']) }}</strong><span class="muted">{{ __('All monthly balances less recorded payments') }}</span></article>
+        <article><p class="eyebrow">{{ __('Latest statement balance') }}</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['statement_balance_due_minor']) }}</strong><span class="muted">{{ $primary['last_finalized_period'] ?: 'No finalized statement yet' }}</span>@if($primary['latest_statement_id'])<a class="section-anchor" href="{{ route('publisher.finance.statements.show', $primary['latest_statement_id']) }}">{{ __('View statement →') }}</a>@endif</article>
         <article><p class="eyebrow">{{ __('Pending payout') }}</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['pending_payout_minor']) }}</strong><span class="muted">{{ __('Includes scheduled and held amounts') }}</span></article>
         <article><p class="eyebrow">{{ __('Paid to date') }}</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['paid_minor']) }}</strong><span class="muted">{{ __('Settled payments across all periods') }}</span></article>
         <article><p class="eyebrow">{{ __('Payment threshold') }}</p><strong class="metric">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['payment_threshold_minor']) }}</strong><span class="muted">{{ __('Subject to invoice and Finance review') }}</span></article>
     </div>
-    <p class="muted">{{ __('Reports show ad performance. Monthly statements add adjustments, referral earnings and carry-forward. Your invoice is reviewed before payout, and money is marked paid only once it is sent.') }}</p>
+    <p class="muted">{{ __('Each statement covers one month. It shows that month’s ad earnings, referral commissions and recorded payments.') }}</p>
 </section>
 
 <section class="split-grid">
@@ -81,7 +81,7 @@
         <div class="workspace-heading"><div><h2>{{ __('Statement details') }}</h2></div><a class="section-anchor" href="{{ route('publisher.finance.statements.index') }}">{{ __('Statements →') }}</a></div>
         <div class="summary-grid">
             <div><strong>{{ __('Payment threshold') }}</strong><span class="money">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['payment_threshold_minor']) }}</span></div>
-            <div><strong>{{ __('Carry-forward') }}</strong><span class="money">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['carry_forward_minor']) }}</span></div>
+            <div><strong>{{ __('Ad earnings for this statement') }}</strong><span class="money">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['statement_earnings_minor']) }}</span></div>
             <div><strong>{{ __('Affiliate earnings') }}</strong><span class="money">{{ $canonicalCurrency }} {{ \App\Support\Money::formatMinor((int) $primary['affiliate_earnings_minor']) }}</span></div>
             <div><strong>{{ __('Last finalized period') }}</strong><span>{{ $primary['last_finalized_period'] ?: 'No finalized statement yet' }}</span></div>
         </div>

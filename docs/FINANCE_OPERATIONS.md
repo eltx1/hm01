@@ -117,9 +117,11 @@ rows prevents later automatic closes in that scope. `--dry-run` only reports
 readiness. Neither option overrides financial gates or records payments.
 
 Previous-month net publisher earnings remain visible while awaiting close.
-Outstanding totals include older unpaid statements. Only below-threshold
-balances roll forward; payable and partially paid debts stay on their original
-statement. Settlements preserve both publishing and affiliate earnings, and
+Every month starts at zero. Earnings and referral commissions remain on their
+original statement, including amounts below the contractual threshold. Only
+settlements against that statement reduce its balance. All-month totals sum
+each finalized balance once, separately per currency. Check external records
+before paying when Horus has no settlement on file. Settlements preserve both publishing and affiliate earnings, and
 partial payment does not reapply the threshold to the smaller remainder.
 
 ## Reconciliation and correction
@@ -246,9 +248,8 @@ and the page has a CSV download.
   a month never includes another month's days. The facts and ownership boundary
   match the publisher's own Reports & earnings page (completed imports only;
   estimates included and flagged; video included and shown).
-- Statement balances are shown beside the month and never added to it: unpaid
-  below-threshold amounts carried in from earlier months are labelled, and
-  statements that no longer match the ledger are flagged before paying.
+- Statements show ad earnings, referral credits, recorded payments and the
+  remaining balance for the selected month. The page flags ledger mismatches.
 - Each row shows the publisher's payment-details status and method.
 
 Code: `app/Services/Reporting/MonthlyPayoutSummaryService.php`,

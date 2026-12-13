@@ -20,8 +20,7 @@ use Illuminate\Support\Facades\DB;
  * report date, so a month never includes another month's days. The same facts
  * and filters as the publisher's own "Reports & earnings" page are used
  * (completed imports, estimates included and flagged), so both screens agree.
- * Statement balances are shown beside the ledger, never added into it: a
- * statement can also carry unpaid below-threshold balances from earlier months.
+ * Only settlements recorded against this month's statement reduce its balance.
  */
 final class MonthlyPayoutSummaryService
 {
@@ -83,7 +82,8 @@ final class MonthlyPayoutSummaryService
                 'currency' => $currency,
                 'gross_minor' => $gross,
                 'affiliate_minor' => (int) ($statement?->affiliate_earnings_minor ?? 0),
-                'credited_minor' => $statement ? (int) $statement->publisher_earnings_minor + (int) $statement->affiliate_earnings_minor : 0,
+                'credited_minor' => $statement?->monthlyCredits() ?? 0,
+                'paid_minor' => (int) ($statement?->paid_minor ?? 0),
                 'remaining_minor' => (int) ($statement?->balance_due_minor ?? 0),
                 'ready_minor' => $statement && $finance->isEligible($statement) ? $finance->unreservedBalance($statement) : 0,
                 'publisher_minor' => $earnings,
@@ -96,12 +96,12 @@ final class MonthlyPayoutSummaryService
                 'final' => $fact !== null && (int) $fact->estimated_rows === 0,
                 'statement' => $statement ? [
                     'status' => $statement->status->value,
-                    'carried_in_minor' => (int) $statement->opening_balance_minor,
+                    'id' => $statement->id,
                     'month_earnings_minor' => (int) $statement->publisher_earnings_minor,
                     'affiliate_minor' => (int) $statement->affiliate_earnings_minor,
                     'balance_due_minor' => (int) $statement->balance_due_minor,
                     'paid_minor' => (int) $statement->paid_minor,
-                    'matches_ledger' => (int) $statement->publisher_earnings_minor === max(0, $earnings
+                    'matches_ledger' => $statement->isMonthlyBalance() && (int) $statement->publisher_earnings_minor === max(0, $earnings
                         + (int) collect($statement->line_items)->where('source', 'ADJUSTMENT')->sum('publisher_earnings_minor')),
                 ] : null,
                 'payment_details' => $profile ? $profile->verification_status->value : 'MISSING',
@@ -115,6 +115,7 @@ final class MonthlyPayoutSummaryService
             'affiliate_minor' => (int) $group->sum('affiliate_minor'),
             'credited_minor' => (int) $group->sum('credited_minor'),
             'remaining_minor' => (int) $group->sum('remaining_minor'),
+            'paid_minor' => (int) $group->sum('paid_minor'),
             'ready_minor' => (int) $group->sum('ready_minor'),
             'horus_after_affiliates_minor' => (int) ($periodTotals->get($currency)['horus_earnings_minor'] ?? $group->sum('horus_minor'))
                 - (int) $group->sum('affiliate_minor'),

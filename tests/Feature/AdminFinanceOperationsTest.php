@@ -95,16 +95,16 @@ class AdminFinanceOperationsTest extends TestCase
         $historicalCarry = $this->statement($publisher, 'OPS-USD-CARRY', 'USD', 5000, 10000, PublisherStatementStatus::BelowThreshold, PublisherInvoiceStatus::NotRequired);
 
         $overview = app(AdminFinanceService::class)->overview();
-        $this->assertSame(12345, $overview['currency_totals']['USD']['outstanding_liability_minor']);
+        $this->assertSame(17345, $overview['currency_totals']['USD']['outstanding_liability_minor']);
         $this->assertSame(6789, $overview['currency_totals']['EUR']['outstanding_liability_minor']);
         $this->assertSame(12345, $overview['currency_totals']['USD']['ready_for_payout_minor']);
         $this->assertSame(6789, $overview['currency_totals']['EUR']['ready_for_payout_minor']);
-        $this->assertSame(0, $overview['currency_totals']['USD']['below_threshold_minor']);
+        $this->assertSame(5000, $overview['currency_totals']['USD']['below_threshold_minor']);
         $reporting = app(UnifiedReportService::class)->adminSummary(currency: 'USD');
         $this->assertSame('USD', $reporting['currency']);
-        $this->assertSame(12345, $reporting['outstanding_publisher_payments_minor']);
+        $this->assertSame(17345, $reporting['outstanding_publisher_payments_minor']);
         $publisherReporting = app(UnifiedReportService::class)->publisherSummary($publisher, currency: 'USD');
-        $this->assertSame(12345, $publisherReporting['payment_balance_minor']);
+        $this->assertSame(17345, $publisherReporting['payment_balance_minor']);
 
         $admin = $this->actingAs($creator)->withSession(['two_factor_passed_at' => now()->timestamp]);
         $admin->get(route('admin.finance.overview'))->assertOk()->assertSee('USD')->assertSee('123.45')->assertSee('EUR')->assertSee('67.89');
@@ -120,7 +120,7 @@ class AdminFinanceOperationsTest extends TestCase
 
         $this->actingAs($publisherUser)->get(route('admin.finance.overview'))->assertForbidden();
         $this->assertSame($site->publisher_id, $publisher->id);
-        $this->assertSame(5000, $historicalCarry->carry_forward_minor);
+        $this->assertSame(5000, $historicalCarry->balance_due_minor);
     }
 
     public function test_statement_eligibility_enforces_threshold_invoice_profile_and_currency(): void
@@ -143,7 +143,7 @@ class AdminFinanceOperationsTest extends TestCase
     {
         [$creator, $approver, , $publisher, $publisherUser] = $this->context();
         $this->verifiedProfile($publisher, $publisherUser, $approver, 'USD');
-        $statement = $this->statement($publisher, 'OPS-PAYOUT', 'USD', 20000, 1000, PublisherStatementStatus::Payable, PublisherInvoiceStatus::NotRequired, 2000);
+        $statement = $this->statement($publisher, 'OPS-PAYOUT', 'USD', 20000, 1000, PublisherStatementStatus::Payable, PublisherInvoiceStatus::NotRequired);
         $payments = app(PublisherPaymentService::class);
 
         $payment = $payments->create($statement, 10000, ['idempotency_key' => 'payout-idempotency-1'], $creator);
@@ -463,7 +463,7 @@ class AdminFinanceOperationsTest extends TestCase
         $this->assertStringContainsString('FINALIZED|ELIGIBLE', $json);
     }
 
-    public function test_unpaid_earlier_statements_are_included_but_old_carried_balances_are_not_counted_twice(): void
+    public function test_all_unsettled_months_remain_visible_once_including_small_balances(): void
     {
         [$admin, $reviewer, , $publisher, $user] = $this->context();
         $this->verifiedProfile($publisher, $user, $reviewer, 'USD');
@@ -471,13 +471,13 @@ class AdminFinanceOperationsTest extends TestCase
         $this->statement($publisher, 'OLDER-UNPAID-FINANCE', 'USD', 5000, 1000, PublisherStatementStatus::Payable, PublisherInvoiceStatus::NotRequired);
         $this->statement($publisher, 'OLDER-CARRIED-FINANCE', 'USD', 300, 1000, PublisherStatementStatus::BelowThreshold, PublisherInvoiceStatus::NotRequired);
         $totals = app(AdminFinanceService::class)->overview()['currency_totals']['USD'];
-        $this->assertSame(14000, $totals['outstanding_liability_minor']);
+        $this->assertSame(14300, $totals['outstanding_liability_minor']);
         $this->assertSame(14000, $totals['ready_for_payout_minor']);
-        $this->assertSame(0, $totals['below_threshold_minor']);
+        $this->assertSame(300, $totals['below_threshold_minor']);
         $overview = app(\App\Services\Reporting\PublisherFinanceService::class)->overview($publisher)['currencies']->firstWhere('currency', 'USD');
-        $this->assertSame(14000, $overview['outstanding_balance_minor']);
+        $this->assertSame(14300, $overview['outstanding_balance_minor']);
         $this->assertSame(14000, $overview['current_payable_minor']);
-        $this->assertSame(14000, app(UnifiedReportService::class)->publisherSummary($publisher, currency: 'USD')['payment_balance_minor']);
+        $this->assertSame(14300, app(UnifiedReportService::class)->publisherSummary($publisher, currency: 'USD')['payment_balance_minor']);
     }
 
     public function test_partial_payment_preserves_affiliate_income_and_never_rolls_payable_debt_into_next_month(): void
@@ -508,7 +508,90 @@ class AdminFinanceOperationsTest extends TestCase
         $this->assertSame(PublisherStatementStatus::Paid, $statement->fresh()->status);
     }
 
-    public function test_newer_draft_does_not_hide_an_existing_carried_balance(): void
+    public function test_separating_historical_balances_preserves_the_original_evidence_and_total_for_each_publisher(): void
+    {
+        [$admin, , , $publisher, $user, , $other] = $this->context();
+        // Historical chain from oldest to newest: small, zero activity, payable.
+        $recent = $this->statement($publisher, 'LATEST-MONTH', 'USD', 13500, 10000, PublisherStatementStatus::PendingInvoice, PublisherInvoiceStatus::Required, 3000);
+        $recent->update(['publisher_earnings_minor' => 10000, 'affiliate_earnings_minor' => 500]);
+        $zero = $this->statement($publisher, 'NO-ACTIVITY', 'USD', 3000, 10000, PublisherStatementStatus::BelowThreshold, PublisherInvoiceStatus::NotRequired, 3000);
+        $old = $this->statement($publisher, 'SMALL-MONTH', 'USD', 3000, 10000, PublisherStatementStatus::BelowThreshold, PublisherInvoiceStatus::NotRequired);
+        $old->update(['carry_forward_minor' => 3000]);
+        $zero->update(['carry_forward_minor' => 3000]);
+        $small = $this->statement($other, 'SMALL-ONLY', 'USD', 51, 10000, PublisherStatementStatus::BelowThreshold, PublisherInvoiceStatus::NotRequired);
+        $small->update(['carry_forward_minor' => 51]);
+        $foreign = $this->statement($publisher, 'UNCHANGED-EUR', 'EUR', 8000, 1000, PublisherStatementStatus::Payable, PublisherInvoiceStatus::NotRequired);
+        $before = $foreign->fresh()->getAttributes();
+        $migration = require database_path('migrations/2026_12_14_000100_separate_monthly_statement_balances.php');
+        $migration->up();
+        $migration->up();
+
+        foreach ([[$old, 3000], [$zero, 0], [$recent, 10500], [$small, 51]] as [$record, $amount]) {
+            $after = $record->fresh();
+            $this->assertSame($amount, (int) $after->balance_due_minor);
+            $this->assertSame(0, (int) $after->opening_balance_minor);
+            $this->assertSame(0, (int) $after->carry_forward_minor);
+            $this->assertSame(0, (int) $after->paid_minor);
+            $this->assertTrue($after->isMonthlyBalance());
+            $this->assertSame($record->snapshot_hash, $after->snapshot_hash);
+            $this->assertSame($record->snapshot, $after->snapshot);
+        }
+        $this->assertSame(PublisherStatementStatus::Finalized, $zero->fresh()->status);
+        $this->assertSame(PublisherStatementStatus::BelowThreshold, $old->fresh()->status);
+        $this->assertSame(PublisherStatementStatus::PendingInvoice, $recent->fresh()->status);
+        $this->assertSame($before, $foreign->fresh()->getAttributes());
+        $this->assertSame(4, AuditLog::where('event', 'finance.statement.month_isolated')->count());
+        $this->assertDatabaseCount('publisher_payments', 0);
+        $this->assertDatabaseCount('publisher_payment_settlements', 0);
+        $this->assertSame(13500, app(UnifiedReportService::class)->publisherSummary($publisher, currency: 'USD')['payment_balance_minor']);
+        $this->assertSame(13551, app(AdminFinanceService::class)->overview()['currency_totals']['USD']['outstanding_liability_minor']);
+        $month = $recent->period->period_key;
+        $adminSession = $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $adminSession->get(route('admin.finance.monthly-payouts', ['month' => $month]))
+            ->assertOk()->assertSee('105.00')->assertDontSee('135.00')->assertSee('No settlement recorded')->assertDontSee('carried in');
+        $csv = $this->get(route('admin.finance.monthly-payouts.csv', ['month' => $month]))->assertOk()->streamedContent();
+        $this->assertStringContainsString('105.00', $csv);
+        $this->assertStringNotContainsString('135.00', $csv);
+        $this->assertStringNotContainsString('Carried in', $csv);
+        $this->actingAs($user)->get(route('publisher.finance.statements.show', $recent))->assertOk()
+            ->assertSee('USD 105.00')->assertDontSee('USD 135.00')->assertDontSee('Carry-forward')->assertDontSee('Opening balance');
+    }
+
+    public function test_month_separation_aborts_on_unmatched_openings_invoices_and_prior_payments(): void
+    {
+        [$admin, , , $publisher] = $this->context();
+        $newer = $this->statement($publisher, 'NEWER', 'USD', 12500, 10000, PublisherStatementStatus::PendingInvoice, PublisherInvoiceStatus::Required, 2500);
+        $older = $this->statement($publisher, 'OLDER', 'USD', 2500, 10000, PublisherStatementStatus::BelowThreshold, PublisherInvoiceStatus::NotRequired);
+        $older->update(['carry_forward_minor' => 2500]);
+        $migration = require database_path('migrations/2026_12_14_000100_separate_monthly_statement_balances.php');
+        foreach (['unmatched', 'invoiced', 'paid', 'reserved'] as $scenario) {
+            $newer->update([
+                'opening_balance_minor' => $scenario === 'unmatched' ? 2501 : 2500,
+                'publisher_invoice_number' => $scenario === 'invoiced' ? 'ALREADY-ISSUED' : null,
+                'paid_minor' => $scenario === 'paid' ? 500 : 0,
+            ]);
+            if ($scenario === 'reserved') {
+                PublisherPayment::withoutGlobalScopes()->create([
+                    'publisher_statement_id' => $newer->id, 'publisher_id' => $publisher->id,
+                    'organization_id' => $publisher->organization_id, 'payment_number' => 'PENDING-PAYOUT',
+                    'amount_minor' => 500, 'currency' => 'USD', 'created_by' => $admin->id, 'status' => 'PENDING',
+                ]);
+            }
+            $before = $newer->fresh()->getAttributes();
+            try {
+                $migration->up();
+                $this->fail('Inconsistent balances or existing payment evidence must stop correction.');
+            } catch (\RuntimeException $exception) {
+                $this->assertMatchesRegularExpression('/preceding statement|manual reconciliation/', $exception->getMessage());
+            }
+            $this->assertSame($before, $newer->fresh()->getAttributes());
+            $this->assertSame(2500, (int) $older->fresh()->carry_forward_minor);
+            $this->assertFalse($newer->fresh()->hasPayableBalance());
+            $this->assertSame(0, AuditLog::where('event', 'finance.statement.month_isolated')->count());
+        }
+    }
+
+    public function test_newer_draft_does_not_hide_an_existing_small_balance(): void
     {
         [, , , $publisher] = $this->context();
         $draft = $this->statement($publisher, 'NEW-DRAFT', 'USD', 0, 1000, PublisherStatementStatus::Draft, PublisherInvoiceStatus::NotRequired);
@@ -610,7 +693,7 @@ class AdminFinanceOperationsTest extends TestCase
             'opening_balance_minor' => $opening,
             'publisher_earnings_minor' => $balance - $opening,
             'balance_due_minor' => $balance,
-            'carry_forward_minor' => $status === PublisherStatementStatus::BelowThreshold ? $balance : 0,
+            'carry_forward_minor' => 0,
             'payment_threshold_minor' => $threshold,
             'line_items' => [],
             'snapshot' => ['test' => $number],

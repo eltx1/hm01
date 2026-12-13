@@ -81,7 +81,7 @@ final class UnifiedReportService
             'revenue_by_website' => $this->group($rows->reject(fn ($row) => $row->dimension?->mobile_app_id), fn ($row) => $row->dimension?->site_id ?? 'unassigned', fn ($row) => $row->dimension?->site?->display_name ?? 'Unassigned'),
             'revenue_by_source' => $this->group($rows, fn ($row) => $row->connection?->source?->name ?? 'Unknown'),
             'revenue_by_campaign' => $this->group($rows, fn ($row) => $row->dimension?->campaign_id ?? 'none', fn ($row) => $row->dimension?->campaign?->name ?? 'Non-campaign'),
-            'outstanding_publisher_payments_minor' => (int) $this->latestPublisherStatements($currency)->sum('balance_due_minor'),
+            'outstanding_publisher_payments_minor' => (int) $this->outstandingPublisherStatements($currency)->sum('balance_due_minor'),
             'advertiser_balances_minor' => (int) AdvertiserInvoice::withoutGlobalScopes()
                 ->where('currency', $currency)->sum('balance_due_minor'),
             'unpaid_publisher_payments' => PublisherPayment::withoutGlobalScopes()
@@ -120,7 +120,7 @@ final class UnifiedReportService
             'apps' => $this->publisherGroup($rows->filter(fn ($row) => $row->dimension?->mobile_app_id), fn ($row) => $row->dimension->mobileApp?->name ?? 'Mobile app'),
             'websites' => $this->publisherGroup($rows->reject(fn ($row) => $row->dimension?->mobile_app_id), fn ($row) => $row->dimension?->site?->display_name ?? 'Unassigned'),
             'placements' => $this->publisherGroup($rows, fn ($row) => $row->dimension?->placement?->name ?? 'Unassigned'),
-            'payment_balance_minor' => (int) $this->latestPublisherStatements($currency, $publisher->id)->sum('balance_due_minor'),
+            'payment_balance_minor' => (int) $this->outstandingPublisherStatements($currency, $publisher->id)->sum('balance_due_minor'),
             'statements' => PublisherStatement::withoutGlobalScopes()
                 ->where('publisher_id', $publisher->id)->with('period')->latest()->limit(24)->get(),
         ];
@@ -246,7 +246,7 @@ final class UnifiedReportService
             ->when($currency, fn (Builder $query) => $query->where('currency', strtoupper($currency)));
     }
 
-    private function latestPublisherStatements(string $currency, ?string $publisherId = null): Collection
+    private function outstandingPublisherStatements(string $currency, ?string $publisherId = null): Collection
     {
         return PublisherStatement::withoutGlobalScopes()
             ->outstandingBalances()

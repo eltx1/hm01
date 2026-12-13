@@ -499,7 +499,7 @@ class PublisherFinanceExperienceTest extends TestCase
         $this->assertSame('NO_BALANCE_DUE', $usd['readiness']['code']);
     }
 
-    public function test_previous_statement_is_selected_by_financial_month_and_older_invoice_actions_remain_visible(): void
+    public function test_a_new_month_starts_at_zero_and_older_invoice_actions_remain_visible(): void
     {
         [$admin, $publisher, $user] = $this->context();
         $latest = $this->statement($publisher, 'HM-LATEST-MONTH', 4000, 10000, PublisherInvoiceStatus::NotRequired);
@@ -511,7 +511,7 @@ class PublisherFinanceExperienceTest extends TestCase
         $older = $latest->replicate();
         $older->fill([
             'financial_period_id' => $olderPeriod->id, 'statement_number' => 'HM-OLDER-LATE-IMPORT',
-            'carry_forward_minor' => 9000,
+            'publisher_earnings_minor' => 12000,
             'balance_due_minor' => 12000, 'publisher_invoice_status' => 'REQUIRED', 'status' => 'PENDING_INVOICE',
         ])->save();
         // fillable excludes timestamps: explicitly emulate a backfilled historical statement.
@@ -521,7 +521,9 @@ class PublisherFinanceExperienceTest extends TestCase
             'starts_on' => now()->startOfMonth(), 'ends_on' => now()->endOfMonth(), 'status' => 'CLOSING',
         ]);
         $generated = app(\App\Services\Reporting\PublisherStatementService::class)->generate($currentPeriod, $publisher, $admin);
-        $this->assertSame(4000, (int) $generated->opening_balance_minor);
+        $this->assertSame(0, (int) $generated->opening_balance_minor);
+        $this->assertSame(0, (int) $generated->balance_due_minor);
+        $this->assertSame(4000, (int) $latest->fresh()->balance_due_minor);
         $actions = collect(app(PublisherFinanceService::class)->overview($publisher)['actions']);
         $this->assertTrue($actions->contains(fn ($action) => ($action['href'] ?? '') === route('publisher.finance.statements.show', $older->id).'#publisher-invoice'));
         $this->actingAs($user)->get(route('publisher.finance.overview'))->assertOk()
@@ -581,9 +583,9 @@ class PublisherFinanceExperienceTest extends TestCase
             'organization_id' => $publisher->organization_id, 'publisher_id' => $publisher->id,
             'financial_period_id' => $period->id, 'statement_number' => $number,
             'status' => $balance >= $threshold ? 'PAYABLE' : 'BELOW_THRESHOLD', 'currency' => 'USD',
-            'opening_balance_minor' => 1000, 'deductions_minor' => 500,
-            'publisher_earnings_minor' => max(0, $balance - 1000), 'paid_minor' => 0,
-            'balance_due_minor' => $balance, 'carry_forward_minor' => $balance < $threshold ? $balance : 0,
+            'opening_balance_minor' => 0, 'deductions_minor' => 500,
+            'publisher_earnings_minor' => $balance, 'paid_minor' => 0,
+            'balance_due_minor' => $balance, 'carry_forward_minor' => 0,
             'payment_threshold_minor' => $threshold, 'line_items' => $lineItems,
             'snapshot' => [], 'snapshot_hash' => hash('sha256', $number), 'finalized_at' => now(),
             'publisher_invoice_status' => $invoiceStatus, 'publisher_invoice_path' => $invoicePath,

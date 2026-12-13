@@ -48,7 +48,7 @@ final class AdminFinanceService
                 'ready_for_payout_minor' => (int) $eligible->sum(fn (PublisherStatement $statement): int => $this->unreservedBalance($statement)),
                 'below_threshold_minor' => (int) $currencyStatements
                     ->whereIn('status', [PublisherStatementStatus::BelowThreshold, PublisherStatementStatus::CarriedForward])
-                    ->sum('carry_forward_minor'),
+                    ->sum('balance_due_minor'),
                 'awaiting_invoice_minor' => (int) $currencyStatements
                     ->whereIn('publisher_invoice_status', [PublisherInvoiceStatus::Required, PublisherInvoiceStatus::Rejected])
                     ->sum('balance_due_minor'),
