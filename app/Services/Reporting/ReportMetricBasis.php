@@ -22,9 +22,14 @@ final class ReportMetricBasis
         }
         if (! $this->siteGam($row)) return false;
 
+        return $this->missingAdExchangeScope($row, 'gam_report_site');
+    }
+
+    private function missingAdExchangeScope(mixed $row, string $target): bool
+    {
         $external = data_get($row, 'dimension.external_dimensions', []);
         if (data_get($external, 'gam_report_basis') !== SiteGamReportMetrics::BASIS) return true;
-        foreach (['gam_report_site', 'gam_ad_unit_id', 'gam_report_scope'] as $field) {
+        foreach ([$target, 'gam_ad_unit_id', 'gam_report_scope'] as $field) {
             $value = data_get($external, $field);
             if (! is_string($value) || trim($value) === '' || str_contains($value, "\0")) return true;
         }
@@ -43,6 +48,46 @@ final class ReportMetricBasis
             ? $source->getRawOriginal('code') : data_get($source, 'code');
         if ($code instanceof BackedEnum) $code = $code->value;
         return in_array(data_get($row, 'connection.connection_type'), ['SITE_GAM_AD_UNIT', 'SITE_GAM_VIDEO_AD_UNIT'], true) || in_array($code, ['GAM_AD_UNIT', 'GAM_VIDEO_AD_UNIT'], true);
+    }
+
+    public function mobileGam(mixed $row): bool
+    {
+        // Pre-aggregated website queries never contain mobile app rows.
+        return data_get($row, 'metric_site_gam_rows') === null
+            && data_get($row, 'connection.connection_type') === 'MOBILE_APP_GAM';
+    }
+
+    /** Only combine verified AdX counts. Other demand sources have different denominators. */
+    public function dailyAdExchange(Collection $rows): array
+    {
+        $unavailable = ['ad_exchange_total_requests' => null, 'ad_exchange_fill_rate_bp' => null];
+        $requests = $impressions = 0;
+        $found = false;
+
+        foreach ($rows as $row) {
+            if ($this->siteGam($row)) {
+                if ($this->otherSource($row) || $this->rowIncomplete($row)) return $unavailable;
+            } elseif ($this->mobileGam($row)) {
+                if ($this->missingAdExchangeScope($row, 'gam_report_app')) return $unavailable;
+            } else {
+                continue;
+            }
+
+            $count = data_get($row, 'ad_requests');
+            $shown = data_get($row, 'impressions');
+            if ($count === null || $count < 0) return $unavailable;
+            $found = true;
+            $requests += (int) $count;
+            $impressions = $impressions !== null && $shown !== null && $shown >= 0
+                ? $impressions + (int) $shown : null;
+        }
+
+        // Stored fill_rate_bp measures responses served. Delivery uses actual impressions.
+        return [
+            'ad_exchange_total_requests' => $found ? $requests : null,
+            'ad_exchange_fill_rate_bp' => $requests > 0 && $impressions !== null
+                ? (int) round($impressions * 10000 / $requests) : null,
+        ];
     }
 
     public function otherSource(mixed $row): bool

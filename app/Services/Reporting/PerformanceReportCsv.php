@@ -19,7 +19,7 @@ final class PerformanceReportCsv
             foreach ($days as $day) {
                 fputcsv($stream, [$day[$publisher ? 'label' : 'date'],
                     ...array_map(fn ($key) => $day[$key] === null ? '' : match ($key) {
-                        'ctr_bp', 'viewability_bp' => number_format($day[$key] / 100, 2, '.', '').'%',
+                        'ctr_bp', 'viewability_bp', 'ad_exchange_fill_rate_bp' => number_format($day[$key] / 100, 2, '.', '').'%',
                         'ecpm_minor' => number_format($day[$key] / 100, 2, '.', ''),
                         default => $day[$key],
                     }, $metrics),

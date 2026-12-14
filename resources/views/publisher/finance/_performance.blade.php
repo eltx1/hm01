@@ -43,7 +43,7 @@
     </article>
     <section class="publisher-report-details" aria-labelledby="daily-report-heading">
         <div class="report-card-heading"><h3 id="daily-report-heading">{{ __('Daily breakdown') }}</h3></div>
-        <x-publisher-report-columns :metrics="$reportMetrics" />
+        <x-publisher-report-columns :daily="true" :metrics="$reportMetrics" />
         <x-report-performance-table :rows="$performance['days']->reverse()->values()" :metrics="$reportMetrics" :currency="$performance['currency']" :mobile-cards="true" caption="Daily publisher performance" />
     </section>
     <section class="publisher-report-details" aria-labelledby="website-report-heading">
@@ -55,7 +55,7 @@
     @endif
     @else
         <x-empty-state :title="$hasVideo ? 'No main reports for these dates' : 'No reports for these dates yet'" :description="$hasVideo ? 'Independent Video results appear below.' : 'Try another period.'" />
-        <x-publisher-report-columns :metrics="$reportMetrics" />
+        <x-publisher-report-columns :daily="true" :metrics="$reportMetrics" />
     @endif
     <x-video-performance :coverage="$performance['coverage']['video'] ?? []" :video="$performance['video']" :publisher="true" :from="$performance['from']" :to="$performance['to']" />
     @if($performance['updated_at'])

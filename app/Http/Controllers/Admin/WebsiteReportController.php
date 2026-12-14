@@ -9,6 +9,7 @@ use App\Models\Site;
 use App\Services\Reporting\AdFormatBreakdownCsv;
 use App\Services\Reporting\AdFormatBreakdownService;
 use App\Services\Reporting\AdminWebsitePerformanceService;
+use App\Services\Reporting\PerformanceMetrics;
 use App\Services\Reporting\PerformanceReportCsv;
 use App\Services\Reporting\SiteGamAdFormatSynchronizer;
 use Illuminate\View\View;
@@ -28,13 +29,15 @@ class WebsiteReportController extends Controller
 
         $totals = $reports->summaries($sites->getCollection(), $request->validated('from'), $request->validated('to'), includeEstimates: true);
 
+        $sources = ['has_site_ad_exchange' => $totals->contains('has_site_ad_exchange', true)];
+        $metrics = $request->selectedMetrics($sources);
+
         return view('admin.reporting.websites', [
             'sites' => $sites, 'search' => $search,
             'from' => $request->validated('from'), 'to' => $request->validated('to'),
-            'metrics' => $request->selectedMetrics([
-                'has_site_ad_exchange' => $totals->contains('has_site_ad_exchange', true),
-                'has_other_sources' => $totals->contains('has_other_sources', true),
-            ]), 'currency' => $reports->currency(),
+            'metrics' => $metrics, 'currency' => $reports->currency(),
+            // The directory's defaults must not suppress daily columns on the destination.
+            'detailMetrics' => $metrics === PerformanceMetrics::defaultColumns($sources) ? [] : $metrics,
             'totals' => $totals,
             'coverage' => app(\App\Services\Reporting\ReportCoverageService::class)->forPeriod($request->validated('from'), $request->validated('to'), $reports->currency(), siteIds: $sites->getCollection()->pluck('id')->all()),
         ]);
@@ -62,7 +65,7 @@ class WebsiteReportController extends Controller
             'site' => $site->load('publisher'), 'summary' => $summary, 'reportMetrics' => $metrics,
             // Same period and website, split by Google inventory format (read-only projection of the same ledger).
             'adFormats' => app(AdFormatBreakdownService::class)->summary(collect([$site]), $summary['from'], $summary['to'], publisherView: false),
-            'adFormatMetrics' => array_values(array_diff($metrics, ['unfilled_impressions'])),
+            'adFormatMetrics' => array_values(array_diff(PerformanceMetrics::sharedColumns($metrics), ['unfilled_impressions'])),
         ]);
     }
 

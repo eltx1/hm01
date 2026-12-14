@@ -22,9 +22,20 @@ final class PerformanceMetrics
         'unfilled_impressions' => 'Unfilled impressions',
     ];
 
+    // Detail-only metrics must never become summary cards or format columns.
+    public const DAILY_COLUMNS = [
+        'ad_exchange_total_requests' => 'Ad Exchange total requests',
+        'ad_exchange_fill_rate_bp' => 'Ad Exchange fill rate',
+    ];
+
     public const COUNTERS = [
         'active_view_viewable_impressions', 'active_view_measurable_impressions', 'unfilled_impressions',
     ];
+
+    public static function sharedColumns(array $metrics): array
+    {
+        return array_values(array_intersect($metrics, array_keys(self::COLUMNS)));
+    }
 
     /** Never estimate a missing counter, or average percentages across days/sites. */
     public function counters(Collection $rows): array
@@ -61,6 +72,7 @@ final class PerformanceMetrics
             'clicks' => $clicks,
             'metric_basis_incomplete' => $incomplete,
             'has_site_ad_exchange' => $rows->contains(fn ($row) => $basis->siteGam($row)),
+            'has_app_ad_exchange' => $rows->contains(fn ($row) => $basis->mobileGam($row)),
             'has_other_sources' => $rows->contains(fn ($row) => $basis->otherSource($row)),
             'ad_exchange_unmatched_requests' => $basis->adExchangeUnmatchedRequests($rows),
             'ctr_bp' => $impressions > 0 && $clicks !== null ? (int) round($clicks * 10000 / $impressions) : null,
@@ -92,7 +104,7 @@ final class PerformanceMetrics
         }
 
         return match ($metric) {
-            'ctr_bp', 'viewability_bp' => number_format($value / 100, 2).'%',
+            'ctr_bp', 'viewability_bp', 'ad_exchange_fill_rate_bp' => number_format($value / 100, 2).'%',
             'ecpm_minor' => \App\Support\Money::formatMinor((int) $value),
             default => number_format((int) $value),
         };
@@ -100,7 +112,7 @@ final class PerformanceMetrics
 
     public static function label(string $metric, array $context = []): string
     {
-        return self::COLUMNS[$metric].($metric === 'unfilled_impressions' && ($context['has_site_ad_exchange'] ?? false)
+        return (self::COLUMNS + self::DAILY_COLUMNS)[$metric].($metric === 'unfilled_impressions' && ($context['has_site_ad_exchange'] ?? false)
             ? ' (ad unit, all sites)' : '');
     }
 }

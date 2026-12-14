@@ -97,7 +97,63 @@ class AdExchangeUnmatchedRequestsTest extends TestCase
             $this->assertSame([20], $summary[$group]->pluck(self::METRIC)->all());
         }
         $this->assertSame([20, 0], $summary['daily_revenue']->pluck(self::METRIC)->all());
+        foreach ([$publisherSummary['days'], $website['days'], $summary['daily_revenue']] as $days) {
+            $this->assertSame([120, 0], $days->pluck('ad_exchange_total_requests')->all());
+            $this->assertSame([5833, null], $days->pluck('ad_exchange_fill_rate_bp')->all());
+        }
         $this->assertSame($before, DB::table('daily_reports')->orderBy('id')->get()->toJson());
+    }
+
+    public function test_daily_delivery_uses_weighted_verified_adx_counts_only_and_respects_publisher_scope(): void
+    {
+        $context = [$admin, $user, $publisher, $site, $connection] = $this->context();
+        $first = $this->import($context);
+        $second = $connection->replicate();
+        $second->connection_id = 'weighted';
+        $second->save();
+        $otherSite = $this->makeSiteFor($publisher, $user, ['primary_domain' => 'weighted.example']);
+        $this->import([$admin, $user, $publisher, $otherSite, $second], metrics: [
+            'ad_requests' => 80, 'matched_requests' => 80, 'impressions' => 20,
+        ]);
+        $this->import($context, self::TO, ['impressions' => 0, 'clicks' => 0]);
+        $other = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
+        $org = $this->makePublisherFor($other);
+        $third = $connection->replicate();
+        $third->connection_id = 'other-tenant';
+        $third->organization_id = $org->organization_id;
+        $third->save();
+        $this->import([$admin, $other, $org, $this->makeSiteFor($org, $other), $third]);
+        foreach ([$connection, $second, $third] as $source) $this->classify($source);
+
+        $this->actingAs($user);
+        $days = app(PublisherPerformanceService::class)->summary($publisher, self::FROM, self::TO)['days'];
+        $this->assertSame([200, 120], $days->pluck('ad_exchange_total_requests')->all());
+        $this->assertSame([4500, 0], $days->pluck('ad_exchange_fill_rate_bp')->all());
+        $params = ['from' => self::FROM, 'to' => self::TO, 'customize' => 1,
+            'metrics' => ['ad_exchange_fill_rate_bp', 'ad_exchange_total_requests']];
+        $this->get(route('publisher.reporting.index', $params))->assertOk()->assertSee('45.00%')->assertSee('0.00%')
+            ->assertViewHas('reportMetrics', array_keys(PerformanceMetrics::DAILY_COLUMNS));
+        $csv = $this->get(route('publisher.reporting.index', $params + ['export' => 'csv']))->assertOk()->streamedContent();
+        $this->assertStringContainsString(self::FROM.',200,45.00%,', $csv);
+        $this->assertStringContainsString(self::TO.',120,0.00%,', $csv);
+        $this->assertStringNotContainsString('Gross revenue', $csv);
+
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $this->assertSame(320, app(UnifiedReportService::class)->adminSummary(self::FROM, self::TO)['daily_revenue']->first()['ad_exchange_total_requests']);
+        $this->get(route('admin.reporting.websites.show', ['site' => $site] + $params))->assertOk()
+            ->assertSee('58.33%')->assertViewHas('adFormatMetrics', []);
+        $this->get(route('admin.reporting.websites.index', $params))->assertSessionHasErrors('metrics.0');
+
+        $basis = app(ReportMetricBasis::class);
+        $valid = $first->fresh()->load('connection.source', 'dimension')->toArray();
+        $unrelated = ['ad_requests' => 10000, 'impressions' => 10000];
+        $this->assertSame(5833, $basis->dailyAdExchange(collect([$valid, $unrelated]))['ad_exchange_fill_rate_bp']);
+        $this->assertNull($basis->dailyAdExchange(collect([$unrelated]))['ad_exchange_total_requests']);
+        foreach (['ad_requests' => null, 'dimension' => null] as $key => $value) {
+            $this->assertSame(array_fill_keys(array_keys(PerformanceMetrics::DAILY_COLUMNS), null),
+                $basis->dailyAdExchange(collect([$valid, [$key => $value] + $valid])));
+        }
+        $this->assertNull($basis->dailyAdExchange(collect([['impressions' => null] + $valid]))['ad_exchange_fill_rate_bp']);
     }
 
     public function test_inconsistent_day_cannot_be_hidden_by_positive_other_days_or_clamped_to_zero(): void
@@ -239,6 +295,7 @@ class AdExchangeUnmatchedRequestsTest extends TestCase
     private function assertDefaultCards(TestResponse $response, string $class, string $unavailable): void
     {
         $cards = explode('</section>', explode('<section class="'.$class.'"', $response->getContent())[1])[0];
+        foreach (PerformanceMetrics::DAILY_COLUMNS as $label) $this->assertStringNotContainsString($label, $cards);
         $this->assertStringContainsString(self::UNIT_UNFILLED_LABEL, $cards);
         $this->assertStringContainsString('Ad Exchange unmatched requests', $cards);
         $this->assertMatchesRegularExpression('/'.preg_quote(self::UNIT_UNFILLED_LABEL, '/').'<\/(?:h3|p)>\s*<strong>'.preg_quote($unavailable, '/').'\s*<\/strong>/', $cards);
@@ -248,6 +305,9 @@ class AdExchangeUnmatchedRequestsTest extends TestCase
     {
         $csv = $this->get(route($route, $params + ['export' => 'csv']))->assertOk()->streamedContent();
         $lines = array_map('str_getcsv', explode("\n", trim($csv)));
+        $this->assertSame(['Ad Exchange total requests', 'Ad Exchange fill rate'], array_slice($lines[0], 8, 2));
+        $this->assertSame(['120', '58.33%'], array_slice($lines[1], 8, 2));
+        $this->assertSame(['100', '70.00%'], array_slice($lines[2], 8, 2));
         $this->assertContains(self::UNIT_UNFILLED_LABEL, $lines[0]);
         $this->assertContains('Ad Exchange unmatched requests', $lines[0]);
         $column = array_search(self::UNIT_UNFILLED_LABEL, $lines[0], true);

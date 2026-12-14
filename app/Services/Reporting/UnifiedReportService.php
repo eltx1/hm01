@@ -67,7 +67,12 @@ final class UnifiedReportService
             'available' => $rows->isNotEmpty(),
             'updated_at' => $rows->max('updated_at'),
             'daily_revenue' => $rows->groupBy(fn ($row) => $row->report_date->toDateString())->sortKeys()
-                ->map(fn ($group, $date) => ['date' => $date, 'has_estimates' => $group->contains('finality', ReportFinality::Estimated), ...app(PerformanceMetrics::class)->summarize($group, 'gross_revenue_minor'), 'gross_revenue_minor' => (int) $group->sum('gross_revenue_minor')])->values(),
+                ->map(fn ($group, $date) => [
+                    'date' => $date, 'has_estimates' => $group->contains('finality', ReportFinality::Estimated),
+                    ...app(PerformanceMetrics::class)->summarize($group, 'gross_revenue_minor'),
+                    ...app(ReportMetricBasis::class)->dailyAdExchange($group),
+                    'gross_revenue_minor' => (int) $group->sum('gross_revenue_minor'),
+                ])->values(),
             'managed_impressions' => $performance['impressions'],
             'horus_gam_impressions' => app(ReportMetricBasis::class)->counter($horusGam, 'impressions'),
             'gross_revenue_minor' => (int) $rows->sum('gross_revenue_minor'),

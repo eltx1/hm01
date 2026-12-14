@@ -183,6 +183,8 @@ class MobileAppMonetizationTest extends TestCase
         $this->assertSame(10000, $fact->gross_revenue_minor); $this->assertSame(8000, $fact->publisher_earnings_minor);
         $this->assertSame($app->id, $fact->dimension->mobile_app_id); $this->assertNull($fact->dimension->site_id);
         $this->assertSame(95, $fact->impressions); $this->assertTrue($fact->settlement_eligible);
+        $this->actingAs($user)->get(route('publisher.reporting.index', ['from' => '2026-10-10', 'to' => '2026-10-10']))
+            ->assertOk()->assertSee('Ad Exchange total requests')->assertSee('79.17%');
         $this->assertContains('MOBILE_APP_RESOLVED_ID', $this->google->queries[0]['dimensions']);
         $this->assertSame('FLAT', $this->google->queries[0]['adUnitView']);
         $this->import($binding); $this->assertSame(1, DailyReport::withoutGlobalScopes()->count());
