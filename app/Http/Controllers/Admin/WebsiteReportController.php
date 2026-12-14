@@ -36,8 +36,9 @@ class WebsiteReportController extends Controller
             'sites' => $sites, 'search' => $search,
             'from' => $request->validated('from'), 'to' => $request->validated('to'),
             'metrics' => $metrics, 'currency' => $reports->currency(),
-            // The directory's defaults must not suppress daily columns on the destination.
-            'detailMetrics' => $metrics === PerformanceMetrics::defaultColumns($sources) ? [] : $metrics,
+            // Keep the directory selection in links and extend only the AdX defaults.
+            'detailMetrics' => $sources['has_site_ad_exchange'] && $metrics === PerformanceMetrics::defaultColumns($sources)
+                ? [...$metrics, ...array_keys(PerformanceMetrics::DAILY_COLUMNS)] : $metrics,
             'totals' => $totals,
             'coverage' => app(\App\Services\Reporting\ReportCoverageService::class)->forPeriod($request->validated('from'), $request->validated('to'), $reports->currency(), siteIds: $sites->getCollection()->pluck('id')->all()),
         ]);

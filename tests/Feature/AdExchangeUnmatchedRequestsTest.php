@@ -284,9 +284,16 @@ class AdExchangeUnmatchedRequestsTest extends TestCase
         $this->assertNull($totals[$site->id]['unfilled_impressions']);
         $this->assertSame(9, $totals[$otherSite->id]['unfilled_impressions']);
         $this->assertNull($totals[$otherSite->id][self::METRIC]);
+        $defaults = array_keys(PerformanceMetrics::COLUMNS);
+        $delivery = [...$defaults, ...array_keys(PerformanceMetrics::DAILY_COLUMNS)];
+        $response->assertSee(route('admin.reporting.websites.show', ['site' => $site] + $params + ['metrics' => $delivery]))
+            ->assertSee(route('admin.reporting.websites.show', ['site' => $otherSite] + $params + ['metrics' => $defaults]));
+        $this->get(route('admin.reporting.websites.show', ['site' => $site] + $params + ['metrics' => $delivery]))
+            ->assertOk()->assertViewHas('reportMetrics', $delivery)->assertSee('58.33%');
         $this->fixture('directory-mixed', $response);
         $selected = $this->get(route('admin.reporting.websites.index', $params + ['metrics' => [self::METRIC, 'unfilled_impressions']]))->assertOk();
         $this->assertSame([self::METRIC, 'unfilled_impressions'], $selected->viewData('metrics'));
+        $selected->assertViewHas('detailMetrics', [self::METRIC, 'unfilled_impressions']);
         $this->fixture('directory-mixed-selected', $selected);
         $selected = $this->get(route('admin.reporting.websites.index', $params + ['metrics' => ['impressions']]))->assertOk();
         $this->assertSame(['impressions'], $selected->viewData('metrics'));
