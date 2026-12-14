@@ -17,10 +17,11 @@ Route::middleware(['auth', 'active', 'admin.2fa', 'horus'])
         Route::post('/publisher-affiliates/assign', [AdminPublisherAffiliateController::class, 'assign'])
             ->middleware('permission:publishers.manage')
             ->name('admin.publisher-affiliates.assign');
-        Route::put('/publisher-affiliates/settings', [AdminPublisherAffiliateController::class, 'updateSettings'])
+        // Browser forms post directly. Previously opened forms and existing clients still use PUT.
+        Route::match(['post', 'put'], '/publisher-affiliates/settings', [AdminPublisherAffiliateController::class, 'updateSettings'])
             ->middleware('permission:publishers.manage')
             ->name('admin.publisher-affiliates.settings.update');
-        Route::put('/publisher-affiliates/publishers/{publisher}', [AdminPublisherAffiliateController::class, 'updatePublisher'])
+        Route::match(['post', 'put'], '/publisher-affiliates/publishers/{publisher}', [AdminPublisherAffiliateController::class, 'updatePublisher'])
             ->middleware('permission:publishers.manage')
             ->name('admin.publisher-affiliates.publishers.update');
     });

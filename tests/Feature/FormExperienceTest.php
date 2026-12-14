@@ -110,6 +110,22 @@ class FormExperienceTest extends TestCase
         $this->fixture('admin-payment', $adminPage);
     }
 
+    public function test_admin_affiliate_forms_render_as_native_posts(): void
+    {
+        $this->seedIdentity();
+        $admin = $this->makeUser($this->makeOrganization(OrganizationType::HorusMedia), RoleName::SuperAdmin);
+        foreach (['Referral Partner', 'Example Publisher'] as $name) {
+            $user = $this->makeUser($this->makeOrganization(OrganizationType::Publisher, $name), RoleName::PublisherAdmin);
+            $this->makePublisherFor($user, ['display_name' => $name]);
+        }
+        $response = $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp])
+            ->get(route('admin.publisher-affiliates.index'))->assertOk()
+            ->assertSee('Commission Referral Partner earns from referrals (%)')
+            ->assertSee('name="referrer_commission_percent"', false)
+            ->assertDontSee('name="_method"', false);
+        $this->fixture('workspace-admin-affiliates', $response);
+    }
+
     private function fixture(string $name, \Illuminate\Testing\TestResponse $response): void
     {
         // Browser QA consumes real HTTP-rendered Blade, never a second mock layout.

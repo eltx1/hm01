@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Enums\FinancialPeriodStatus;
 use App\Enums\OrganizationType;
 use App\Enums\RoleName;
+use App\Models\AuditLog;
 use App\Models\FinancialPeriod;
 use App\Models\GlobalSetting;
 use App\Models\PublisherAffiliateCommission;
 use App\Models\PublisherStatement;
+use App\Services\Reporting\AffiliateTerms;
 use App\Services\Reporting\PublisherAffiliateService;
 use App\Services\Reporting\PublisherStatementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -217,6 +219,96 @@ final class PublisherAffiliateSystemTest extends TestCase
             ->assertViewHas('referralsCount', 1)->assertSee('1 active website(s)')->assertSee('1 awaiting setup or review')
             ->assertDontSee('private-active.example.test')->assertDontSee('private-draft.example.test')
             ->assertDontSee('private-deleted.example.test');
+    }
+
+    public function test_native_post_saves_the_referrer_rate_and_returns_to_a_readable_page(): void
+    {
+        [$admin, $referrer, $child, $user] = $this->affiliateContext();
+        $url = route('admin.publisher-affiliates.publishers.update', $referrer);
+        $index = route('admin.publisher-affiliates.index');
+        $fields = ['referral_code' => $referrer->referral_code, 'commission_percent' => '10', 'referred_by_publisher_id' => ''];
+        $this->actingAs($user)->post($url, $fields)->assertForbidden();
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $this->from($url)->post($url, $fields)->assertStatus(303)->assertRedirect($index)->assertSessionHasNoErrors();
+        $this->get($index)->assertOk()->assertSee('10.00%');
+        $this->assertSame($referrer->id, $child->fresh()->referred_by_publisher_id);
+        $this->assertNull($child->fresh()->affiliate_commission_override_bp);
+        $this->assertSame(500, app(PublisherAffiliateService::class)->defaultRateBp());
+        $terms = new AffiliateTerms([$referrer->fresh(), $child]);
+        $this->assertSame(500, $terms->rate($referrer->id, today()->toDateString()));
+        $this->assertSame(1000, $terms->rate($referrer->id, today()->addDay()->toDateString()));
+        $this->post($url, ['_method' => 'PUT'] + $fields)->assertRedirect($index);
+        $this->assertSame(1, AuditLog::where('event', 'publisher_affiliate.publisher.updated')->count());
+        $this->get($url)->assertMethodNotAllowed();
+    }
+
+    public function test_manage_adds_a_second_pair_in_the_correct_direction_and_rolls_back_conflicts(): void
+    {
+        [$admin, $existingParent, $existingChild] = $this->affiliateContext();
+        $parent = $this->makePublisherFor($this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin));
+        $child = $this->makePublisherFor($this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin));
+        $index = route('admin.publisher-affiliates.index');
+        $save = route('admin.publisher-affiliates.publishers.update', $parent);
+        $fields = ['editing_publisher_id' => $parent->id, 'referral_code' => $parent->referral_code,
+            'commission_percent' => '10', 'referred_by_publisher_id' => '', 'new_referral_id' => $child->id];
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp])->from($index);
+        $this->post($save, ['new_referral_id' => $existingChild->id] + $fields)->assertSessionHasErrors('publisher_ids');
+        $this->post($save, ['new_referral_id' => $parent->id] + $fields)->assertSessionHasErrors('new_referral_id');
+        $this->post($save, ['referred_by_publisher_id' => $child->id] + $fields)->assertSessionHasErrors('referred_by_publisher_id');
+        $this->assertNull($parent->fresh()->affiliate_commission_override_bp);
+        $this->assertNull($parent->fresh()->referred_by_publisher_id);
+        $this->assertNull($child->fresh()->referred_by_publisher_id);
+        $this->assertSame(0, AuditLog::where('event', 'publisher_affiliate.publisher.updated')->count());
+        $this->post($save, $fields)->assertStatus(303)->assertRedirect($index)->assertSessionHasNoErrors();
+        $this->post($save, $fields)->assertSessionHasNoErrors();
+        $this->assertSame(2, AuditLog::where('event', 'publisher_affiliate.publisher.updated')->count());
+        $this->assertSame($existingParent->id, $existingChild->fresh()->referred_by_publisher_id);
+        $this->assertNull($existingParent->fresh()->affiliate_commission_override_bp);
+        $this->assertSame(1000, $parent->fresh()->affiliate_commission_override_bp);
+        $this->assertNull($parent->fresh()->referred_by_publisher_id);
+        $this->assertSame($parent->id, $child->fresh()->referred_by_publisher_id);
+        $this->assertNull($child->fresh()->affiliate_commission_override_bp);
+        $this->assertSame(today()->addDay()->toDateString(), $child->fresh()->referred_at->toDateString());
+    }
+
+    public function test_native_post_for_defaults_is_protected_and_returns_to_affiliates(): void
+    {
+        [$admin, , , $user] = $this->affiliateContext();
+        $url = route('admin.publisher-affiliates.settings.update');
+        $fields = ['commission_percent' => '6.25'];
+        $this->actingAs($user)->post($url, $fields)->assertForbidden();
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $this->post($url, $fields)->assertStatus(303)->assertRedirect(route('admin.publisher-affiliates.index'));
+        $this->assertSame(625, app(PublisherAffiliateService::class)->defaultRateBp());
+        $this->get($url)->assertMethodNotAllowed();
+    }
+
+    public function test_assignment_and_optional_referrer_rate_are_atomic_and_prospective(): void
+    {
+        [$admin, $referrer, $child] = $this->affiliateContext();
+        $child->update(['referred_by_publisher_id' => null, 'referred_at' => null]);
+        $another = $this->makePublisherFor($this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin));
+        $index = route('admin.publisher-affiliates.index');
+        $url = route('admin.publisher-affiliates.assign');
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp])->from($index);
+        $fields = ['referrer_id' => $referrer->id, 'publisher_ids' => [$child->id], 'referrer_commission_percent' => '10'];
+        $this->post($url, ['referrer_commission_percent' => '100.01'] + $fields)->assertSessionHasErrors('referrer_commission_percent');
+        $this->assertNull($child->fresh()->referred_by_publisher_id);
+        $this->post($url, ['publisher_ids' => [$referrer->id, $child->id]] + $fields)->assertSessionHasErrors('referred_by_publisher_id');
+        $this->assertNull($referrer->fresh()->affiliate_commission_override_bp);
+        $this->assertNull($child->fresh()->referred_by_publisher_id);
+        $this->post($url, $fields)->assertStatus(303)->assertRedirect($index)->assertSessionHasNoErrors();
+        $this->post($url, $fields)->assertSessionHasNoErrors();
+        $this->assertSame(2, AuditLog::where('event', 'publisher_affiliate.publisher.updated')->count());
+        $this->post($url, ['publisher_ids' => [$another->id], 'referrer_commission_percent' => ''] + $fields)->assertSessionHasNoErrors();
+        $this->assertSame($referrer->id, $another->fresh()->referred_by_publisher_id);
+        $this->assertSame(1000, $referrer->fresh()->affiliate_commission_override_bp);
+        $this->assertNull($child->fresh()->affiliate_commission_override_bp);
+        $terms = new AffiliateTerms([$referrer->fresh(), $child->fresh()]);
+        $this->assertNull($terms->referrer($child->id, today()->toDateString()));
+        $this->assertSame($referrer->id, $terms->referrer($child->id, today()->addDay()->toDateString()));
+        $this->assertSame(1000, $terms->rate($referrer->id, today()->addDay()->toDateString()));
+        $this->assertSame(500, app(PublisherAffiliateService::class)->defaultRateBp());
     }
 
     private function affiliateContext(): array
