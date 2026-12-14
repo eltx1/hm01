@@ -555,3 +555,43 @@ test('private GAM correction approval remains usable without JavaScript', async 
     await expect(page.getByRole('button', { name: 'Apply reviewed correction', exact: true })).toBeVisible();
     await context.close();
 });
+
+test('affiliate Manage posts 10 percent for the referrer from the rendered admin table', async ({ page }) => {
+    await open(page, 'workspace-admin-affiliates', '/admin/publisher-affiliates');
+    const row = page.getByRole('row').filter({ has: page.locator('strong', { hasText: 'Referral Partner' }) });
+    await row.getByText('Manage', { exact: true }).click();
+    await row.getByLabel('Commission Referral Partner earns from referrals (%)').fill('10');
+    const [request] = await Promise.all([
+        page.waitForRequest(r => new URL(r.url()).pathname.startsWith('/admin/publisher-affiliates/publishers/')),
+        row.getByRole('button', { name: 'Save', exact: true }).click(),
+    ]);
+    const fields = new URLSearchParams(request.postData());
+    expect(request.method()).toBe('POST');
+    expect(new URL(request.url()).pathname).toBe('/admin/publisher-affiliates/publishers/' + fields.get('editing_publisher_id'));
+    expect(fields.get('commission_percent')).toBe('10');
+    expect(fields.get('referred_by_publisher_id')).toBe('');
+    expect(fields.get('_token')).toBeTruthy();
+    expect(fields.has('_method')).toBe(false);
+});
+
+test('affiliate assignment posts the chosen publisher and optional referrer rate together', async ({ page }) => {
+    await open(page, 'workspace-admin-affiliates', '/admin/publisher-affiliates');
+    const parent = page.getByLabel('Who earns the commission?');
+    const id = await parent.locator('option', { hasText: 'Referral Partner' }).getAttribute('value');
+    await parent.selectOption(id);
+    await page.getByLabel('Referrer commission (%)').fill('10');
+    const child = page.getByRole('checkbox', { name: /Example Publisher/ });
+    await child.check();
+    const childId = await child.getAttribute('value');
+    const [request] = await Promise.all([
+        page.waitForRequest(r => new URL(r.url()).pathname === '/admin/publisher-affiliates/assign'),
+        page.getByRole('button', { name: 'Assign selected publishers' }).click(),
+    ]);
+    const fields = new URLSearchParams(request.postData());
+    expect(request.method()).toBe('POST');
+    expect(fields.get('referrer_id')).toBe(id);
+    expect(fields.getAll('publisher_ids[]')).toEqual([childId]);
+    expect(fields.get('referrer_commission_percent')).toBe('10');
+    expect(fields.get('_token')).toBeTruthy();
+    expect(fields.has('_method')).toBe(false);
+});

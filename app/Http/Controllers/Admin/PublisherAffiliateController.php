@@ -37,7 +37,8 @@ final class PublisherAffiliateController extends Controller
             'publishers' => $publishers,
             'commissions' => $commissions,
             'defaultRateBp' => $affiliates->defaultRateBp(),
-            'publisherOptions' => Publisher::withoutGlobalScope('organization')->orderBy('display_name')->get(['id', 'display_name', 'referral_code', 'referred_by_publisher_id']),
+            'publisherOptions' => Publisher::withoutGlobalScope('organization')->orderBy('display_name')
+                ->get(['id', 'display_name', 'referral_code', 'referred_by_publisher_id', 'affiliate_commission_override_bp']),
         ]);
     }
 
@@ -69,7 +70,8 @@ final class PublisherAffiliateController extends Controller
             );
         });
 
-        return back()->with('status', 'Default rate saved for the next reporting day.');
+        return to_route('admin.publisher-affiliates.index', [], 303)
+            ->with('status', 'Default rate saved for the next reporting day.');
     }
 
     public function updatePublisher(Request $request, Publisher $publisher): RedirectResponse
@@ -108,7 +110,10 @@ final class PublisherAffiliateController extends Controller
             AffiliateTerms::edit($target, $parent, $request->user(), $changes);
         });
 
-        return back()->with('status', 'Saved. Changes to rates and referrals apply from the next reporting day.');
+        $page = $request->integer('publishers_page', 1);
+
+        return to_route('admin.publisher-affiliates.index', $page > 1 ? ['publishers_page' => $page] : [], 303)
+            ->with('status', "Saved {$publisher->display_name}. Changes to rates and referrals apply from the next reporting day.");
     }
 
     public function assign(Request $request): RedirectResponse
@@ -116,6 +121,7 @@ final class PublisherAffiliateController extends Controller
         $valid = fn () => Rule::exists('publishers', 'id')->whereNull('deleted_at');
         $data = $request->validate([
             'referrer_id' => ['required', 'ulid', $valid()],
+            'referrer_commission_percent' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100'],
             'publisher_ids' => ['required', 'array', 'min:1', 'max:200'],
             'publisher_ids.*' => ['required', 'ulid', 'distinct:ignore_case', $valid()],
         ]);
@@ -134,8 +140,14 @@ final class PublisherAffiliateController extends Controller
                 }
                 AffiliateTerms::edit($target, $parent->id, $request->user());
             }
+            if (filled($data['referrer_commission_percent'] ?? null)) {
+                AffiliateTerms::edit($parent, $parent->referred_by_publisher_id, $request->user(), [
+                    'affiliate_commission_override_bp' => (int) round((float) $data['referrer_commission_percent'] * 100),
+                ]);
+            }
         });
 
-        return back()->with('status', 'Referrals saved. New assignments start on the next reporting day.');
+        return to_route('admin.publisher-affiliates.index', [], 303)
+            ->with('status', 'Referrals saved. New assignments and rate changes start on the next reporting day.');
     }
 }
