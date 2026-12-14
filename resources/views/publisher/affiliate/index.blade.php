@@ -21,7 +21,7 @@
         @endforelse
         <span class="table-note">{{ __('Finalized totals are kept separate by currency') }}</span>
     </article>
-    <article><p class="eyebrow">{{ __('Current commission') }}</p><strong class="metric-small">{{ number_format($effectiveRateBp / 100, 2) }}%</strong><span class="table-note">@if($nextRateBp !== $effectiveRateBp){{ number_format($nextRateBp / 100, 2) }}% from {{ today()->addDay()->toDateString() }} UTC @else{{ __('Applied to publisher net revenue') }}@endif</span></article>
+    <article><p class="eyebrow">{{ __('Current commission') }}</p><strong class="metric-small">{{ number_format($effectiveRateBp / 100, 2) }}%</strong><span class="table-note">@if($nextRateBp !== $effectiveRateBp){{ __(':rate% from :date UTC', ['rate' => number_format($nextRateBp / 100, 2), 'date' => today()->addDay()->toDateString()]) }}@else{{ __('Applied to publisher net revenue') }}@endif</span></article>
 </section>
 
 <article>
@@ -36,7 +36,7 @@
     <div class="workspace-heading">
         <h2>{{ __('Estimated referral earnings') }}</h2>
         <form method="GET" class="inline-form">
-            <select name="month" aria-label="Report month" class="hm-input">
+            <select name="month" aria-label="{{ __('Report month') }}" class="hm-input">
                 @foreach($months as $key)
                     <option value="{{ $key }}" @selected($month === $key)>{{ $key }}</option>
                 @endforeach
@@ -46,22 +46,36 @@
     </div>
     <p class="muted">{{ __('Only earnings during your referral dates count. Estimates may change. Your balance is credited when the month closes.') }}</p>
     @if($preview)
+        @if(collect($preview)->contains('currency', null))
+            <p class="table-note">{{ __('Net revenue and commission appear after the first report dated on or after the referral start date.') }}</p>
+        @endif
         <div class="table-wrap">
             <table>
                 <thead><tr><th>{{ __('Publisher') }}</th><th>{{ __('Net revenue') }}</th><th>{{ __('Rate') }}</th><th>{{ __('Your commission') }}</th></tr></thead>
                 <tbody>
                 @foreach($preview as $row)
                     <tr>
-                        <td>{{ $row['name'] }}</td>
-                        <td class="money">{{ $row['currency'] }} {{ \App\Support\Money::formatMinor($row['basis']) }}</td>
-                        <td>{{ number_format($row['rate'] / 100, 2) }}%</td>
-                        <td class="money">{{ $row['currency'] }} {{ \App\Support\Money::formatMinor($row['commission']) }}</td>
+                        <td>
+                            <strong>{{ $row['name'] }}</strong>
+                            <span class="table-note">
+                                @if($row['state'] === 'scheduled')
+                                    {{ __('Starts :date UTC', ['date' => $row['date']]) }}
+                                @elseif($row['state'] === 'waiting')
+                                    {{ __('Awaiting first report') }}
+                                @else
+                                    {{ __('Latest report :date', ['date' => $row['date']]) }}
+                                @endif
+                            </span>
+                        </td>
+                        <td class="money" dir="ltr">{{ $row['basis'] === null ? '—' : $row['currency'].' '.\App\Support\Money::formatMinor($row['basis']) }}</td>
+                        <td dir="ltr">{{ number_format($row['rate'] / 100, 2) }}%</td>
+                        <td class="money" dir="ltr">{{ $row['commission'] === null ? '—' : $row['currency'].' '.\App\Support\Money::formatMinor($row['commission']) }}</td>
                     </tr>
                 @endforeach
                 </tbody>
                 <tfoot>
-                @foreach(collect($preview)->groupBy('currency') as $currency => $group)
-                    <tr><th>{{ __('Total') }}</th><td>{{ $currency }} {{ \App\Support\Money::formatMinor($group->sum('basis')) }}</td><td></td><th>{{ $currency }} {{ \App\Support\Money::formatMinor($group->sum('commission')) }}</th></tr>
+                @foreach(collect($preview)->whereNotNull('currency')->groupBy('currency') as $currency => $group)
+                    <tr><th>{{ __('Total') }}</th><td dir="ltr">{{ $currency }} {{ \App\Support\Money::formatMinor($group->sum('basis')) }}</td><td></td><th dir="ltr">{{ $currency }} {{ \App\Support\Money::formatMinor($group->sum('commission')) }}</th></tr>
                 @endforeach
                 </tfoot>
             </table>

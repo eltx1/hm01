@@ -103,15 +103,18 @@ final class PublisherAffiliateService
             ->join('publishers as p', 'p.id', '=', 'd.publisher_id')
             ->whereColumn('daily_reports.organization_id', 'p.organization_id')
             ->whereColumn('d.organization_id', 'p.organization_id')
-            ->whereIn('d.publisher_id', $ids)
-            ->whereBetween('daily_reports.report_date', [$from, $to]);
+            ->whereIn('d.publisher_id', $ids);
 
         if ($period) {
-            $query->where('daily_reports.financial_period_id', $period->id)
+            $query->whereBetween('daily_reports.report_date', [$from, $to])
+                ->where('daily_reports.financial_period_id', $period->id)
                 ->where('daily_reports.currency', $period->currency)->where('daily_reports.settlement_eligible', true);
         } else {
-            $query->where(fn ($q) => $q->where('daily_reports.settlement_eligible', true)
-                ->orWhere('daily_reports.finality', 'ESTIMATED'));
+            // Include today's estimates even when the driver stores midnight with the date.
+            $query->where('daily_reports.report_date', '>=', $from)
+                ->where('daily_reports.report_date', '<', CarbonImmutable::parse($to)->addDay()->toDateString())
+                ->where(fn ($q) => $q->where('daily_reports.settlement_eligible', true)
+                    ->orWhere('daily_reports.finality', 'ESTIMATED'));
         }
 
         return $query->groupBy('d.publisher_id', 'daily_reports.currency', 'daily_reports.report_date')
@@ -166,26 +169,62 @@ final class PublisherAffiliateService
     public function preview(Publisher $publisher, string $month): array
     {
         $from = CarbonImmutable::createFromFormat('!Y-m', $month);
-        $to = $from->endOfMonth()->min(today())->toDateString();
+        $today = CarbonImmutable::today();
+        $to = $from->endOfMonth()->min($today)->toDateString();
         $closed = FinancialPeriod::query()->where('period_key', $month)->whereNull('organization_id')->where('status', 'CLOSED')->pluck('currency');
         $children = Publisher::withoutGlobalScope('organization')
             ->where(fn ($q) => $q->where('referred_by_publisher_id', $publisher->id)
                 ->orWhereIn('id', DB::table('affiliate_terms')->select('subject')->where('referrer_id', $publisher->id)))
+            ->orderBy('display_name')->orderBy('id')
             ->get(['id', 'display_name', 'referred_by_publisher_id', 'referred_at', 'affiliate_commission_override_bp']);
         $terms = new AffiliateTerms($children);
         $daily = $this->daily($children->modelKeys(), $from->toDateString(), $to);
         $rows = [];
         foreach ($children as $child) {
+            $reported = false;
             foreach ($daily->get($child->id, collect())->groupBy('currency') as $currency => $days) {
                 if ($closed->contains($currency)) {
                     continue;
                 }
-                foreach ($this->allocations($terms, $child->id, $days, (int) $days->sum('net')) as $line) {
-                    if ($line['parent'] === $publisher->id) {
-                        $rows[] = ['name' => $child->display_name, 'currency' => $currency] + $line;
+                // An imported zero is a report. Never expose even a report date for another referrer.
+                $latestByRate = [];
+                foreach ($days as $day) {
+                    $date = substr($day->report_date, 0, 10);
+                    if ($terms->referrer($child->id, $date) === $publisher->id) {
+                        $latestByRate[$terms->rate($publisher->id, $date)] = $date;
                     }
                 }
+                if (! $latestByRate) {
+                    continue;
+                }
+                // Keep all days in the allocation so monthly deductions and rounding match closing.
+                $lines = collect($this->allocations($terms, $child->id, $days, (int) $days->sum('net')))
+                    ->whereStrict('parent', $publisher->id)->keyBy('rate');
+                foreach ($latestByRate as $rate => $date) {
+                    $reported = true;
+                    $rows[] = [
+                        'name' => $child->display_name, 'currency' => $currency, 'rate' => $rate,
+                        'state' => 'reported', 'date' => $date,
+                        'basis' => $lines[$rate]['basis'] ?? 0, 'commission' => $lines[$rate]['commission'] ?? 0,
+                    ];
+                }
             }
+
+            // Only the current month needs a placeholder. A month-end assignment can start next month.
+            if ($reported || $month !== $today->format('Y-m') || $closed->isNotEmpty()) {
+                continue;
+            }
+            $joined = $child->referred_at?->toDateString();
+            $scheduled = $child->referred_by_publisher_id === $publisher->id && $joined !== null && $joined > $to;
+            $asOf = $scheduled ? $joined : $to;
+            if ($terms->referrer($child->id, $asOf) !== $publisher->id) {
+                continue;
+            }
+            $rows[] = [
+                'name' => $child->display_name, 'currency' => null, 'rate' => $terms->rate($publisher->id, $asOf),
+                'state' => $scheduled ? 'scheduled' : 'waiting', 'date' => $scheduled ? $joined : null,
+                'basis' => null, 'commission' => null,
+            ];
         }
 
         return $rows;
