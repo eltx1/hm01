@@ -3,7 +3,7 @@
 @section('heading', 'Website reports')
 @section('content')
 <div class="reports-page admin-website-reports">
-    <header class="report-page-heading"><div><h2>Website reports</h2><p class="muted">{{ number_format($sites->total()) }} websites · Finalized reports and estimates · {{ $currency }}</p></div><a class="hm-button-secondary" href="{{ route('admin.reporting.index', ['from' => $from, 'to' => $to, 'metrics' => $metrics]) }}">All reports</a></header>
+    <header class="report-page-heading"><div><h2>Website reports</h2><p class="muted">{{ number_format($sites->total()) }} websites · Finalized reports and estimates · {{ $currency }}</p></div><a class="hm-button-secondary" href="{{ route('admin.reporting.index', ['from' => $from, 'to' => $to, 'metrics' => $detailMetrics]) }}">All reports</a></header>
     <x-report-period :from="$from" :to="$to" :metrics="$metrics" :exportable="false" :context="['q' => $search]" />
     <form method="get" class="admin-website-search" role="search" aria-label="Search website reports">
         <input type="hidden" name="from" value="{{ $from }}"><input type="hidden" name="to" value="{{ $to }}">
@@ -24,7 +24,7 @@
                 <div class="admin-website-revenue"><span>Main gross revenue</span><strong>{{ \App\Support\Money::formatMinor($row['gross_revenue_minor']) }} <small>{{ $currency }}</small></strong></div>
                 <dl>@foreach($metrics as $metric)<div><dt>{{ \App\Services\Reporting\PerformanceMetrics::label($metric, $row) }}</dt><dd>{{ $row[$metric] === null ? 'Unavailable' : \App\Services\Reporting\PerformanceMetrics::display($metric, $row[$metric]) }}@if($metric === 'ecpm_minor' && $row[$metric] !== null) <small>{{ $currency }}</small>@endif</dd></div>@endforeach</dl>
             @else<p class="muted">No main reports for these dates. Missing data does not mean zero earnings.</p>@endif
-            <a class="hm-button-secondary" href="{{ route('admin.reporting.websites.show', ['site' => $site, 'from' => $from, 'to' => $to, 'metrics' => $metrics]) }}" aria-label="View report for {{ $site->display_name }}">View report →</a>
+            <a class="hm-button-secondary" href="{{ route('admin.reporting.websites.show', ['site' => $site, 'from' => $from, 'to' => $to, 'metrics' => ($row['has_site_ad_exchange'] ?? false) ? $detailMetrics : $metrics]) }}" aria-label="View report for {{ $site->display_name }}">View report →</a>
             @if($site->publisher)<a class="text-link" href="{{ route('admin.reporting.publishers.ad-formats', ['publisher' => $site->publisher, 'site' => $site->id, 'from' => $from, 'to' => $to]) }}" aria-label="Breakdown by ad format for {{ $site->display_name }}">Breakdown by Ad Format</a>@endif
         </article>
     @empty<x-empty-state title="No websites found" description="Try another website, domain or publisher name." />@endforelse

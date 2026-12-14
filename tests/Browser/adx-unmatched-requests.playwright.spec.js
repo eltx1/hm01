@@ -38,6 +38,8 @@ async function open(page, name) {
 const unfilled = 'Unfilled impressions';
 const scopedUnfilled = 'Unfilled impressions (ad unit, all sites)';
 const unmatched = 'Ad Exchange unmatched requests';
+const requests = 'Ad Exchange total requests';
+const fill = 'Ad Exchange fill rate';
 const defaultLabels = ['Impressions', 'Clicks', 'CTR', 'CPM (eCPM)', 'Active View', unmatched, scopedUnfilled];
 for (const name of ['publisher', 'publisher-legacy', 'admin', 'website']) {
     test(`${name}: true unfilled impressions remain visible with truthful missing values in both themes`, async ({ page }, info) => {
@@ -56,12 +58,30 @@ for (const name of ['publisher', 'publisher-legacy', 'admin', 'website']) {
         await expect(page.locator('.report-unmatched-help')).toContainText('Missing dates remain unavailable, never estimated from requests');
         const caption = publisher ? 'Daily publisher performance' : name === 'website' ? 'Website daily performance' : 'Daily admin performance';
         const details = page.locator(`[aria-label="${caption}"]`);
-        if (name !== 'admin' && page.viewportSize().width <= 600) {
+        for (const metric of [requests, fill]) {
+            await expect(cards.getByText(metric, { exact: true })).toHaveCount(0);
+        }
+        if (page.viewportSize().width >= 1280) {
+            const table = details.locator('table');
+            expect(await table.evaluate(t => t.offsetWidth - t.parentElement.clientWidth)).toBeLessThanOrEqual(1);
+        }
+        const mobile = name !== 'admin' && page.viewportSize().width <= 600;
+        const dailyRows = details.locator(mobile ? '.publisher-report-mobile-row' : 'tbody tr');
+        const cells = mobile ? 'dd' : 'td';
+        const first = dailyRows.nth(name === 'admin' ? 0 : 1).locator(cells);
+        const second = dailyRows.nth(name === 'admin' ? 1 : 0).locator(cells);
+        await expect(first.nth(7)).toHaveText('120');
+        await expect(first.nth(8)).toHaveText('58.33%');
+        await expect(second.nth(7)).toHaveText(name === 'publisher-legacy' ? 'Unavailable' : '100');
+        await expect(second.nth(8)).toHaveText(name === 'publisher-legacy' ? 'Unavailable' : '70.00%');
+        if (mobile) {
             for (const row of await details.locator('.publisher-report-mobile-row').all()) {
-                await expect(row.locator('dt')).toHaveText(defaultLabels);
-                await expect(row.locator('dd').last()).toHaveText('Unavailable');
+                await expect(row.locator('dt')).toHaveText([...defaultLabels, requests, fill]);
+                await expect(row.locator('dd').nth(6)).toHaveText('Unavailable');
             }
         } else {
+            await expect(details.getByRole('columnheader', { name: requests, exact: true })).toBeVisible();
+            await expect(details.getByRole('columnheader', { name: fill, exact: true })).toBeVisible();
             await expect(details.getByRole('columnheader', { name: scopedUnfilled, exact: true })).toBeVisible();
             await expect(details.getByRole('columnheader', { name: unmatched, exact: true })).toBeVisible();
             for (const row of await details.locator('tbody tr').all()) {
@@ -89,6 +109,8 @@ for (const name of ['publisher', 'publisher-legacy', 'admin', 'website']) {
         const query = new URL(download.url()).searchParams;
         expect(query.getAll('metrics[]')).toContain('ad_exchange_unmatched_requests');
         expect(query.getAll('metrics[]')).toContain('unfilled_impressions');
+        expect(query.getAll('metrics[]')).toContain('ad_exchange_total_requests');
+        expect(query.getAll('metrics[]')).toContain('ad_exchange_fill_rate_bp');
         expect(errors).toEqual([]);
     });
 }
@@ -114,6 +136,8 @@ for (const name of ['publisher', 'admin', 'website']) {
         await page.getByText('Customize columns', { exact: false }).click();
         await expect(page.getByLabel(unmatched, { exact: true })).toBeChecked();
         await expect(page.getByLabel(unfilled, { exact: true })).not.toBeChecked();
+        await expect(page.getByLabel(requests, { exact: true })).not.toBeChecked();
+        await expect(page.getByLabel(fill, { exact: true })).not.toBeChecked();
     });
 }
 

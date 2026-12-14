@@ -75,6 +75,16 @@ zero-revenue reports. A completed, valid report fills omitted dates/hours with z
 to correctly apply downward corrections. Download URLs are Google HTTPS URLs;
 temporary signatures are excluded from persisted operation responses.
 
+The main daily tables and their CSV exports show Ad Exchange total requests and
+Ad Exchange fill rate for website and mobile app rows with a verified Ad Exchange
+scope. For each day, sum Ad Exchange impressions and divide by the sum of Ad
+Exchange requests. This is Google's [Ad Exchange delivery rate](https://support.google.com/admanager/table/16431202?hl=en).
+The persisted response-based rate measures matching and cannot supply this
+column. Exclude other sources and independent video. A day with zero requests
+has an undefined fill rate. Missing Ad Exchange scope or request counts make
+both fields unavailable for that day. This projection reads existing reports
+and requires no backfill.
+
 The normal import, revenue-rule, reconciliation, monthly close and statement
 pipeline is used. Hourly rows remain estimated. Missing daily coverage blocks
 financial close. A complete site source can satisfy demand-account financial

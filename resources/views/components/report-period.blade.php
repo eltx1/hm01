@@ -1,4 +1,4 @@
-@props(['from', 'to', 'metrics' => null, 'exportable' => true, 'context' => []])
+@props(['daily' => false, 'from', 'to', 'metrics' => null, 'exportable' => true, 'context' => []])
 @php
     $fromValue = is_string($from) ? $from : $from->toDateString();
     $toValue = is_string($to) ? $to : $to->toDateString();
@@ -16,9 +16,16 @@
         <details class="report-column-picker"><summary>{{ __('Customize columns') }} <span>{{ __(':count selected', ['count' => count($metrics)]) }}</span></summary>
             <fieldset><legend>{{ __('Performance columns') }}</legend>
                 @foreach(\App\Services\Reporting\PerformanceMetrics::COLUMNS as $key => $label)
-                <label><input type="checkbox" name="metrics[]" value="{{ $key }}" @checked(in_array($key, $metrics, true))> {{ $label }}</label>
+                <label><input type="checkbox" name="metrics[]" value="{{ $key }}" @checked(in_array($key, $metrics, true))> {{ __($label) }}</label>
                 @endforeach
             </fieldset>
+            @if($daily)
+                <fieldset><legend>{{ __('Daily breakdown only') }}</legend>
+                    @foreach(\App\Services\Reporting\PerformanceMetrics::DAILY_COLUMNS as $key => $label)
+                        <label><input type="checkbox" name="metrics[]" value="{{ $key }}" @checked(in_array($key, $metrics, true))> {{ __($label) }}</label>
+                    @endforeach
+                </fieldset>
+            @endif
             <p class="muted">{{ __('Choose columns, then update your report. Earnings always stay visible.') }}</p>
         </details>
         @endif

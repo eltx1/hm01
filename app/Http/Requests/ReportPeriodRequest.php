@@ -22,12 +22,20 @@ class ReportPeriodRequest extends FormRequest
         ]);
     }
 
+    private function columns(): array
+    {
+        $daily = $this->routeIs('admin.reporting.index', 'admin.reporting.websites.show',
+            'publisher.reporting.index', 'publisher.finance.overview');
+
+        return PerformanceMetrics::COLUMNS + ($daily ? PerformanceMetrics::DAILY_COLUMNS : []);
+    }
+
     public function rules(): array
     {
         return [
             'customize' => ['sometimes', 'boolean'],
-            'metrics' => [Rule::requiredIf($this->boolean('customize')), 'array', 'min:1', 'max:'.count(PerformanceMetrics::COLUMNS)],
-            'metrics.*' => ['required', 'string', 'distinct', Rule::in(array_keys(PerformanceMetrics::COLUMNS))],
+            'metrics' => [Rule::requiredIf($this->boolean('customize')), 'array', 'min:1', 'max:'.count($this->columns())],
+            'metrics.*' => ['required', 'string', 'distinct', Rule::in(array_keys($this->columns()))],
             'export' => ['sometimes', Rule::in(['csv', 'video_csv'])],
             'from' => ['required', 'date_format:Y-m-d'],
             'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from', function ($attribute, $value, $fail): void {
@@ -46,8 +54,13 @@ class ReportPeriodRequest extends FormRequest
 
     public function selectedMetrics(array $totals = []): array
     {
+        $defaults = PerformanceMetrics::defaultColumns($totals);
+        if (($totals['has_site_ad_exchange'] ?? false) || ($totals['has_app_ad_exchange'] ?? false)) {
+            $defaults = [...$defaults, ...array_keys(PerformanceMetrics::DAILY_COLUMNS)];
+        }
+
         // Stable display order; request values can never become SQL columns.
-        return array_values(array_intersect(array_keys(PerformanceMetrics::COLUMNS),
-            $this->validated('metrics', PerformanceMetrics::defaultColumns($totals))));
+        return array_values(array_intersect(array_keys($this->columns()),
+            $this->validated('metrics', $defaults)));
     }
 }
