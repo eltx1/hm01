@@ -242,6 +242,35 @@ final class PublisherAffiliateSystemTest extends TestCase
         $this->get($url)->assertMethodNotAllowed();
     }
 
+    public function test_manage_adds_a_second_pair_in_the_correct_direction_and_rolls_back_conflicts(): void
+    {
+        [$admin, $existingParent, $existingChild] = $this->affiliateContext();
+        $parent = $this->makePublisherFor($this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin));
+        $child = $this->makePublisherFor($this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin));
+        $index = route('admin.publisher-affiliates.index');
+        $save = route('admin.publisher-affiliates.publishers.update', $parent);
+        $fields = ['editing_publisher_id' => $parent->id, 'referral_code' => $parent->referral_code,
+            'commission_percent' => '10', 'referred_by_publisher_id' => '', 'new_referral_id' => $child->id];
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp])->from($index);
+        $this->post($save, ['new_referral_id' => $existingChild->id] + $fields)->assertSessionHasErrors('publisher_ids');
+        $this->post($save, ['new_referral_id' => $parent->id] + $fields)->assertSessionHasErrors('new_referral_id');
+        $this->post($save, ['referred_by_publisher_id' => $child->id] + $fields)->assertSessionHasErrors('referred_by_publisher_id');
+        $this->assertNull($parent->fresh()->affiliate_commission_override_bp);
+        $this->assertNull($parent->fresh()->referred_by_publisher_id);
+        $this->assertNull($child->fresh()->referred_by_publisher_id);
+        $this->assertSame(0, AuditLog::where('event', 'publisher_affiliate.publisher.updated')->count());
+        $this->post($save, $fields)->assertStatus(303)->assertRedirect($index)->assertSessionHasNoErrors();
+        $this->post($save, $fields)->assertSessionHasNoErrors();
+        $this->assertSame(2, AuditLog::where('event', 'publisher_affiliate.publisher.updated')->count());
+        $this->assertSame($existingParent->id, $existingChild->fresh()->referred_by_publisher_id);
+        $this->assertNull($existingParent->fresh()->affiliate_commission_override_bp);
+        $this->assertSame(1000, $parent->fresh()->affiliate_commission_override_bp);
+        $this->assertNull($parent->fresh()->referred_by_publisher_id);
+        $this->assertSame($parent->id, $child->fresh()->referred_by_publisher_id);
+        $this->assertNull($child->fresh()->affiliate_commission_override_bp);
+        $this->assertSame(today()->addDay()->toDateString(), $child->fresh()->referred_at->toDateString());
+    }
+
     public function test_native_post_for_defaults_is_protected_and_returns_to_affiliates(): void
     {
         [$admin, , , $user] = $this->affiliateContext();

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\GlobalSetting;
 use App\Models\Publisher;
 use App\Models\PublisherAffiliateCommission;
+use App\Models\User;
 use App\Services\Audit\AuditRecorder;
 use App\Services\Reporting\AffiliateTerms;
 use App\Services\Reporting\PublisherAffiliateService;
@@ -89,6 +90,7 @@ final class PublisherAffiliateController extends Controller
                 Rule::unique('publishers', 'referral_code')->ignore($publisher->id),
             ],
             'commission_percent' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100'],
+            'new_referral_id' => ['nullable', 'ulid', Rule::notIn([$publisher->id])],
             'referred_by_publisher_id' => [
                 'nullable',
                 'string',
@@ -108,6 +110,9 @@ final class PublisherAffiliateController extends Controller
             $parent = array_key_exists('referred_by_publisher_id', $data)
                 ? $data['referred_by_publisher_id'] : $target->referred_by_publisher_id;
             AffiliateTerms::edit($target, $parent, $request->user(), $changes);
+            if (filled($data['new_referral_id'] ?? null)) {
+                $this->attachReferrals($target, [$data['new_referral_id']], $request->user());
+            }
         });
 
         $page = $request->integer('publishers_page', 1);
@@ -129,17 +134,7 @@ final class PublisherAffiliateController extends Controller
         DB::transaction(function () use ($data, $request): void {
             AffiliateTerms::lock();
             $parent = Publisher::withoutGlobalScope('organization')->lockForUpdate()->findOrFail($data['referrer_id']);
-            $targets = Publisher::withoutGlobalScope('organization')->whereIn('id', $data['publisher_ids'])
-                ->orderBy('id')->lockForUpdate()->get();
-            if ($targets->count() !== count($data['publisher_ids'])) {
-                throw ValidationException::withMessages(['publisher_ids' => 'Refresh the publisher list and try again.']);
-            }
-            foreach ($targets as $target) {
-                if ($target->referred_by_publisher_id && $target->referred_by_publisher_id !== $parent->id) {
-                    throw ValidationException::withMessages(['publisher_ids' => 'Already assigned. Use Manage to transfer an existing referral.']);
-                }
-                AffiliateTerms::edit($target, $parent->id, $request->user());
-            }
+            $this->attachReferrals($parent, $data['publisher_ids'], $request->user());
             if (filled($data['referrer_commission_percent'] ?? null)) {
                 AffiliateTerms::edit($parent, $parent->referred_by_publisher_id, $request->user(), [
                     'affiliate_commission_override_bp' => (int) round((float) $data['referrer_commission_percent'] * 100),
@@ -149,5 +144,21 @@ final class PublisherAffiliateController extends Controller
 
         return to_route('admin.publisher-affiliates.index', [], 303)
             ->with('status', 'Referrals saved. New assignments and rate changes start on the next reporting day.');
+    }
+
+    /** Both entry points hold the graph lock and update rates in the same transaction. */
+    private function attachReferrals(Publisher $parent, array $ids, User $actor): void
+    {
+        $targets = Publisher::withoutGlobalScope('organization')->whereIn('id', $ids)
+            ->orderBy('id')->lockForUpdate()->get();
+        if ($targets->count() !== count($ids)) {
+            throw ValidationException::withMessages(['publisher_ids' => 'Refresh the publisher list and try again.']);
+        }
+        foreach ($targets as $target) {
+            if ($target->referred_by_publisher_id && $target->referred_by_publisher_id !== $parent->id) {
+                throw ValidationException::withMessages(['publisher_ids' => 'Already assigned. Use Manage on the referred publisher to transfer an existing referral.']);
+            }
+            AffiliateTerms::edit($target, $parent->id, $actor);
+        }
     }
 }

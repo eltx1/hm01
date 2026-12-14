@@ -2,6 +2,7 @@
 @section('title', 'Publisher Affiliates')
 @section('heading', 'Publisher Affiliates')
 @section('content')
+@php($unassigned = $publisherOptions->whereNull('referred_by_publisher_id'))
 <section class="hero">
     <div>
         <h2>Referral commissions tied to finalized Publisher earnings</h2>
@@ -13,7 +14,7 @@
 <article class="workspace-section">
     <h2>Assign publishers to a referrer</h2>
     <p class="field-help">Assignments and rate changes start on {{ today()->addDay()->toDateString() }} (UTC). Use Manage below to transfer or remove an existing referral.</p>
-    <form method="POST" action="{{ route('admin.publisher-affiliates.assign', absolute: false) }}" class="form-stack">
+    <form method="POST" action="{{ route('admin.publisher-affiliates.assign', absolute: false) }}" class="form-stack" style="grid-template-columns:minmax(0,1fr)">
         @csrf
         <label for="referrer">Who earns the commission?</label>
         <select id="referrer" name="referrer_id" class="hm-input" required>
@@ -25,10 +26,10 @@
         <label for="referrer-rate">Referrer commission (%) · optional</label>
         <input id="referrer-rate" class="hm-input" type="number" inputmode="decimal" name="referrer_commission_percent" min="0" max="100" step="0.01" value="{{ old('referrer_commission_percent') }}" placeholder="Keep the current rate" aria-describedby="referrer-rate-help">
         <p id="referrer-rate-help" class="field-help">A new rate applies to all existing and new referrals of the selected referrer. For a rate change alone, open Manage on the referrer's row below.</p>
-        <fieldset>
+        <fieldset style="min-width:0">
             <legend>Unassigned publishers · select one or more</legend>
             <div style="max-height:16rem;overflow:auto">
-                @forelse($publisherOptions->whereNull('referred_by_publisher_id') as $option)
+                @forelse($unassigned as $option)
                     <label class="compact-row">
                         <input type="checkbox" name="publisher_ids[]" value="{{ $option->id }}" @checked(in_array($option->id, (array) old('publisher_ids', []), true))>
                         <span>{{ $option->display_name }} · {{ $option->referral_code }}</span>
@@ -70,15 +71,25 @@
                         @php($editing = old('editing_publisher_id') === $publisher->id)
                         <details @if($editing) open @endif>
                             <summary>Manage</summary>
-                            <form method="POST" action="{{ route('admin.publisher-affiliates.publishers.update', $publisher, false) }}" class="form-stack" style="min-width:18rem">
+                            <form method="POST" action="{{ route('admin.publisher-affiliates.publishers.update', $publisher, false) }}" class="form-stack" style="width:min(21rem, 76vw);grid-template-columns:minmax(0,1fr);white-space:normal">
                                 @csrf
                                 <input type="hidden" name="editing_publisher_id" value="{{ $publisher->id }}">
                                 <input type="hidden" name="publishers_page" value="{{ $publishers->currentPage() }}">
+                                <label for="child-{{ $publisher->id }}">Add a publisher under {{ $publisher->display_name }}</label>
+                                <select id="child-{{ $publisher->id }}" class="hm-input" name="new_referral_id">
+                                    <option value="">No new referral</option>
+                                    @foreach($unassigned as $option)
+                                        @if($option->id !== $publisher->id)
+                                            <option value="{{ $option->id }}" @selected($editing && old('new_referral_id') === $option->id)>{{ $option->display_name }} · {{ $option->referral_code }}</option>
+                                        @endif
+                                    @endforeach
+                                </select>
+                                <label for="rate-{{ $publisher->id }}">Commission {{ $publisher->display_name }} earns from referrals (%)</label>
+                                <input id="rate-{{ $publisher->id }}" class="hm-input" type="number" inputmode="decimal" name="commission_percent" min="0" max="100" step="0.01" value="{{ $editing ? old('commission_percent') : ($publisher->affiliate_commission_override_bp === null ? '' : number_format($publisher->affiliate_commission_override_bp / 100, 2, '.', '')) }}" placeholder="Blank = global default">
+                                <p class="field-help">Applies to all of this publisher’s referrals from {{ today()->addDay()->toDateString() }} (UTC). Leave blank for the global default.</p>
                                 <label for="code-{{ $publisher->id }}">Referral code</label>
                                 <input id="code-{{ $publisher->id }}" class="hm-input" name="referral_code" value="{{ $editing ? old('referral_code') : $publisher->referral_code }}" minlength="4" maxlength="32" pattern="[A-Za-z0-9_\-]+" required>
                                 <p class="field-help">Changing the code invalidates the Publisher's old referral link. Finalized historical commissions are unaffected.</p>
-                                <label for="rate-{{ $publisher->id }}">Commission {{ $publisher->display_name }} earns from referrals (%)</label>
-                                <input id="rate-{{ $publisher->id }}" class="hm-input" type="number" inputmode="decimal" name="commission_percent" min="0" max="100" step="0.01" value="{{ $editing ? old('commission_percent') : ($publisher->affiliate_commission_override_bp === null ? '' : number_format($publisher->affiliate_commission_override_bp / 100, 2, '.', '')) }}" placeholder="Blank = global default">
                                 <label for="parent-{{ $publisher->id }}">Who referred {{ $publisher->display_name }}?</label>
                                 <select id="parent-{{ $publisher->id }}" class="hm-input" name="referred_by_publisher_id">
                                     <option value="">Direct / none</option>

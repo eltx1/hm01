@@ -560,6 +560,10 @@ test('affiliate Manage posts 10 percent for the referrer from the rendered admin
     await open(page, 'workspace-admin-affiliates', '/admin/publisher-affiliates');
     const row = page.getByRole('row').filter({ has: page.locator('strong', { hasText: 'Referral Partner' }) });
     await row.getByText('Manage', { exact: true }).click();
+    const referral = row.getByLabel('Add a publisher under Referral Partner');
+    const childId = await referral.locator('option', { hasText: 'Example Publisher' }).getAttribute('value');
+    await referral.selectOption(childId);
+    await expect(referral.locator('option', { hasText: 'Referral Partner' })).toHaveCount(0);
     await row.getByLabel('Commission Referral Partner earns from referrals (%)').fill('10');
     const [request] = await Promise.all([
         page.waitForRequest(r => new URL(r.url()).pathname.startsWith('/admin/publisher-affiliates/publishers/')),
@@ -569,6 +573,7 @@ test('affiliate Manage posts 10 percent for the referrer from the rendered admin
     expect(request.method()).toBe('POST');
     expect(new URL(request.url()).pathname).toBe('/admin/publisher-affiliates/publishers/' + fields.get('editing_publisher_id'));
     expect(fields.get('commission_percent')).toBe('10');
+    expect(fields.get('new_referral_id')).toBe(childId);
     expect(fields.get('referred_by_publisher_id')).toBe('');
     expect(fields.get('_token')).toBeTruthy();
     expect(fields.has('_method')).toBe(false);
