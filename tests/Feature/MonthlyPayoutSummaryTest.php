@@ -202,6 +202,81 @@ final class MonthlyPayoutSummaryTest extends TestCase
         $this->actingAs($publisherUser)->get(route('admin.finance.monthly-payouts'))->assertForbidden();
     }
 
+    public function test_affiliate_report_shows_scheduled_then_waiting_then_first_eligible_report(): void
+    {
+        $context = $this->context();
+        [$owner, $parent] = $this->publisher('Referral partner');
+        [, $child, $site] = $this->publisher('New referral');
+        $binding = $this->binding($context, $child, $site);
+        $this->fact($child, $site, $binding, '2026-11-25', 20000, 17500, 2500, ReportFinality::Estimated);
+        $this->actingAs($context['admin'])->withSession(['two_factor_passed_at' => now()->timestamp])
+            ->post(route('admin.publisher-affiliates.publishers.update', $parent), [
+                'referral_code' => $parent->referral_code, 'new_referral_id' => $child->id, 'commission_percent' => '10',
+            ])->assertSessionHasNoErrors()->assertSessionHas('status');
+
+        $url = route('publisher.affiliate.index');
+        $this->actingAs($owner)->get($url)->assertOk()
+            ->assertSeeTextInOrder(['Estimated referral earnings', 'Net revenue', 'Your commission', 'New referral', 'Starts 2026-11-26 UTC', '10.00%'])
+            ->assertDontSee('No pending earnings')->assertDontSee('USD 175.00')->assertDontSee('USD 0.00')
+            ->assertViewHas('preview', fn ($rows) => count($rows) === 1 && $rows[0]['basis'] === null && $rows[0]['commission'] === null);
+        $this->get(route('publisher.affiliate.index', ['month' => '2026-10']))->assertViewHas('preview', []);
+
+        $this->travelTo('2026-11-26 00:00:00');
+        $this->fact($child, $site, $binding, '2026-11-26', 45000, 33000, 12000, ReportFinality::Estimated, ReportImportStatus::Failed);
+        $this->get($url)->assertOk()->assertSee('Awaiting first report')->assertDontSee('USD 175.00')
+            ->assertDontSee('USD 330.00')->assertDontSee('USD 0.00')->assertDontSee('Starts 2026-11-26 UTC');
+        $this->fact($child, $site, $binding, '2026-11-26', 10000, 8000, 2000, ReportFinality::Estimated);
+        $this->get($url)->assertOk()->assertDontSee('Awaiting first report')->assertDontSee('USD 175.00')
+            ->assertDontSee('USD 330.00')->assertDontSee($site->primary_domain)
+            ->assertSeeTextInOrder(['New referral', 'Latest report 2026-11-26', 'USD 80.00', '10.00%', 'USD 8.00'])
+            ->assertViewHas('preview', fn ($rows) => count($rows) === 1 && $rows[0]['basis'] === 8000 && $rows[0]['commission'] === 800);
+        $this->assertDatabaseCount('publisher_affiliate_commissions', 0);
+        $this->assertDatabaseCount('publisher_statements', 0);
+    }
+
+    public function test_affiliate_includes_current_day_zero_reports_and_keeps_pending_rows_out_of_currency_totals(): void
+    {
+        $context = $this->context();
+        [$owner, $parent] = $this->publisher('Referral partner');
+        [, $child, $site] = $this->publisher('Reporting publisher');
+        [, $waiting] = $this->publisher('Waiting publisher');
+        $service = app(\App\Services\Reporting\PublisherAffiliateService::class);
+        $service->attribute($child, $parent->referral_code);
+        $service->attribute($waiting, $parent->referral_code);
+        $binding = $this->binding($context, $child, $site);
+        $this->fact($child, $site, $binding, '2026-11-25', 0, 0, 0, ReportFinality::Estimated);
+        $this->fact($child, $site, $binding, '2026-11-26', 12000, 9800, 2200, ReportFinality::Estimated);
+        $this->actingAs($owner)->get(route('publisher.affiliate.index'))->assertOk()
+            ->assertSeeTextInOrder(['Reporting publisher', 'Latest report 2026-11-25', 'USD 0.00', '5.00%', 'USD 0.00'])
+            ->assertSee('Awaiting first report')->assertDontSee('USD 98.00')
+            ->assertViewHas('preview', fn ($rows) => count($rows) === 2 && array_column($rows, 'basis', 'name') === [
+                'Reporting publisher' => 0, 'Waiting publisher' => null,
+            ]);
+    }
+
+    public function test_month_end_referral_shows_next_start_in_arabic_without_moving_revenue_between_months(): void
+    {
+        $context = $this->context();
+        [$owner, $parent] = $this->publisher('Referral partner');
+        [, $child, $site] = $this->publisher('New referral');
+        $binding = $this->binding($context, $child, $site);
+        $this->travelTo('2026-11-30 23:55:00');
+        $this->actingAs($context['admin'])->withSession(['two_factor_passed_at' => now()->timestamp])
+            ->post(route('admin.publisher-affiliates.assign'), [
+                'referrer_id' => $parent->id, 'publisher_ids' => [$child->id],
+            ])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->fact($child, $site, $binding, '2026-11-30', 10000, 7500, 2500, ReportFinality::Estimated);
+        $this->actingAs($owner)->post(route('account.language'), ['locale' => 'ar'])->assertRedirect();
+        $this->get(route('publisher.affiliate.index'))->assertOk()
+            ->assertSee('تبدأ الإحالة يوم 2026-12-01 بالتوقيت العالمي')->assertDontSee('USD 75.00');
+        $this->travelTo('2026-12-01 00:01:00');
+        $this->get(route('publisher.affiliate.index'))->assertOk()->assertSee('في انتظار أول تقرير لهذا الشهر');
+        $this->fact($child, $site, $binding, '2026-12-01', 2000, 1600, 400, ReportFinality::Estimated);
+        $this->get(route('publisher.affiliate.index'))->assertOk()->assertSee('آخر تقرير بتاريخ 2026-12-01')
+            ->assertSee('USD 16.00')->assertSee('USD 0.80')->assertDontSee('USD 75.00');
+        $this->get(route('publisher.affiliate.index', ['month' => '2026-11']))->assertViewHas('preview', []);
+    }
+
     public function test_daily_affiliate_dates_preview_transfer_close_and_payout_totals(): void
     {
         $context = $this->context();
