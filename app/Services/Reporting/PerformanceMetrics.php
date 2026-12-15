@@ -23,6 +23,8 @@ final class PerformanceMetrics
     ];
 
     // Detail-only metrics must never become summary cards or format columns.
+    public const DAILY_DIMENSIONS = ['website' => 'Website'];
+
     public const DAILY_COLUMNS = [
         'ad_exchange_total_requests' => 'Ad Exchange total requests',
         'ad_exchange_fill_rate_bp' => 'Ad Exchange fill rate',
@@ -104,6 +106,7 @@ final class PerformanceMetrics
         }
 
         return match ($metric) {
+            'website' => (string) $value,
             'ctr_bp', 'viewability_bp', 'ad_exchange_fill_rate_bp' => number_format($value / 100, 2).'%',
             'ecpm_minor' => \App\Support\Money::formatMinor((int) $value),
             default => number_format((int) $value),
@@ -112,7 +115,7 @@ final class PerformanceMetrics
 
     public static function label(string $metric, array $context = []): string
     {
-        return (self::COLUMNS + self::DAILY_COLUMNS)[$metric].($metric === 'unfilled_impressions' && ($context['has_site_ad_exchange'] ?? false)
+        return (self::DAILY_DIMENSIONS + self::COLUMNS + self::DAILY_COLUMNS)[$metric].($metric === 'unfilled_impressions' && ($context['has_site_ad_exchange'] ?? false)
             ? ' (ad unit, all sites)' : '');
     }
 }

@@ -27,7 +27,14 @@ class ReportPeriodRequest extends FormRequest
         $daily = $this->routeIs('admin.reporting.index', 'admin.reporting.websites.show',
             'publisher.reporting.index', 'publisher.finance.overview');
 
-        return PerformanceMetrics::COLUMNS + ($daily ? PerformanceMetrics::DAILY_COLUMNS : []);
+        return $daily
+            ? PerformanceMetrics::DAILY_DIMENSIONS + PerformanceMetrics::COLUMNS + PerformanceMetrics::DAILY_COLUMNS
+            : PerformanceMetrics::COLUMNS;
+    }
+
+    public function byWebsite(): bool
+    {
+        return in_array('website', $this->validated('metrics', []), true);
     }
 
     public function rules(): array

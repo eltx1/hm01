@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 final class PublisherPerformanceService
 {
     /** Publisher-safe projection: no gross revenue, margin or other tenant data. */
-    public function summary(Publisher $publisher, string $from, string $to): array
+    public function summary(Publisher $publisher, string $from, string $to, bool $byWebsite = false): array
     {
         $currency = strtoupper((string) config('reporting.canonical_currency', 'USD'));
         $rows = ReportDisplayQuery::constrain(DailyReport::withoutGlobalScopes(), true)
@@ -26,18 +26,17 @@ final class PublisherPerformanceService
         $video = app(VideoPerformanceService::class)->summary($rows, true, $currency, app(VideoPerformanceService::class)->configuration($publisher));
         $rows = $rows->reject(fn ($row) => VideoPerformanceService::isVideo($row));
 
+        $totals = $this->totals($rows);
+        [$days, $details] = DailyPerformanceRows::build($rows, 'label', $this->totals(...), $byWebsite);
+
         return [
             'video' => $video,
             'coverage' => app(ReportCoverageService::class)->forPeriod($from, $to, $currency, $publisher),
             'from' => $from, 'to' => $to, 'currency' => $currency,
             'available' => $rows->isNotEmpty(),
             'updated_at' => $rows->max('updated_at'),
-            ...$this->totals($rows),
-            'days' => $rows->groupBy(fn ($row) => $row->report_date->toDateString())->sortKeys()
-                ->map(fn ($group, $date) => [
-                    'label' => $date, ...$this->totals($group),
-                    ...app(ReportMetricBasis::class)->dailyAdExchange($group),
-                ])->values(),
+            ...$totals,
+            'days' => $days, 'daily_details' => $details,
             'apps' => $rows->filter(fn ($row) => $row->dimension?->mobile_app_id)->groupBy(fn ($row) => $row->dimension->mobile_app_id)
                 ->map(fn ($group) => ['label' => $group->first()->dimension->mobileApp?->name ?? 'Mobile app', ...$this->totals($group)])->values(),
             'websites' => $rows->reject(fn ($row) => $row->dimension?->mobile_app_id)->groupBy(fn ($row) => $row->dimension?->site_id ?? 'unassigned')
