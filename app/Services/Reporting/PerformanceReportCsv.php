@@ -2,6 +2,7 @@
 
 namespace App\Services\Reporting;
 
+use App\Support\Csv;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -19,6 +20,7 @@ final class PerformanceReportCsv
             foreach ($days as $day) {
                 fputcsv($stream, [$day[$publisher ? 'label' : 'date'],
                     ...array_map(fn ($key) => $day[$key] === null ? '' : match ($key) {
+                        'website' => Csv::safeCell($day[$key]),
                         'ctr_bp', 'viewability_bp', 'ad_exchange_fill_rate_bp' => number_format($day[$key] / 100, 2, '.', '').'%',
                         'ecpm_minor' => number_format($day[$key] / 100, 2, '.', ''),
                         default => $day[$key],

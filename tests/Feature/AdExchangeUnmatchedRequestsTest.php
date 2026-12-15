@@ -156,6 +156,108 @@ class AdExchangeUnmatchedRequestsTest extends TestCase
         $this->assertNull($basis->dailyAdExchange(collect([['impressions' => null] + $valid]))['ad_exchange_fill_rate_bp']);
     }
 
+    public function test_website_is_opt_in_and_splits_each_day_without_duplicating_chart_totals_or_disclosing_other_publishers(): void
+    {
+        $context = [$admin, $user, $publisher, $site, $connection] = $this->context();
+        $this->import($context);
+        $this->import($context, self::TO, finality: ReportFinality::Estimated);
+        $extra = $connection->replicate();
+        $extra->connection_id = 'more-units';
+        $extra->save();
+        $this->import([$admin, $user, $publisher, $site, $extra], metrics: [
+            'gam_ad_unit_id' => '80413', 'ad_requests' => 80, 'matched_requests' => 60, 'impressions' => 20,
+        ]);
+        $secondSite = $this->makeSiteFor($publisher, $user, [
+            'display_name' => $site->display_name, 'primary_domain' => 'second-publisher-site.example',
+        ]);
+        $second = $connection->replicate();
+        $second->connection_id = 'second-site';
+        $second->save();
+        $this->import([$admin, $user, $publisher, $secondSite, $second], metrics: [
+            'gam_ad_unit_id' => '80414', 'ad_requests' => 50, 'matched_requests' => 45, 'impressions' => 40,
+        ], finality: ReportFinality::Estimated);
+
+        $otherUser = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
+        $otherPublisher = $this->makePublisherFor($otherUser);
+        $private = $this->makeSiteFor($otherPublisher, $otherUser, ['primary_domain' => 'another-organization.example']);
+        $other = $connection->replicate();
+        $other->organization_id = $otherPublisher->organization_id;
+        $other->connection_id = 'other-site';
+        $other->save();
+        $this->import([$admin, $otherUser, $otherPublisher, $private, $other], metrics: ['gam_ad_unit_id' => '80415']);
+        foreach ([$connection, $extra, $second, $other] as $source) $this->classify($source);
+
+        $before = DB::table('daily_reports')->orderBy('id')->get()->toJson();
+        $dates = ['from' => self::FROM, 'to' => self::TO];
+        $columns = [...array_keys(PerformanceMetrics::COLUMNS), ...array_keys(PerformanceMetrics::DAILY_COLUMNS)];
+        $selection = $dates + ['customize' => 1, 'metrics' => [...$columns, 'website']];
+        $this->actingAs($user);
+        $default = $this->get(route('publisher.reporting.index', $dates))->assertOk()->assertViewHas('reportMetrics', $columns);
+        $original = $default->viewData('performance');
+        $this->assertCount(2, $original['daily_details']);
+        $this->assertArrayNotHasKey('website', $original['days']->first());
+        foreach (['publisher.reporting.index', 'publisher.finance.overview'] as $route) {
+            $report = $this->get(route($route, $selection))->assertOk()->assertDontSee($private->primary_domain)
+                ->assertSee('Clear Website to count each unit once per day.')
+                ->assertViewHas('reportMetrics', ['website', ...$columns]);
+            $data = $report->viewData('performance');
+            $details = $data['daily_details'];
+            $this->assertSame($original['days']->all(), $data['days']->all());
+            $this->assertSame([$site->primary_domain, $secondSite->primary_domain, $site->primary_domain], $details->pluck('website')->all());
+            $this->assertSame([90, 40, 70], $details->pluck('impressions')->all());
+            $this->assertSame([200, 50, 120], $details->pluck('ad_exchange_total_requests')->all());
+            $this->assertSame([4500, 8000, 5833], $details->pluck('ad_exchange_fill_rate_bp')->all());
+            $this->assertSame([false, true, true], $details->pluck('has_estimates')->all());
+            foreach ($data['days'] as $day) {
+                foreach (['earnings_minor', 'estimated_minor', 'finalized_minor', 'clicks', 'impressions', 'ad_exchange_total_requests'] as $field) {
+                    $this->assertSame($day[$field], $details->where('label', $day['label'])->sum($field));
+                }
+            }
+            if ($route === 'publisher.reporting.index') $this->fixture('publisher-sites', $report);
+            $csv = $this->get(route($route, $selection + ['export' => 'csv']))->assertOk()->streamedContent();
+            $this->assertStringStartsWith('Date,Website,Impressions,Clicks,', $csv);
+            $this->assertStringNotContainsString($private->primary_domain, $csv);
+            $this->assertStringNotContainsString('Gross revenue', $csv);
+            $this->assertCount(4, explode("\n", trim($csv)));
+            $this->assertStringContainsString(self::FROM.',request-fixture.example,90,4,', $csv);
+            $this->assertStringContainsString(self::FROM.',second-publisher-site.example,40,2,', $csv);
+        }
+        $this->get(route('publisher.reporting.index', $dates + ['metrics' => ['website']]))->assertOk()
+            ->assertViewHas('reportMetrics', ['website'])->assertSee($secondSite->primary_domain);
+        $this->get(route('publisher.reporting.index', $dates + ['metrics' => ['website', 'website']]))->assertSessionHasErrors('metrics.0');
+
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $report = $this->get(route('admin.reporting.index', $selection))->assertOk()->assertSee($private->primary_domain);
+        $this->fixture('admin-sites', $report);
+        $summary = $report->viewData('summary');
+        $this->assertCount(2, $summary['daily_revenue']);
+        $this->assertCount(4, $summary['daily_details']);
+        $this->assertSame($summary['daily_revenue']->sum('gross_revenue_minor'), $summary['daily_details']->sum('gross_revenue_minor'));
+        $this->get(route('admin.reporting.websites.index', $selection))->assertSessionHasErrors('metrics.9');
+        foreach (['admin.reporting.index' => [], 'admin.reporting.websites.show' => ['site' => $site]] as $route => $extraParams) {
+            $csv = $this->get(route($route, $selection + $extraParams + ['export' => 'csv']))->assertOk()->streamedContent();
+            $this->assertStringStartsWith('Date,Website,Impressions,Clicks,', $csv);
+            $this->assertStringContainsString(self::FROM.',request-fixture.example,90,4,', $csv);
+            $this->assertCount($extraParams ? 3 : 5, explode("\n", trim($csv)));
+        }
+        $this->assertSame($before, DB::table('daily_reports')->orderBy('id')->get()->toJson());
+    }
+
+    public function test_website_split_retains_facts_without_a_website_and_handles_only_the_website_column(): void
+    {
+        $context = [$admin, $user, $publisher, $site, $connection] = $this->context();
+        $this->import($context, metrics: ['site_id' => null], provenance: false);
+        $this->import($context, self::TO, provenance: false);
+        $params = ['from' => self::FROM, 'to' => self::TO, 'metrics' => ['website']];
+        $summary = $this->actingAs($user)->get(route('publisher.reporting.index', $params))
+            ->assertOk()->assertDontSee('Clear Website to count each unit once per day.')->viewData('performance');
+        $this->assertSame(['Unassigned', $site->primary_domain], $summary['daily_details']->pluck('website')->all());
+        $this->assertSame($summary['earnings_minor'], $summary['daily_details']->sum('earnings_minor'));
+        $csv = $this->get(route('publisher.reporting.index', $params + ['export' => 'csv']))->assertOk()->streamedContent();
+        $this->assertStringStartsWith('Date,Website,"Publisher earnings (USD)"', $csv);
+        $this->assertStringContainsString(self::FROM.',Unassigned,', $csv);
+    }
+
     public function test_inconsistent_day_cannot_be_hidden_by_positive_other_days_or_clamped_to_zero(): void
     {
         $context = [$admin, , $publisher, $site, $connection] = $this->context();

@@ -26,13 +26,13 @@ class ReportingController extends Controller
     {
         $publisher = $this->publisher($request);
         $performance = app(PublisherPerformanceService::class)->summary(
-            $publisher, $request->validated('from'), $request->validated('to'),
+            $publisher, $request->validated('from'), $request->validated('to'), byWebsite: $request->byWebsite(),
         );
         if ($request->validated('export') === 'video_csv') {
             return app(\App\Services\Reporting\VideoReportCsv::class)->download($performance['video'], true);
         }
         if ($request->validated('export') === 'csv') {
-            return app(\App\Services\Reporting\PerformanceReportCsv::class)->download($performance['days'], $request->selectedMetrics($performance), $performance['currency'], true);
+            return app(\App\Services\Reporting\PerformanceReportCsv::class)->download($performance['daily_details'], $request->selectedMetrics($performance), $performance['currency'], true);
         }
 
         return view('publisher.reporting.index', [
@@ -73,13 +73,13 @@ class ReportingController extends Controller
     {
         $publisher = $this->publisher($request);
         $performance = app(PublisherPerformanceService::class)->summary(
-            $publisher, $request->validated('from'), $request->validated('to'),
+            $publisher, $request->validated('from'), $request->validated('to'), byWebsite: $request->byWebsite(),
         );
         if ($request->validated('export') === 'video_csv') {
             return app(\App\Services\Reporting\VideoReportCsv::class)->download($performance['video'], true);
         }
         if ($request->validated('export') === 'csv') {
-            return app(\App\Services\Reporting\PerformanceReportCsv::class)->download($performance['days'], $request->selectedMetrics($performance), $performance['currency'], true);
+            return app(\App\Services\Reporting\PerformanceReportCsv::class)->download($performance['daily_details'], $request->selectedMetrics($performance), $performance['currency'], true);
         }
 
         return view('publisher.finance.overview', [

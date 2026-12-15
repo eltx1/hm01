@@ -27,7 +27,7 @@ final class AdminWebsitePerformanceService
             ...$this->totals($rows),
             'days' => $rows->groupBy(fn ($row) => $row->report_date->toDateString())->sortKeys()
                 ->map(fn ($group, $date) => [
-                    'date' => $date, ...$this->totals($group),
+                    'date' => $date, 'website' => DailyPerformanceRows::website($site), ...$this->totals($group),
                     ...app(ReportMetricBasis::class)->dailyAdExchange($group),
                 ])->values(),
         ];

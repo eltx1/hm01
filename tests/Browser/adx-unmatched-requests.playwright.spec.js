@@ -165,3 +165,56 @@ for (const name of ['directory', 'directory-mixed', 'directory-mixed-selected'])
         }
     });
 }
+
+for (const name of ['publisher', 'admin']) {
+    test(`${name}: Website splits daily rows only after Apply`, async ({ page }) => {
+        const publisher = name === 'publisher';
+        await open(page, name);
+        await page.getByText('Customize columns', { exact: false }).click();
+        const website = page.getByRole('checkbox', { name: 'Website', exact: true });
+        await expect(website).not.toBeChecked();
+        await website.check();
+        const [apply] = await Promise.all([
+            page.waitForRequest(request => new URL(request.url()).searchParams.getAll('metrics[]').includes('website')),
+            page.getByRole('button', { name: publisher ? 'Apply columns' : 'Update report', exact: true }).click(),
+        ]);
+        expect(new URL(apply.url()).searchParams.getAll('metrics[]')).toHaveLength(10);
+    });
+
+    test(`${name}: Website splits daily rows only and survives shortcuts and CSV`, async ({ page }, info) => {
+        const publisher = name === 'publisher';
+        await open(page, name + '-sites');
+        const website = page.getByRole('checkbox', { name: 'Website', exact: true });
+        const caption = publisher ? 'Daily publisher performance' : 'Daily admin performance';
+        const daily = page.locator(`[aria-label="${caption}"]`);
+        const labels = publisher
+            ? ['request-fixture.example', 'request-fixture.example', 'second-publisher-site.example']
+            : ['another-organization.example', 'request-fixture.example', 'second-publisher-site.example', 'request-fixture.example'];
+        if (publisher && page.viewportSize().width <= 600) {
+            const items = daily.locator('.publisher-report-mobile-row .report-website');
+            await expect(items.locator('dt')).toHaveText(['Website', 'Website', 'Website']);
+            await expect(items.locator('dd')).toHaveText(labels);
+        } else {
+            await expect(daily.locator('thead th').nth(1)).toHaveText('Website');
+            await expect(daily.locator('tbody td:first-of-type')).toHaveText(labels);
+            await expect(daily.locator('thead th').nth(2)).toHaveText('Impressions');
+        }
+        await expect(page.locator('.report-performance-table:not(.report-performance-table--date) .report-website')).toHaveCount(0);
+        await expect(page.locator('.report-quality-metrics, .publisher-ad-metrics').getByText('Website', { exact: true })).toHaveCount(0);
+        const shortcut = page.getByRole('navigation', { name: 'Quick reporting periods' }).getByRole('link', { name: 'Yesterday', exact: true });
+        expect(new URL(await shortcut.getAttribute('href')).searchParams.get('metrics[0]')).toBe('website');
+        for (const theme of ['dark', 'light']) {
+            await expect(page.locator('html')).toHaveAttribute('data-hm-theme', theme);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+            await page.screenshot({ path: info.outputPath(`reports-daily-sites-${name}-${theme}.png`), fullPage: true });
+            if (theme === 'dark') await page.getByRole('button', { name: 'Switch to White Mode' }).click();
+        }
+        await page.getByText('Customize columns', { exact: false }).click();
+        await expect(website).toBeChecked();
+        const [download] = await Promise.all([
+            page.waitForRequest(request => new URL(request.url()).searchParams.get('export') === 'csv'),
+            page.getByRole('button', { name: 'Download CSV' }).click(),
+        ]);
+        expect(new URL(download.url()).searchParams.getAll('metrics[]')).toContain('website');
+    });
+}

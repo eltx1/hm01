@@ -30,7 +30,7 @@
         <x-report-chart :rows="$summary['daily_revenue']" :currency="$summary['currency']" :from="$summary['from']" :to="$summary['to']" />
         <div class="report-chart-foot"><span><i aria-hidden="true"></i> Gross revenue</span><span>Only imported days are plotted · Gaps indicate missing data</span></div>
         <details class="report-data-details" open><summary>Daily performance details</summary>
-            <x-report-performance-table :rows="$summary['daily_revenue']" :metrics="$reportMetrics" :currency="$summary['currency']" label-key="date" revenue-key="gross_revenue_minor" revenue-label="Gross revenue" caption="Daily admin performance" />
+            <x-report-performance-table :rows="$summary['daily_details']" :metrics="$reportMetrics" :currency="$summary['currency']" label-key="date" revenue-key="gross_revenue_minor" revenue-label="Gross revenue" caption="Daily admin performance" />
         </details>
     @else<p class="report-chart-empty muted">Your revenue trend will appear when imported reports are available.</p>@endif
 </article>

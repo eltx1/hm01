@@ -27,6 +27,7 @@ final class UnifiedReportService
         CarbonInterface|string|null $to = null,
         ?string $currency = null,
         bool $includeEstimates = false,
+        bool $byWebsite = false,
     ): array {
         [$from, $to] = $this->range($from, $to);
         $currency = $this->currency($currency);
@@ -50,6 +51,12 @@ final class UnifiedReportService
         $mcmAdjustment = (int) $adjustments->sum(fn ($adjustment) => (int) data_get($adjustment->metadata, 'mcm_partner_impact_minor', 0));
         $performance = app(PerformanceMetrics::class)->summarize($rows, 'gross_revenue_minor');
 
+        [$days, $details] = DailyPerformanceRows::build($rows, 'date', static fn (Collection $group) => [
+            'has_estimates' => $group->contains('finality', ReportFinality::Estimated),
+            ...app(PerformanceMetrics::class)->summarize($group, 'gross_revenue_minor'),
+            'gross_revenue_minor' => (int) $group->sum('gross_revenue_minor'),
+        ], $byWebsite);
+
         return [
             'from' => $from, 'to' => $to, 'currency' => $currency,
             'video' => [...$video, 'includes_estimates' => $includeEstimates],
@@ -66,13 +73,7 @@ final class UnifiedReportService
             'metric_basis_incomplete' => $performance['metric_basis_incomplete'],
             'available' => $rows->isNotEmpty(),
             'updated_at' => $rows->max('updated_at'),
-            'daily_revenue' => $rows->groupBy(fn ($row) => $row->report_date->toDateString())->sortKeys()
-                ->map(fn ($group, $date) => [
-                    'date' => $date, 'has_estimates' => $group->contains('finality', ReportFinality::Estimated),
-                    ...app(PerformanceMetrics::class)->summarize($group, 'gross_revenue_minor'),
-                    ...app(ReportMetricBasis::class)->dailyAdExchange($group),
-                    'gross_revenue_minor' => (int) $group->sum('gross_revenue_minor'),
-                ])->values(),
+            'daily_revenue' => $days, 'daily_details' => $details,
             'managed_impressions' => $performance['impressions'],
             'horus_gam_impressions' => app(ReportMetricBasis::class)->counter($horusGam, 'impressions'),
             'gross_revenue_minor' => (int) $rows->sum('gross_revenue_minor'),

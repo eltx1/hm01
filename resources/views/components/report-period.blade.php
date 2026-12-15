@@ -21,10 +21,11 @@
             </fieldset>
             @if($daily)
                 <fieldset><legend>{{ __('Daily breakdown only') }}</legend>
-                    @foreach(\App\Services\Reporting\PerformanceMetrics::DAILY_COLUMNS as $key => $label)
+                    @foreach(\App\Services\Reporting\PerformanceMetrics::DAILY_DIMENSIONS + \App\Services\Reporting\PerformanceMetrics::DAILY_COLUMNS as $key => $label)
                         <label><input type="checkbox" name="metrics[]" value="{{ $key }}" @checked(in_array($key, $metrics, true))> {{ __($label) }}</label>
                     @endforeach
                 </fieldset>
+                <p class="muted">{{ __('Select Website to show a separate row for each website per day.') }}</p>
             @endif
             <p class="muted">{{ __('Choose columns, then update your report. Earnings always stay visible.') }}</p>
         </details>

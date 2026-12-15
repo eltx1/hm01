@@ -85,6 +85,13 @@ has an undefined fill rate. Missing Ad Exchange scope or request counts make
 both fields unavailable for that day. This projection reads existing reports
 and requires no backfill.
 
+The optional Website column splits daily details and the CSV by reporting
+date and website ID, using the website domain as its label. Daily chart
+points and the totals above the table stay aggregated. Each group recomputes
+rates from its own counts. App and unassigned facts retain separate labels.
+The independent all-sites unfilled count for a shared unit can appear on
+multiple websites. Clear Website for the de-duplicated daily unit count.
+
 The normal import, revenue-rule, reconciliation, monthly close and statement
 pipeline is used. Hourly rows remain estimated. Missing daily coverage blocks
 financial close. A complete site source can satisfy demand-account financial

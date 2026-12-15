@@ -44,7 +44,7 @@
     <section class="publisher-report-details" aria-labelledby="daily-report-heading">
         <div class="report-card-heading"><h3 id="daily-report-heading">{{ __('Daily breakdown') }}</h3></div>
         <x-publisher-report-columns :daily="true" :metrics="$reportMetrics" />
-        <x-report-performance-table :rows="$performance['days']->reverse()->values()" :metrics="$reportMetrics" :currency="$performance['currency']" :mobile-cards="true" caption="Daily publisher performance" />
+        <x-report-performance-table :rows="$performance['daily_details']->sortByDesc('label')->values()" :metrics="$reportMetrics" :currency="$performance['currency']" :mobile-cards="true" caption="Daily publisher performance" />
     </section>
     <section class="publisher-report-details" aria-labelledby="website-report-heading">
         <div class="report-card-heading"><h3 id="website-report-heading">{{ __('Website breakdown') }}</h3><span class="report-state">{{ $performance['websites']->count() }} {{ $performance['websites']->count() === 1 ? 'website' : 'websites' }}</span></div>

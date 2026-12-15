@@ -53,7 +53,7 @@ class NullableReportingMetricsViewTest extends TestCase
             'managed_impressions' => $counter, 'horus_gam_impressions' => $counter,
             'gross_revenue_minor' => 12345, 'net_revenue_minor' => 12345,
             'publisher_earnings_minor' => 8642, 'horus_margin_minor' => 3703,
-            'daily_revenue' => $daily, 'revenue_by_publisher' => $groups,
+            'daily_revenue' => $daily, 'daily_details' => $daily, 'revenue_by_publisher' => $groups,
             'revenue_by_website' => $groups, 'revenue_by_source' => $groups, 'revenue_by_campaign' => $groups,
         ]);
         $this->patchView('admin.reporting.website', 'summary', [
