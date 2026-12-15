@@ -277,6 +277,98 @@ final class MonthlyPayoutSummaryTest extends TestCase
         $this->get(route('publisher.affiliate.index', ['month' => '2026-11']))->assertViewHas('preview', []);
     }
 
+    public function test_referral_breakdown_conserves_fractional_cents_across_rates_weeks_and_currencies(): void
+    {
+        $context = $this->context();
+        [$owner, $parent] = $this->publisher('Partner');
+        [, $child, $site] = $this->publisher('Publisher');
+        $binding = $this->binding($context, $child, $site);
+        $child->update(['referred_by_publisher_id' => $parent->id, 'referred_at' => '2026-11-01']);
+        // 9 cents at 5% and 7 cents at 10% round to a single cent, not a cent per day.
+        foreach ([22 => 9, 23 => 1, 24 => 6] as $day => $net) {
+            $this->fact($child, $site, $binding, '2026-11-'.$day, 12, $net, 12 - $net, ReportFinality::Estimated);
+        }
+        \Illuminate\Support\Facades\DB::table('affiliate_terms')->insert([
+            'subject' => $parent->id, 'effective_on' => '2026-11-23', 'rate_bp' => 1000,
+        ]);
+        $this->fact($child, $site, $binding, '2026-11-24', 2500, 2000, 500, ReportFinality::Estimated)
+            ->update(['currency' => 'EUR', 'impressions' => 0]);
+        $this->fact($child, $site, $binding, '2026-10-31', 90000, 81000, 9000, ReportFinality::Estimated);
+        $this->fact($child, $site, $binding, '2026-11-25', 90000, 81000, 9000, ReportFinality::Estimated, ReportImportStatus::Failed);
+        $this->fact($child, $site, $binding, '2026-11-26', 90000, 81000, 9000, ReportFinality::Estimated);
+        $this->actingAs($owner);
+        $initial = $this->get(route('publisher.affiliate.index'))->assertOk();
+        $days = $initial->viewData('activity')['rows']->getCollection()->where('currency', 'USD');
+        $this->assertSame(['2026-11-24' => 0, '2026-11-23' => 1, '2026-11-22' => 0], $days->pluck('commission', 'from')->all());
+        $months = collect($initial->viewData('preview'))->where('currency', 'USD');
+        $this->assertSame($months->sum('commission'), $days->sum('commission'));
+        $this->assertSame($months->sum('basis'), $days->sum('basis'));
+        $activity = $this->get(route('publisher.affiliate.index', ['interval' => 'weekly']))->assertOk()->viewData('activity');
+        $this->assertSame(3, $activity['rows']->total());
+        $this->assertSame(1, $activity['totals']->where('currency', 'USD')->sole()['commission']);
+        $eur = $activity['totals']->where('currency', 'EUR')->sole();
+        $this->assertSame([200, 0, null, null], [$eur['commission'], $eur['impressions'], $eur['ctr_bp'], $eur['ecpm_minor']]);
+        $this->assertDatabaseCount('publisher_affiliate_commissions', 0);
+    }
+
+    public function test_incomplete_referral_counters_never_create_partial_weekly_ratios_or_expose_other_publishers(): void
+    {
+        $context = $this->context();
+        [$owner, $parent] = $this->publisher('Partner');
+        [, $child, $site] = $this->publisher('Referral');
+        [, $private, $otherSite] = $this->publisher('Private unrelated publisher');
+        $child->update(['referred_by_publisher_id' => $parent->id, 'referred_at' => '2026-11-01']);
+        $binding = $this->binding($context, $child, $site);
+        $this->fact($child, $site, $binding, '2026-11-23', 10000, 7000, 3000, ReportFinality::Estimated);
+        $missing = $this->fact($child, $site, $binding, '2026-11-24', 3000, 2000, 1000, ReportFinality::Estimated);
+        $missing->dimension()->withoutGlobalScopes()->firstOrFail()->update(['external_dimensions' => []]);
+        $this->fact($private, $otherSite, $this->binding($context, $private, $otherSite), '2026-11-23',
+            90000, 81000, 9000, ReportFinality::Estimated);
+        $this->fact($child, $site, $binding, '2026-11-23', 90000, 81000, 9000, ReportFinality::Estimated)
+            ->update(['organization_id' => $private->organization_id]);
+        $response = $this->actingAs($owner)->get(route('publisher.affiliate.index',
+            ['referral' => $private->id, 'interval' => 'weekly']))->assertOk()
+            ->assertDontSee('Private unrelated publisher')->assertDontSee($private->id)->assertDontSee($site->primary_domain);
+        $activity = $response->viewData('activity');
+        $this->assertNull($activity['selected']);
+        $week = $activity['rows']->getCollection()->sole();
+        $this->assertSame([9000, 450, null, null, null, null], [
+            $week['basis'], $week['commission'], $week['impressions'], $week['clicks'], $week['ecpm_minor'], $week['ctr_bp'],
+        ]);
+        $this->assertDatabaseCount('publisher_statements', 0);
+    }
+
+    public function test_referral_pagination_keeps_full_totals_and_same_name_publishers_separate(): void
+    {
+        $context = $this->context();
+        [$owner, $parent] = $this->publisher('Partner');
+        $ids = [];
+        foreach ([100, 200] as $net) {
+            [, $child, $site] = $this->publisher('Twin');
+            $ids[] = $child->id;
+            $child->update(['referred_by_publisher_id' => $parent->id, 'referred_at' => '2026-10-30']);
+            $binding = $this->binding($context, $child, $site);
+            foreach (range(1, 16) as $day) {
+                $this->fact($child, $site, $binding, sprintf('2026-11-%02d', $day), 300, $net, 300 - $net, ReportFinality::Estimated);
+            }
+            $this->fact($child, $site, $binding, '2026-10-31', 300, 250, 50, ReportFinality::Estimated);
+        }
+        $this->actingAs($owner);
+        $activity = $this->get(route('publisher.affiliate.index', ['performance_page' => 2]))->assertOk()
+            ->assertSee('#referral-performance')->viewData('activity');
+        $this->assertSame(32, $activity['rows']->total());
+        $this->assertSame(1, $activity['rows']->count());
+        $this->assertSame(4800, $activity['totals']->sole()['basis']);
+        $this->assertSame(2, $activity['options']->unique()->count());
+        $filtered = $this->get(route('publisher.affiliate.index', ['referral' => $ids[1], 'interval' => 'weekly']))
+            ->assertOk()->viewData('activity');
+        $this->assertSame(3200, $filtered['totals']->sole()['basis']);
+        $this->assertSame(160, $filtered['totals']->sole()['commission']);
+        // Sunday November 1 is the last day of a week that started in October.
+        $this->assertSame(200, $filtered['rows']->last()['basis']);
+        $this->assertSame('2026-11-01', $filtered['rows']->last()['from']);
+    }
+
     public function test_daily_affiliate_dates_preview_transfer_close_and_payout_totals(): void
     {
         $context = $this->context();
@@ -333,7 +425,16 @@ final class MonthlyPayoutSummaryTest extends TestCase
         $csv = $this->get(route('admin.finance.monthly-payouts.csv', ['month' => '2026-11']))->assertOk()->streamedContent();
         $this->assertStringContainsString('25.50,525.50,99.50', $csv);
         $this->actingAs($firstUser)->get(route('publisher.affiliate.index', ['month' => '2026-11']))->assertOk()
-            ->assertSee('Nile Media')->assertSee('USD 19.25')->assertViewHas('preview', []);
+            ->assertSee('Nile Media')->assertSee('USD 19.25')->assertViewHas('preview', [])
+            ->assertViewHas('activity', fn ($data) => $data['rows']->pluck('from')->all() === ['2026-11-28', '2026-11-27', '2026-11-26']);
+        $weekly = $this->get(route('publisher.affiliate.index', ['month' => '2026-11', 'interval' => 'weekly']))
+            ->assertOk()->assertViewHas('missingDetails', false)->viewData('activity')['rows']->getCollection()->sole();
+        $this->assertSame([3000, 30000, 1925, [500, 625, 800], true], [
+            $weekly['impressions'], $weekly['basis'], $weekly['commission'], $weekly['rates'], $weekly['final'],
+        ]);
+        $this->actingAs($secondUser)->get(route('publisher.affiliate.index', ['month' => '2026-11']))
+            ->assertViewHas('activity', fn ($data) => $data['rows']->pluck('from')->all() === ['2026-11-29']);
+        $this->assertDatabaseCount('publisher_affiliate_commissions', 4);
     }
 
     public function test_affiliate_batch_is_admin_only_atomic_and_rejects_cycles(): void
@@ -394,5 +495,16 @@ final class MonthlyPayoutSummaryTest extends TestCase
         $this->assertSame($closed->totals['horus_earnings_minor'] - $earned, $total['horus_after_affiliates_minor']);
         $this->assertSame(0, $total['ready_minor']);
         $this->actingAs($user)->get(route('publisher.affiliate.index'))->assertOk()->assertSee('0.00%');
+        $closedUrl = route('publisher.affiliate.index', ['month' => '2026-11']);
+        $rows = $this->get($closedUrl)->assertOk()->assertViewHas('missingDetails', false)
+            ->viewData('activity')['rows']->getCollection();
+        $this->assertSame([$basis, $earned], [$rows->last()['basis'], $rows->last()['commission']]);
+        $this->assertSame([7000, 0], [$rows->first()['basis'], $rows->first()['commission']]);
+        // A damaged historical snapshot must not be replaced with fresh estimates.
+        DailyReport::withoutGlobalScopes()->where('financial_period_id', $period->id)->increment('publisher_earnings_minor');
+        $this->get($closedUrl)->assertOk()->assertViewHas('missingDetails', true)
+            ->assertViewHas('activity', fn ($data) => $data['rows']->isEmpty())
+            ->assertSee('Some finalized earnings have no matching daily breakdown.');
+        $this->assertDatabaseHas('publisher_affiliate_commissions', ['basis_minor' => $basis, 'commission_minor' => $earned]);
     }
 }

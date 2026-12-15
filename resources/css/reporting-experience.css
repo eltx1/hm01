@@ -336,3 +336,38 @@
 .ad-format-opportunities { padding: 1rem 1.2rem; border: 1px solid rgba(52, 199, 123, .45); border-radius: .9rem; background: rgba(52, 199, 123, .06); display: grid; gap: .5rem; }
 .ad-format-opportunities h3 { margin: 0; font-size: .9rem; }
 .ad-format-opportunities ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .35rem; font-size: .78rem; }
+
+/* Affiliate summaries and per-referral performance, including narrow publisher screens. */
+#referral-summary, #referral-performance { scroll-margin-block-start: 5.5rem; }
+.referral-interval { display: inline-flex; gap: .2rem; padding: .2rem; border: 1px solid var(--ds-border); border-radius: .75rem; }
+.referral-interval a { display: grid; place-items: center; flex: 1; min-height: 2.5rem; padding-inline: 1rem; font-weight: 600; color: var(--hm-muted); border-radius: .55rem; }
+.referral-interval a[aria-current] { background: var(--hm-gold); color: var(--hm-ink); }
+.referral-filter { display: flex; gap: .5rem; max-width: 28rem; margin-block: .85rem; }
+.referral-filter select.hm-input { flex: 1; min-width: 0; }
+.referral-table.table-wrap table { width: 100%; min-width: 0; }
+.referral-table tr > :first-child { text-align: start; overflow-wrap: anywhere; white-space: normal; }
+.referral-detail tr > :not(:first-child) { text-align: right; }
+.referral-detail.table-wrap :is(th,td) { padding-inline: .65rem; white-space: normal; }
+.referral-detail tr > :last-child strong { color: var(--ds-accent-strong); }
+.referral-detail .table-note { font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+    .referral-interval { width: 100%; }
+    .referral-table.table-wrap :is(table,tbody,tfoot) { display: block; min-width: 0; }
+    .referral-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .referral-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .8rem; gap: .75rem; }
+    .referral-table tr + tr, .referral-table tfoot { border-block-start: 1px solid var(--ds-border); }
+    .referral-table tfoot { background: var(--ds-table-head); }
+    .referral-table.table-wrap tr > :is(th,td) {
+        display: block; min-width: 0; padding: 0; border: 0; background: none;
+        text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: .875rem;
+    }
+    [dir="rtl"] .referral-table.table-wrap tr > :is(th,td) { text-align: right; }
+    .referral-table tr > :first-child { grid-column: 1 / -1; }
+    .referral-table [data-label]::before {
+        content: attr(data-label); display: block; color: var(--hm-muted);
+        font-weight: 500; font-size: .75rem; margin-block-end: .15rem;
+    }
+    .referral-summary.table-wrap tr > td:nth-child(3) { grid-row: 1; grid-column: 2; }
+    .referral-summary.table-wrap tbody tr > td:first-child { grid-column: 1; }
+    .referral-summary.table-wrap tfoot tr > td:empty { display: none; }
+}
