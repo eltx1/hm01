@@ -255,3 +255,21 @@ and the page has a CSV download.
 Code: `app/Services/Reporting/MonthlyPayoutSummaryService.php`,
 `resources/views/admin/finance/monthly-payouts.blade.php`; tests:
 `tests/Feature/MonthlyPayoutSummaryTest.php`.
+
+### Referral performance
+
+In Affiliate referrals, choose a report month and use Daily or Weekly under
+Referral performance. The publisher filter applies to the details and their
+period totals. The monthly preview above it still covers all referrals.
+Each row includes only reported dates attributed to that referrer, considering
+admin transfers and the rate effective on each report date. Monday–Sunday
+weeks stop at the selected month's boundaries. Their dates are the first and
+last eligible reports. Currencies and referred publishers stay separate.
+
+Net revenue is the eligible publisher earnings basis across all included ad
+formats. Net eCPM and CTR use summed counts, with unavailable ratios displayed
+as a dash. Each rate's commissions are allocated cumulatively in minor units
+so that daily, weekly and monthly amounts agree. No daily credit is posted.
+Closed breakdowns apply dated statement adjustments and must reconcile to
+the stored rate lines. For unmatched historical credits, use Finalized
+affiliate earnings. No website, gross revenue or company share is exposed.

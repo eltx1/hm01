@@ -32,10 +32,17 @@
     </div>
 </article>
 
-<article class="workspace-section">
+<article class="workspace-section" id="referral-summary">
     <div class="workspace-heading">
-        <h2>{{ __('Estimated referral earnings') }}</h2>
-        <form method="GET" class="inline-form">
+        <div>
+            <h2>{{ __('Estimated referral earnings') }}</h2>
+            @if($activity['rows']->isNotEmpty())
+                <a class="text-link" href="#referral-performance">{{ __('Referral performance') }} ↓</a>
+            @endif
+        </div>
+        <form method="GET" action="{{ route('publisher.affiliate.index') }}#referral-summary" class="inline-form">
+            @if($activity['weekly'])<input type="hidden" name="interval" value="weekly">@endif
+            @if($activity['selected'])<input type="hidden" name="referral" value="{{ $activity['selected'] }}">@endif
             <select name="month" aria-label="{{ __('Report month') }}" class="hm-input">
                 @foreach($months as $key)
                     <option value="{{ $key }}" @selected($month === $key)>{{ $key }}</option>
@@ -49,7 +56,7 @@
         @if(collect($preview)->contains('currency', null))
             <p class="table-note">{{ __('Net revenue and commission appear after the first report dated on or after the referral start date.') }}</p>
         @endif
-        <div class="table-wrap">
+        <div class="table-wrap referral-table referral-summary">
             <table>
                 <thead><tr><th>{{ __('Publisher') }}</th><th>{{ __('Net revenue') }}</th><th>{{ __('Rate') }}</th><th>{{ __('Your commission') }}</th></tr></thead>
                 <tbody>
@@ -67,15 +74,15 @@
                                 @endif
                             </span>
                         </td>
-                        <td class="money" dir="ltr">{{ $row['basis'] === null ? '—' : $row['currency'].' '.\App\Support\Money::formatMinor($row['basis']) }}</td>
-                        <td dir="ltr">{{ number_format($row['rate'] / 100, 2) }}%</td>
-                        <td class="money" dir="ltr">{{ $row['commission'] === null ? '—' : $row['currency'].' '.\App\Support\Money::formatMinor($row['commission']) }}</td>
+                        <td class="money" data-label="{{ __('Net revenue') }}" dir="ltr">{{ $row['basis'] === null ? '—' : $row['currency'].' '.\App\Support\Money::formatMinor($row['basis']) }}</td>
+                        <td data-label="{{ __('Rate') }}" dir="ltr">{{ number_format($row['rate'] / 100, 2) }}%</td>
+                        <td class="money" data-label="{{ __('Your commission') }}" dir="ltr">{{ $row['commission'] === null ? '—' : $row['currency'].' '.\App\Support\Money::formatMinor($row['commission']) }}</td>
                     </tr>
                 @endforeach
                 </tbody>
                 <tfoot>
                 @foreach(collect($preview)->whereNotNull('currency')->groupBy('currency') as $currency => $group)
-                    <tr><th>{{ __('Total') }}</th><td dir="ltr">{{ $currency }} {{ \App\Support\Money::formatMinor($group->sum('basis')) }}</td><td></td><th dir="ltr">{{ $currency }} {{ \App\Support\Money::formatMinor($group->sum('commission')) }}</th></tr>
+                    <tr><th>{{ __('Total') }}</th><td data-label="{{ __('Net revenue') }}" dir="ltr">{{ $currency }} {{ \App\Support\Money::formatMinor($group->sum('basis')) }}</td><td></td><th data-label="{{ __('Your commission') }}" dir="ltr">{{ $currency }} {{ \App\Support\Money::formatMinor($group->sum('commission')) }}</th></tr>
                 @endforeach
                 </tfoot>
             </table>
@@ -84,6 +91,8 @@
         <p class="table-note">{{ __('No pending earnings for :month. Closed months appear under finalized affiliate earnings.', ['month' => $month]) }}</p>
     @endif
 </article>
+
+@include('publisher.affiliate.performance')
 
 <section class="workspace-section">
     <div class="workspace-heading">

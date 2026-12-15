@@ -360,6 +360,58 @@ class ReportPerformanceMetricsTest extends TestCase
         $this->assertNull($service->summaries(collect([$site]), '2026-09-01', '2026-09-21')[$site->id]['unfilled_impressions']);
     }
 
+    public function test_affiliate_performance_is_weighted_scoped_and_available_in_both_languages(): void
+    {
+        $context = [$admin, $user, $child, $site, $connection] = $this->context();
+        $owner = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
+        $referrer = $this->makePublisherFor($owner, ['affiliate_commission_override_bp' => 1000]);
+        $terms = ['referred_by_publisher_id' => $referrer->id, 'referred_at' => '2026-09-18'];
+        $child->update($terms + ['display_name' => 'Orchid Media']);
+        $siblingUser = $this->makeUser($this->makeOrganization(OrganizationType::Publisher), RoleName::PublisherAdmin);
+        $sibling = $this->makePublisherFor($siblingUser, $terms + ['display_name' => 'Sunrise Media']);
+        $siblingSite = $this->makeSiteFor($sibling, $siblingUser);
+        $this->import([$admin, $siblingUser, $sibling, $siblingSite, $connection],
+            ['impressions' => 1500, 'clicks' => 12, 'gross_revenue_minor' => 5000], '2026-09-20');
+        foreach ([
+            ['2026-09-17', 999999, 777, 99999900], // Before attribution.
+            ['2026-09-18', 1000, 10, 10000],
+            ['2026-09-20', 9000, 30, 20000],
+            ['2026-09-21', 2000, 0, 4000], // Monday.
+        ] as [$date, $impressions, $clicks, $gross]) {
+            $this->assertSame(ReportImportStatus::Completed, $this->import($context,
+                compact('impressions', 'clicks') + ['gross_revenue_minor' => $gross], $date)->status);
+        }
+        $this->actingAs($owner);
+        $daily = $this->get(route('publisher.affiliate.index'))->assertOk()
+            ->assertSee('Referral performance')->assertSee('All referred publishers')
+            ->assertDontSee($site->primary_domain)->assertDontSee('999,999')->assertDontSee('Gross revenue')
+            ->assertDontSee('Horus margin')->assertDontSee('2026-09-17');
+        $this->fixture('workspace-affiliate', $daily);
+        $activity = $daily->viewData('activity');
+        $this->assertSame(4, $activity['rows']->total());
+        $this->assertSame(13500, $activity['totals']->sole()['impressions']);
+        $this->assertSame(27300, $activity['totals']->sole()['basis']);
+        $this->assertSame(2730, $activity['totals']->sole()['commission']);
+
+        $params = ['interval' => 'weekly', 'referral' => $child->id];
+        $weekly = $this->get(route('publisher.affiliate.index', $params))->assertOk()
+            ->assertSee('2026-09-18 – 2026-09-20')->assertSee('0.40%');
+        $this->fixture('workspace-affiliate-weekly', $weekly);
+        $activity = $weekly->viewData('activity');
+        $this->assertSame(2, $activity['rows']->total());
+        $this->assertSame('2026-09-21', $activity['rows']->first()['from']);
+        $week = $activity['rows']->last();
+        $this->assertSame(['Orchid Media', 10000, 40, 40, 2100, 21000, 2100, [1000], false], [
+            $week['name'], $week['impressions'], $week['clicks'], $week['ctr_bp'], $week['ecpm_minor'],
+            $week['basis'], $week['commission'], $week['rates'], $week['final'],
+        ]);
+        $this->assertSame(2380, $activity['totals']->sole()['commission']);
+        $this->post(route('account.language'), ['locale' => 'ar'])->assertRedirect();
+        $arabic = $this->get(route('publisher.affiliate.index', $params))->assertOk()->assertSee('أسبوعي')->assertSee('مرات الظهور');
+        $this->fixture('workspace-affiliate-ar', $arabic);
+        $this->assertDatabaseCount('publisher_affiliate_commissions', 0);
+    }
+
     private function fixture(string $name, \Illuminate\Testing\TestResponse $response): void
     {
         if (getenv('HORUS_UI_FIXTURES') !== '1') {

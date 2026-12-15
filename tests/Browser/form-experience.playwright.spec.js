@@ -600,3 +600,35 @@ test('affiliate assignment posts the chosen publisher and optional referrer rate
     expect(fields.get('_token')).toBeTruthy();
     expect(fields.has('_method')).toBe(false);
 });
+
+for (const fixture of ['workspace-affiliate', 'workspace-affiliate-weekly', 'workspace-affiliate-ar']) {
+    test(`${fixture} referral performance is readable without horizontal scrolling`, async ({ page }, info) => {
+        await open(page, fixture);
+        const section = page.locator('#referral-performance');
+        const weekly = fixture !== 'workspace-affiliate';
+        const arabic = fixture.endsWith('-ar');
+        const toggle = section.locator('.referral-interval');
+        await expect(toggle.locator('[aria-current]')).toHaveText(arabic ? 'أسبوعي' : weekly ? 'Weekly' : 'Daily');
+        await expect(section.locator('tbody tr')).toHaveCount(weekly ? 2 : 4);
+        await expect(section.locator('tfoot')).toContainText(weekly ? '23.80' : '27.30');
+        const other = new URL(await toggle.locator('a:not([aria-current])').getAttribute('href'));
+        expect(other.searchParams.get('interval')).toBe(weekly ? 'daily' : 'weekly');
+        expect(other.searchParams.get('month')).toBe('2026-09');
+        expect(other.searchParams.get('referral') || '').toBe(await section.locator('select').inputValue());
+        expect(other.hash).toBe('#referral-performance');
+        for (const theme of ['dark', 'light']) {
+            await expect(page.locator('html')).toHaveAttribute('data-hm-theme', theme);
+            for (const table of await page.locator('.referral-table').all()) {
+                expect(await table.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+                for (const cell of await table.locator('tbody tr:first-child [data-label]').all()) {
+                    await expect(cell).toBeVisible();
+                    if (page.viewportSize().width <= 600) {
+                        expect(await cell.evaluate(el => getComputedStyle(el, '::before').content)).not.toBe('none');
+                    }
+                }
+            }
+            await section.screenshot({ path: info.outputPath(`performance-${theme}.png`) });
+            if (theme === 'dark') await page.locator('.theme-toggle').click();
+        }
+    });
+}
