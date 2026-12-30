@@ -53,7 +53,7 @@ class FinancialPeriodSafeguardsTest extends TestCase
         $imports->importRows($connection, [[
             'date' => $firstDate->toDateString(), 'publisher_id' => $publisher->id, 'site_id' => $site->id,
             'impressions' => 1000, 'gross_revenue_minor' => 10000, 'currency' => 'USD',
-        ]], ReportGranularity::Daily, ReportFinality::Finalized, $firstDate, $firstDate, $admin, 'close-one');
+        ]], ReportGranularity::Daily, ReportFinality::Finalized, $firstDate, $firstDate, $admin, 'close-one', sourceTotals: ['gross_revenue_minor' => 10000]);
         $periodOne = FinancialPeriod::query()->where('period_key', $firstDate->format('Y-m'))->firstOrFail();
 
         return (object) compact('publisher', 'admin', 'site', 'approver', 'connection', 'firstDate', 'periodOne', 'periods', 'imports');
@@ -86,7 +86,7 @@ class FinancialPeriodSafeguardsTest extends TestCase
         $f->imports->importRows($f->connection, [[
             'date' => $date->toDateString(), 'publisher_id' => $f->publisher->id, 'site_id' => $f->site->id,
             'impressions' => 1000, 'gross_revenue_minor' => 10000, 'currency' => 'USD',
-        ]], ReportGranularity::Daily, ReportFinality::Finalized, $date, $date, $f->admin, 'month-'.$months);
+        ]], ReportGranularity::Daily, ReportFinality::Finalized, $date, $date, $f->admin, 'month-'.$months, sourceTotals: ['gross_revenue_minor' => 10000]);
 
         return $f->periods->periodFor($date, 'USD');
     }

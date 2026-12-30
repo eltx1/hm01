@@ -126,10 +126,35 @@ partial payment does not reapply the threshold to the smaller remainder.
 
 ## Reconciliation and correction
 
-Reconciliation warnings retain source/stored totals and differences. Authorized
-remediation can mark a warning/failed run `RESOLVED` with a required note; it
-does not change DailyReport, MonthlyReport, statement, or period totals. Failed
-imports use the existing retry service.
+An automatic `MATCHED` result requires a valid source gross total, a stored
+gross total in the same minor units, and comparable metrics within the configured
+tolerance. An explicit zero is a real total. Missing totals, traffic counters
+alone and malformed comparisons require review. A comparison confirms the
+connector's figures against imported rows. It does not certify a provider
+statement independently of that connector.
+
+CSV uploads without a separate source total remain `WARNING` after a successful
+import. Finance should compare the provider statement for the same connection,
+currency and date range, then record the statement reference, gross total and
+reason for any variance. Authorized remediation records an audited `RESOLVED`
+decision without manufacturing a match or changing financial amounts.
+Historical `MATCHED` labels without a gross comparison appear as warnings in
+Finance and block normal close for open periods. Existing closed snapshots
+remain intact. A completed estimate without totals is superseded for close
+when a completed, eligible finalized import covers its dates on that source.
+Remaining non-final daily rows still block the close.
+
+General and demand CSV uploads reject malformed records before writing rows.
+Correct the indicated line and upload the complete file again. Use an explicit
+zero for zero revenue. A final financial upload requires a revenue column. Use
+`revenue_minor` for unambiguous integer minor units. A decimal revenue column
+uses major units. The legacy demand fallback reads integer-only revenue as
+minor units. For a general import, repeat rows for the same ledger key count once, with
+`DUPLICATE_INPUT_ROWS` on the import. Conflicting values for that key fail
+the whole import. Demand CSV rejects repeated ledger keys as well, so its
+summary cannot count a duplicate twice. A corrected file can be submitted
+separately. Report rows
+and reconciliation commit together.
 
 Closed history is never edited to force a match. Corrections use an explicit
 open-period import revision, versioned revenue rule, or separately created and

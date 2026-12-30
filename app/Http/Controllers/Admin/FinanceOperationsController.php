@@ -446,7 +446,10 @@ final class FinanceOperationsController extends Controller
         $query = ReconciliationRun::withoutGlobalScopes()
             ->with(['connection.source', 'import', 'remediator'])
             ->latest('started_at');
-        $this->filterEnum($query, $request, 'status', ReconciliationStatus::class);
+        $status = ReconciliationStatus::tryFrom(strtoupper($request->string('status')->value()));
+        if ($status) {
+            $query->reviewStatusIn([$status->value]);
+        }
 
         return view('admin.finance.reconciliation', [
             'runs' => $query->paginate(50)->withQueryString(),

@@ -96,7 +96,7 @@ final class AdminFinanceService
                 'periods_ready' => $openPeriodRows->filter(fn (array $row): bool => (bool) $row['readiness']['ready'])->count(),
                 'periods_blocked' => $openPeriodRows->where('workflow_status', 'BLOCKED')->count(),
                 'reconciliation_discrepancies' => ReconciliationRun::withoutGlobalScopes()
-                    ->whereIn('status', [ReconciliationStatus::Warning->value, ReconciliationStatus::Failed->value])->count(),
+                    ->reviewStatusIn([ReconciliationStatus::Warning->value, ReconciliationStatus::Failed->value])->count(),
             ],
             'periods' => $periodRows,
         ];

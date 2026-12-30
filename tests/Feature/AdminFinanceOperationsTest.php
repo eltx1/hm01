@@ -85,6 +85,107 @@ class AdminFinanceOperationsTest extends TestCase
         $this->assertSame(0, $result['compared_count']);
     }
 
+    public function test_only_comparable_financial_totals_can_match_and_legacy_labels_require_review(): void
+    {
+        [$creator, , , $publisher, , $site] = $this->context();
+        $date = now()->subMonthNoOverflow()->startOfMonth()->addDay()->toImmutable();
+        $connection = $this->connection($creator->organization_id, 'USD', 'legacy-evidence');
+        $job = app(ReportImportService::class)->importRows($connection, [[
+            'date' => $date, 'publisher_id' => $publisher->id, 'site_id' => $site->id,
+            'impressions' => 100, 'gross_revenue_minor' => 0, 'currency' => 'USD',
+        ]], ReportGranularity::Daily, ReportFinality::Finalized, $date, $date, $creator, 'missing-gross');
+        $run = $job->reconciliations()->sole();
+        $periods = app(FinancialPeriodService::class);
+        $period = $job->period;
+        $service = app(ReconciliationService::class);
+        $this->assertSame(ReconciliationStatus::Warning, $run->status);
+        $this->assertSame('MISSING_SOURCE_TOTALS', $job->warnings[0]['code']);
+        $this->assertFalse($periods->readiness($period)['ready']);
+        $this->assertNull((new \App\Services\Reporting\ReconciliationEvidence)->forRun($run)['maximum_basis_points']);
+
+        $run->update(['status' => ReconciliationStatus::Matched, 'warnings' => null]);
+        $this->assertSame(1, $periods->readiness($period)['counts']['reconciliationIssues']);
+        $this->assertSame(1, app(AdminFinanceService::class)->overview()['counts']['reconciliation_discrepancies']);
+        $actions = app(\App\Services\ControlPlane\Actions\FinanceActions::class)->actions($creator);
+        $this->assertSame(1, collect($actions)->firstWhere('key', 'reconciliation-mismatch')['count']);
+        $this->actingAs($creator)->withSession(['two_factor_passed_at' => now()->timestamp])
+            ->get(route('admin.finance.reconciliation.index', ['status' => 'WARNING']))
+            ->assertOk()->assertSee($job->id)->assertSee('Historical label lacks a verified gross comparison.');
+        $this->get(route('admin.finance.reconciliation.index', ['status' => 'MATCHED']))
+            ->assertOk()->assertDontSee($job->id);
+        $this->assertSame(ReconciliationStatus::Matched, $run->fresh()->status);
+        $resolved = $service->recordRemediation($run, 'Provider statement #123 confirmed USD 0.00 for this day.', $creator);
+        $this->assertSame(ReconciliationStatus::Resolved, $resolved->status);
+        $this->assertNull($resolved->source_totals);
+        $this->assertTrue($periods->readiness($period)['ready']);
+
+        $stored = ['gross_revenue_minor' => 0, 'impressions' => 100];
+        $verified = $service->forImport($job, $stored, ['gross_revenue_minor' => '0']);
+        $this->assertSame(ReconciliationStatus::Matched, $verified->status);
+        $this->assertSame(0, $verified->differences['gross_revenue_minor']['difference']);
+        $this->assertTrue($periods->readiness($period)['ready']);
+        foreach ([['impressions' => 100], ['unrelated' => 0], ['gross_revenue_minor' => ''], ['gross_revenue_minor' => null],
+            ['gross_revenue_minor' => false], ['gross_revenue_minor' => 'N/A'], ['gross_revenue_minor' => 0.4]] as $invalid) {
+            $record = $service->forImport($job, $stored, $invalid);
+            $this->assertSame(ReconciliationStatus::Warning, $record->status);
+            $this->assertNull($record->differences['gross_revenue_minor'] ?? null);
+        }
+        $missingStored = $service->forImport($job, [], ['gross_revenue_minor' => 0]);
+        $this->assertSame(ReconciliationStatus::Warning, $missingStored->status);
+        $this->assertNull($missingStored->differences);
+    }
+
+    public function test_same_import_never_counts_two_rows_for_one_ledger_key(): void
+    {
+        [$creator, , , $publisher, , $site] = $this->context();
+        $date = now()->subMonthNoOverflow()->startOfMonth()->addDay()->toImmutable();
+        $connection = $this->connection($creator->organization_id, 'USD', 'duplicate-evidence');
+        $row = ['date' => $date, 'publisher_id' => $publisher->id, 'site_id' => $site->id,
+            'impressions' => 100, 'gross_revenue_minor' => 100, 'currency' => 'USD'];
+        $imports = app(ReportImportService::class);
+        $job = $imports->importRows($connection, [$row, $row], ReportGranularity::Daily, ReportFinality::Finalized,
+            $date, $date, $creator, 'duplicate-input', sourceTotals: ['gross_revenue_minor' => 200]);
+        $this->assertSame('COMPLETED', $job->status->value);
+        $this->assertSame(1, $job->duplicate_count);
+        $this->assertContains('DUPLICATE_INPUT_ROWS', array_column($job->warnings, 'code'));
+        $this->assertSame(100, $job->normalized_totals['gross_revenue_minor']);
+        $run = $job->reconciliations()->sole();
+        $this->assertSame(ReconciliationStatus::Warning, $run->status);
+        $this->assertSame(-100, $run->differences['gross_revenue_minor']['difference']);
+        $conflict = $imports->importRows($connection, [
+            ['gross_revenue_minor' => 125] + $row, ['gross_revenue_minor' => 150] + $row,
+        ], ReportGranularity::Daily, ReportFinality::Finalized, $date, $date, $creator, 'conflict',
+            sourceTotals: ['gross_revenue_minor' => 275]);
+        $this->assertSame('FAILED', $conflict->status->value);
+        $this->assertStringContainsString('record 2 conflicts', $conflict->error_message);
+        $this->assertSame(0, $conflict->reconciliations()->count());
+        $this->assertSame(100, (int) DailyReport::withoutGlobalScopes()->sole()->gross_revenue_minor);
+        $hourly = $imports->importRows($connection, [['hour' => 1] + $row, ['hour' => 2] + $row],
+            ReportGranularity::Hourly, ReportFinality::Estimated, $date, $date, $creator, 'separate-hours',
+            sourceTotals: ['gross_revenue_minor' => 200]);
+        $this->assertSame(ReconciliationStatus::Matched, $hourly->reconciliations()->sole()->status);
+        $this->assertSame(200, $hourly->normalized_totals['gross_revenue_minor']);
+    }
+
+    public function test_unverified_estimate_does_not_block_a_validated_final_replacement(): void
+    {
+        [$creator, , , $publisher, , $site] = $this->context();
+        $date = now()->subMonthNoOverflow()->startOfMonth()->addDay()->toImmutable();
+        $connection = $this->connection($creator->organization_id, 'USD', 'replaced-estimate');
+        $row = ['date' => $date, 'publisher_id' => $publisher->id, 'site_id' => $site->id,
+            'impressions' => 100, 'gross_revenue_minor' => 100, 'currency' => 'USD'];
+        $imports = app(ReportImportService::class);
+        $estimate = $imports->importRows($connection, [$row], ReportGranularity::Daily, ReportFinality::Estimated,
+            $date, $date, $creator, 'estimate-no-totals');
+        $periods = app(FinancialPeriodService::class);
+        $this->assertFalse($periods->readiness($estimate->period)['ready']);
+        $final = $imports->importRows($connection, [$row], ReportGranularity::Daily, ReportFinality::Finalized,
+            $date, $date, $creator, 'verified-replacement', sourceTotals: ['gross_revenue_minor' => 100]);
+        $this->assertSame(ReconciliationStatus::Matched, $final->reconciliations()->sole()->status);
+        $this->assertSame(ReconciliationStatus::Warning, $estimate->reconciliations()->sole()->status);
+        $this->assertTrue($periods->readiness($estimate->period)['ready']);
+    }
+
     public function test_control_center_renders_real_currency_isolated_totals_and_masked_profiles(): void
     {
         [$creator, $approver, , $publisher, $publisherUser, $site, $otherPublisher, $otherUser] = $this->context();

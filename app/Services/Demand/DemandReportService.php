@@ -3,6 +3,7 @@
 namespace App\Services\Demand;
 
 use App\Enums\DemandReportImportStatus;
+use App\Enums\ReportImportStatus;
 use App\Enums\SupplyChainReviewStatus;
 use App\Models\DemandAccount;
 use App\Models\DemandAdsTxtRecord;
@@ -12,13 +13,16 @@ use App\Models\DemandSite;
 use App\Models\User;
 use App\Services\Audit\AuditRecorder;
 use App\Services\Reporting\ReportingBridge;
+use App\Services\Reporting\UploadedReportCsv;
 use App\Services\SupplyChain\SupplyChainInvariantService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use RuntimeException;
+use Throwable;
 
 final class DemandReportService
 {
@@ -113,56 +117,80 @@ final class DemandReportService
             throw ValidationException::withMessages(['report' => 'Demand report fallback accepts CSV files only.']);
         }
 
+        $rows = $this->normalizeRows(UploadedReportCsv::read($file->getRealPath(), requireRevenue: true, demand: true));
         $checksum = hash_file('sha256', $file->getRealPath());
-        $existing = DemandReportImport::withoutGlobalScopes()
-            ->where('demand_account_id', $account->id)
-            ->where('checksum', $checksum)
-            ->where('status', DemandReportImportStatus::Completed->value)
-            ->first();
-        if ($existing) {
-            return $existing;
+        $path = null;
+        try {
+            return DB::transaction(function () use ($account, $rows, $checksum, $from, $to, $actor, $site, $file, &$path): DemandReportImport {
+                // Serialize identical concurrent uploads before checking their checksum.
+                DemandAccount::withoutGlobalScopes()->where('organization_id', $account->organization_id)
+                    ->lockForUpdate()->findOrFail($account->id);
+                $existing = DemandReportImport::withoutGlobalScopes()
+                    ->where('organization_id', $account->organization_id)
+                    ->where('demand_account_id', $account->id)
+                    ->where('checksum', $checksum)
+                    ->where('status', DemandReportImportStatus::Completed->value)
+                    ->first();
+                if ($existing) {
+                    return $existing;
+                }
+
+                $job = $this->reportingBridge->recordDemandRows(
+                    $account, $rows, CarbonImmutable::parse($from), CarbonImmutable::parse($to),
+                    $actor, $site, 'demand-csv:'.$checksum, 'DEMAND_CSV_BRIDGE',
+                );
+                if ($job?->status !== ReportImportStatus::Completed || (int) $job->row_count !== count($rows)) {
+                    $reason = $job?->status === ReportImportStatus::BlockedClosedPeriod
+                        ? 'A financial period is closed.'
+                        : 'The reporting ledger did not accept every row. Check the source and reporting period.';
+                    throw ValidationException::withMessages(['report' => $reason.' No rows imported.']);
+                }
+
+                // The ledger counts repeated records once. The demand summary
+                // keeps the uploaded rows, so never publish divergent totals.
+                if (collect($job->warnings)->contains('code', 'DUPLICATE_INPUT_ROWS')) {
+                    throw ValidationException::withMessages([
+                        'report' => 'Duplicate CSV records detected. Keep one row per date, site and placement, then upload again. No rows imported.',
+                    ]);
+                }
+
+                $path = $file->storeAs('demand-reports/'.$account->id, Str::ulid().'-'.$checksum.'.csv', 'local');
+                if (! $path) {
+                    throw ValidationException::withMessages(['report' => 'The CSV could not be stored. No rows imported.']);
+                }
+
+                $import = DemandReportImport::withoutGlobalScopes()->create([
+                    'organization_id' => $account->organization_id,
+                    'demand_account_id' => $account->id,
+                    'site_id' => $site?->site_id,
+                    'import_type' => 'CSV',
+                    'status' => DemandReportImportStatus::Completed,
+                    'period_start' => $from,
+                    'period_end' => $to,
+                    'source_file_path' => $path,
+                    'checksum' => $checksum,
+                    'row_count' => count($rows),
+                    'normalized_rows' => $rows,
+                    'totals' => $this->totals($rows),
+                    'imported_at' => now(),
+                    'created_by' => $actor->id,
+                ]);
+
+                $this->audit->record('demand.report.csv_imported', $account->organization_id, $actor, $import, newValues: [
+                    'row_count' => count($rows),
+                    'checksum' => $checksum,
+                ]);
+
+                return $import;
+            });
+        } catch (Throwable $exception) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
+            $this->audit->record('demand.report.csv_rejected', $account->organization_id, $actor, $account,
+                newValues: ['checksum' => $checksum, 'row_count' => count($rows)]);
+            throw $exception;
         }
-
-        $rows = $this->readCsv($file->getRealPath());
-        $path = $file->storeAs(
-            'demand-reports/'.$account->id,
-            now()->format('YmdHis').'-'.$checksum.'.csv',
-            'local',
-        );
-
-        $import = DemandReportImport::withoutGlobalScopes()->create([
-            'organization_id' => $account->organization_id,
-            'demand_account_id' => $account->id,
-            'site_id' => $site?->site_id,
-            'import_type' => 'CSV',
-            'status' => DemandReportImportStatus::Completed,
-            'period_start' => $from,
-            'period_end' => $to,
-            'source_file_path' => $path,
-            'checksum' => $checksum,
-            'row_count' => count($rows),
-            'normalized_rows' => $rows,
-            'totals' => $this->totals($rows),
-            'imported_at' => now(),
-            'created_by' => $actor->id,
-        ]);
-
-        $this->audit->record('demand.report.csv_imported', $account->organization_id, $actor, $import, newValues: [
-            'row_count' => count($rows),
-            'checksum' => $checksum,
-        ]);
-        $this->reportingBridge->recordDemandRows(
-            $account,
-            $rows,
-            CarbonImmutable::parse($from),
-            CarbonImmutable::parse($to),
-            $actor,
-            $site,
-            'demand-csv:'.$checksum,
-            'DEMAND_CSV_BRIDGE',
-        );
-
-        return $import;
     }
 
     public function syncAdsTxt(DemandAccount $account, ?DemandSite $site, User $actor): int
@@ -225,33 +253,6 @@ final class DemandReportService
             'clicks' => $imports->sum(fn ($import) => (int) data_get($import->totals, 'clicks', 0)),
             'revenue_minor' => $imports->sum(fn ($import) => (int) data_get($import->totals, 'revenue_minor', 0)),
         ];
-    }
-
-    private function readCsv(string $path): array
-    {
-        $handle = fopen($path, 'rb');
-        if (! $handle) {
-            throw new RuntimeException('The uploaded demand CSV could not be opened.');
-        }
-
-        try {
-            $headers = fgetcsv($handle);
-            if (! is_array($headers)) {
-                throw ValidationException::withMessages(['report' => 'The demand CSV has no header row.']);
-            }
-            $headers = array_map(fn ($header) => strtolower(trim((string) $header)), $headers);
-            $rows = [];
-            while (($values = fgetcsv($handle)) !== false) {
-                if (count($values) !== count($headers)) {
-                    continue;
-                }
-                $rows[] = array_combine($headers, $values);
-            }
-        } finally {
-            fclose($handle);
-        }
-
-        return $this->normalizeRows($rows);
     }
 
     private function normalizeRows(array $rows): array

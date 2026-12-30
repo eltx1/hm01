@@ -381,7 +381,7 @@ final class ProviderFinancialSourceIntegrityTest extends TestCase
         $this->assertDatabaseMissing('publisher_statements', ['financial_period_id' => $period->id]);
     }
 
-    public function test_approved_provider_csv_is_idempotent_reconciled_and_payout_eligible(): void
+    public function test_approved_provider_csv_is_idempotent_and_needs_finance_review_without_source_totals(): void
     {
         Storage::fake('local');
         $account = $this->oneTagAccount();
@@ -419,12 +419,23 @@ final class ProviderFinancialSourceIntegrityTest extends TestCase
         $this->assertSame($first->id, $second->id);
         $this->assertTrue($first->settlement_eligible);
         $this->assertSame(ReportFinality::Finalized, $first->finality);
-        $this->assertSame('MATCHED', $first->reconciliations()->firstOrFail()->status->value);
-        $this->assertSame('READY', app(MonetizationFinancialReadinessService::class)->status(
-            $account,
-            'USD',
-            FinancialPeriod::query()->where('period_key', $date->format('Y-m'))->firstOrFail(),
-        )['status']);
+        $run = $first->reconciliations()->sole();
+        $this->assertSame('WARNING', $run->status->value);
+        $this->assertSame('MISSING_SOURCE_TOTALS', $run->warnings[0]['code']);
+        $this->assertNull($run->differences);
+        $period = FinancialPeriod::query()->where('period_key', $date->format('Y-m'))->firstOrFail();
+        $readiness = app(MonetizationFinancialReadinessService::class);
+        $this->assertSame('RECONCILIATION_REQUIRED', $readiness->status($account, 'USD', $period)['status']);
+        // A historical import with only a MATCHED label is no more trustworthy.
+        $run->update(['status' => 'MATCHED', 'warnings' => null]);
+        $legacy = $readiness->status($account, 'USD', $period);
+        $this->assertSame('RECONCILIATION_REQUIRED', $legacy['status']);
+        $this->assertSame('WARNING', $legacy['reconciliation_status']);
+        app(\App\Services\Reporting\ReconciliationService::class)->recordRemediation(
+            $run, 'Reviewed OneTag statement #42 against this USD import.', $this->admin,
+        );
+        $this->assertSame('RESOLVED', $run->fresh()->status->value);
+        $this->assertSame('READY', $readiness->status($account, 'USD', $period)['status']);
         $this->assertSame(1, DailyReport::withoutGlobalScopes()->where('settlement_eligible', true)->count());
     }
 
@@ -463,6 +474,7 @@ final class ProviderFinancialSourceIntegrityTest extends TestCase
             $this->admin,
             'onetag-one-day-only',
             importType: 'CSV',
+            sourceTotals: ['gross_revenue_minor' => 10000],
         );
         $this->assertSame('COMPLETED', $first->status->value);
 
@@ -482,6 +494,7 @@ final class ProviderFinancialSourceIntegrityTest extends TestCase
             $this->admin,
             'onetag-complete-month',
             importType: 'CSV',
+            sourceTotals: ['gross_revenue_minor' => 10000],
         );
         $this->assertSame('COMPLETED', $full->status->value);
         $this->assertNull($readiness->blockersForPeriod($period)->firstWhere('subject_id', $account->id));
@@ -690,6 +703,7 @@ final class ProviderFinancialSourceIntegrityTest extends TestCase
             $this->admin,
             'stale-provider-data',
             importType: 'CSV',
+            sourceTotals: ['gross_revenue_minor' => 10000],
         );
         $binding->connection->update([
             'last_successful_import_at' => now()->subDays(10),

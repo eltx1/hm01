@@ -260,7 +260,7 @@ class ReportingFinancialSystemTest extends TestCase
         $imports->importRows($connection, [[
             'date' => $firstDate->toDateString(), 'publisher_id' => $publisher->id, 'site_id' => $site->id,
             'impressions' => 1000, 'gross_revenue_minor' => 10000, 'currency' => 'USD',
-        ]], ReportGranularity::Daily, ReportFinality::Finalized, $firstDate, $firstDate, $admin, 'close-one');
+        ]], ReportGranularity::Daily, ReportFinality::Finalized, $firstDate, $firstDate, $admin, 'close-one', sourceTotals: ['gross_revenue_minor' => 10000]);
         $periodOne = FinancialPeriod::query()->where('period_key', $firstDate->format('Y-m'))->firstOrFail();
         $periods->close($periodOne, $admin);
         $statementOne = PublisherStatement::withoutGlobalScopes()->where('publisher_id', $publisher->id)->where('financial_period_id', $periodOne->id)->firstOrFail();
@@ -294,7 +294,7 @@ class ReportingFinancialSystemTest extends TestCase
         $imports->importRows($connection, [[
             'date' => $secondDate->toDateString(), 'publisher_id' => $publisher->id, 'site_id' => $site->id,
             'impressions' => 2000, 'gross_revenue_minor' => 20000, 'currency' => 'USD',
-        ]], ReportGranularity::Daily, ReportFinality::Finalized, $secondDate, $secondDate, $admin, 'close-two');
+        ]], ReportGranularity::Daily, ReportFinality::Finalized, $secondDate, $secondDate, $admin, 'close-two', sourceTotals: ['gross_revenue_minor' => 20000]);
         app(RevenueAdjustmentService::class)->approve($adjustment, $approver);
         $this->assertDatabaseHas('audit_logs', ['event' => 'reporting.revenue_adjustment.created', 'auditable_id' => $adjustment->id]);
         $this->assertDatabaseHas('audit_logs', ['event' => 'reporting.revenue_adjustment.approved', 'auditable_id' => $adjustment->id]);
