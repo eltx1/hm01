@@ -9,16 +9,13 @@ use App\Services\Privacy\PrivacyReadinessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 
 final class PrivacyReadinessController extends Controller
 {
-    public function run(Request $request, Site $site, PrivacyReadinessService $privacy): View
+    /** Old bookmarks and stale forms must never mint a link for the retired Loader flow. */
+    public function run(Site $site): never
     {
-        $data = $request->validate(['environment' => ['required', Rule::enum(ConfigEnvironment::class)]]);
-        $diagnostic = $privacy->issueDiagnostic($site, ConfigEnvironment::from($data['environment']), $request->user());
-
-        return view('admin.privacy-diagnostics.created', compact('site', 'diagnostic'));
+        abort(410, 'The Loader privacy diagnostic has been retired. Review consent settings and CMP evidence in Site 360.');
     }
 
     public function googleCmp(Request $request, Site $site, PrivacyReadinessService $privacy): RedirectResponse

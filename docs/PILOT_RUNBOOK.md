@@ -54,7 +54,7 @@ Use only after Profile A/common gates or an already approved Publisher satisfy e
 6. Verify browser-direct GPT/GAM requests and no Laravel impression proxy.
 7. Enable Prebid `GAM_BRIDGE` only if required for this pilot; verify bidder IDs/consent/mappings.
 8. Enable Direct JS only on a separately owned placement if required.
-9. Run live privacy evidence appropriate to the traffic geography and active engines.
+9. Document a browser consent review for the traffic geography and active engines.
 10. Import real aggregated reporting, reconcile to the provider/GAM source, and verify financial finality.
 11. Prove site pause/static rollback.
 12. Obtain Operations and Finance sign-off.
@@ -72,7 +72,7 @@ Prebid or Direct JS are optional; unused engines do not become blockers.
 4. Publish static configuration and install the same permanent Loader.
 5. Verify pure GAM-less pages generate **zero GPT/GAM requests**.
 6. Confirm each physical DOM surface has one owner and no GAM/standalone/direct double render.
-7. Verify privacy controls and the explicit live privacy probe.
+7. Verify privacy controls following the manual review in [Privacy readiness](PRIVACY_READINESS.md).
 8. Verify live ads.txt/sellers.json/SChain requirements for the demand actually used.
 9. Import source-aware aggregated reporting and reconcile realized revenue; Prebid bid estimates are not payout evidence.
 10. Prove engine kill switches, site pause, and static rollback.

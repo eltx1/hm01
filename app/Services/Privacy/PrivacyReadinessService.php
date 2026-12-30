@@ -273,7 +273,7 @@ final class PrivacyReadinessService
     private function liveSection(?PrivacyDiagnosticEvidence $evidence, array &$findings): array
     {
         if (! $evidence) {
-            $findings[] = $this->finding('LIVE_PRIVACY_PROBE_MISSING', PrivacyReadinessStatus::Unknown, 'Privacy is configured but has not been live verified.');
+            $findings[] = $this->finding('LIVE_PRIVACY_PROBE_MISSING', PrivacyReadinessStatus::Unknown, 'No stored browser evidence is available. Manual CMP evidence is tracked separately.');
 
             return $this->section(PrivacyReadinessStatus::Unknown, ['observed_at' => null]);
         }

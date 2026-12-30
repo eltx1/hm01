@@ -8,7 +8,7 @@ current browser observation. Neither state is a legal opinion or certification.
 The centralized readiness service returns `READY`, `WARNING`, `BLOCKED`,
 `UNKNOWN`, `STALE`, or `NOT_APPLICABLE`, plus machine-readable finding codes.
 Site 360 and Monetization Center display separate sections for configuration,
-the live test, TCF, GPP, GPC, Prebid, Google CMP operator evidence, and provider
+stored browser evidence, TCF, GPP, GPC, Prebid, Google CMP operator evidence, and provider
 privacy capabilities.
 
 `CONFIGURED` means the stored runtime policy is structurally valid.
@@ -20,28 +20,20 @@ The policy explicitly records whether TCF, GPP, or Google CMP evidence is
 required. Horus does not infer a legal requirement from geography, a CMP ID, or
 the mere presence of configuration.
 
-## Explicit live diagnostic
+## Browser evidence and manual review
 
-An authorized Horus Admin chooses **Run Live Privacy Test** in Site 360. Horus
-creates a cryptographically random token that is:
+The current Loader does not read diagnostic links or send privacy reports.
+Site 360 no longer offers an automatic test. Its former authenticated action
+returns HTTP 410 after the existing permission checks. New site configurations
+omit the unused diagnostic endpoint. Previously stored observations keep their
+timestamps and expiry rules. The legacy receiver still validates any unexpired
+single-use tokens issued before the upgrade.
 
-- stored only as a SHA-256 hash;
-- bound to one site, one environment, and that site's authorized hostnames;
-- valid for approximately 10 minutes by default;
-- accepted for one report; and
-- protected by Admin and public endpoint rate limits.
-
-The Admin opens the generated publisher URL. The Loader removes the token from
-the visible URL before config retrieval or ad initialization, waits for the
-existing privacy gate, and sends at most one report. The request uses
-`credentials: "omit"`, narrow origin CORS, and no session cookie. The endpoint
-accepts only JSON matching the fixed schema and rejects oversized bodies,
-unknown fields, expired tokens, replay, origin/hostname mismatch, and use on
-another site.
-
-This one-shot POST is the sole documented privacy exception to the normal
-no-browser-telemetry rule. It is not an ad-serving endpoint. Normal visitors do
-not receive a token and the Loader performs no Laravel diagnostic request.
+Review the published website in a clean browser. Check the applicable consent
+choices, provider behavior and network requests, then record the date, site,
+region and result in the operational review without visitor identifiers or
+consent strings. Where relevant, update Google CMP operator evidence in Site 360.
+Manual CMP evidence does not create a browser observation or a live verification.
 
 ## Data boundary
 
@@ -77,9 +69,9 @@ Horus does not treat these references as a legal certification. Publishers and
 website operators remain responsible for their own notices, lawful-basis
 assessment, and other jurisdiction-specific obligations.
 
-For this ad gate Horus intentionally does not perform Siteverify. Horus stores
-no Turnstile token, PASS/FAIL event, activity event, browser fingerprint,
-visitor identifier, or per-page gate record. Cloudflare challenge analytics,
+The current [Client Traffic Gate](CLIENT_TRAFFIC_GATE.md) requires server-side
+verification before ad admission when enabled. Gate verification is independent
+of browser consent evidence. Cloudflare challenge analytics,
 if available, are external operational data and are not Horus finance,
 reporting, payout, or validated-human-traffic evidence.
 

@@ -175,7 +175,7 @@ Repository architecture proves no mandatory GAM dependency and preserves indepen
 - real Publisher domain and Loader deployment;
 - real bidder/provider IDs and reviewed provider tags for the engines actually used;
 - live ads.txt/sellers.json/SChain where applicable;
-- live privacy probe;
+- documented browser consent review;
 - source-aware reporting import and reconciliation;
 - static CDN publication/rollback evidence;
 - operations and finance sign-off.

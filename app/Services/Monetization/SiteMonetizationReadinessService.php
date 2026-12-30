@@ -347,10 +347,10 @@ final class SiteMonetizationReadinessService
         return $this->module('privacy', 'Consent / Privacy', $status, MonetizationDependency::Recommended,
             $liveState === 'LIVE_VERIFIED'
                 ? 'Privacy configuration has current one-shot live evidence. This is not a legal certification.'
-                : 'Privacy is configured but is not currently live verified. This is not a legal certification.',
+                : 'Browser behavior is unverified. The current Loader does not run privacy diagnostics.',
             $status === MonetizationStatus::Ready ? null : ($hasActionableFinding
                 ? 'Review the actionable Privacy Readiness findings.'
-                : 'Run an explicit live privacy test to add current browser evidence.'),
+                : 'Review consent on the published site and check CMP evidence where applicable.'),
             lastUpdate: $site->siteConfig?->updated_at ?? $site->updated_at,
             diagnostics: [
                 'readiness_status' => data_get($privacy, 'overall.status'),

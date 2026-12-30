@@ -3,19 +3,19 @@
         <div>
             <p class="eyebrow">{{ $internal ? 'Privacy, CMP & consent evidence' : 'Privacy & consent' }}</p>
             <h2>{{ $internal ? 'Privacy Readiness' : 'Privacy readiness' }}</h2>
-            <p>{{ $internal ? 'Configuration readiness and live browser evidence are shown separately. Horus does not treat either as legal certification.' : 'See whether this website’s privacy setup is ready for ads.' }}</p>
+            <p>{{ $internal ? 'The current Loader does not run privacy diagnostics. Stored browser evidence is shown separately from settings and manual CMP checks.' : 'Review your consent settings and any previous browser evidence.' }}</p>
         </div>
         <x-status-badge :status="$privacyReadiness['overall']['status']" />
     </div>
     <div class="status-row">
         <span class="pill">{{ $privacyReadiness['overall']['configuration_state'] }}</span>
         <span class="pill">{{ $privacyReadiness['overall']['live_state'] }}</span>
-        <span class="pill">Last verified {{ $privacyReadiness['last_verified'] ?: 'never' }}</span>
+        <span class="pill">Last observation {{ $privacyReadiness['last_verified'] ?: 'never' }}</span>
     </div>
 
     @php($privacySections = $internal
-        ? ['configuration' => 'Configuration', 'live' => 'Live Test', 'tcf' => 'TCF', 'gpp' => 'GPP', 'gpc' => 'GPC', 'prebid' => 'Prebid', 'google' => 'Google CMP Evidence', 'providers' => 'Provider Privacy Findings']
-        : ['configuration' => 'Configuration', 'live' => 'Live test', 'google' => 'Google consent readiness'])
+        ? ['configuration' => 'Configuration', 'live' => 'Browser evidence', 'tcf' => 'TCF', 'gpp' => 'GPP', 'gpc' => 'GPC', 'prebid' => 'Prebid', 'google' => 'Google CMP Evidence', 'providers' => 'Provider Privacy Findings']
+        : ['configuration' => 'Configuration', 'live' => 'Browser evidence', 'google' => 'Google consent readiness'])
     <div class="health-grid" style="margin-top:1rem">
         @foreach($privacySections as $key => $label)
         <div>
@@ -39,12 +39,10 @@
         @endforeach
         @if(auth()->user()->hasPermission('configs.manage'))
         <section class="detail-grid">
-            <form class="form-stack" method="POST" action="{{ route('admin.sites.privacy-diagnostics.run', $site) }}">@csrf
-                <h3>{{ __('Run Live Privacy Test') }}</h3>
-                <input type="hidden" name="environment" value="PRODUCTION">
-                <p class="muted">Creates a single-use link valid for approximately {{ config('privacy.diagnostic_ttl_minutes', 10) }} minutes.</p>
-                <button class="hm-button-primary">{{ __('Run Live Privacy Test') }}</button>
-            </form>
+            <div>
+                <h3>{{ __('Review consent on the website') }}</h3>
+                <p class="muted">Check the consent flow on the published site and verify the provider settings. Record Google CMP evidence here when relevant. This does not verify browser behavior automatically.</p>
+            </div>
             <form class="form-stack" method="POST" action="{{ route('admin.sites.google-cmp-evidence.update', $site) }}">@csrf @method('PUT')
                 <h3>{{ __('Google CMP operator evidence') }}</h3>
                 <input type="hidden" name="environment" value="PRODUCTION">

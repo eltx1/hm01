@@ -211,13 +211,6 @@ final class SiteConfigurationBuilder
                 ], $config->gpt_settings ?? []),
             ],
             'privacy' => $this->runtimePolicies->privacy($config->privacy_settings),
-            // This endpoint is inert unless an Admin-issued one-shot token is
-            // explicitly supplied. Normal Loader boot never calls Laravel.
-            'privacyDiagnostics' => [
-                'endpoint' => (string) config('privacy.diagnostic_endpoint'),
-                'controlPlaneOrigin' => $this->origin((string) config('privacy.diagnostic_endpoint')),
-                'explicitOnly' => true,
-            ],
             ...($publicSchain['nodes'] === [] ? [] : ['supplyChain' => ['schain' => $publicSchain]]),
             'observability' => array_replace(array_replace_recursive([
                 'runtimeTelemetry' => false,
@@ -417,14 +410,5 @@ final class SiteConfigurationBuilder
     private function hostnames(Site $site): array
     {
         return $this->allowedHostnames($site);
-    }
-
-    private function origin(string $url): string
-    {
-        $scheme = (string) parse_url($url, PHP_URL_SCHEME);
-        $host = (string) parse_url($url, PHP_URL_HOST);
-        $port = parse_url($url, PHP_URL_PORT);
-
-        return $scheme && $host ? $scheme.'://'.$host.($port ? ':'.$port : '') : '';
     }
 }
