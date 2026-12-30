@@ -11,6 +11,7 @@ use App\Models\Publisher;
 use App\Models\PublisherStatement;
 use App\Models\ThothSetting;
 use App\Services\Audit\AuditRecorder;
+use App\Services\ControlPlane\PublisherSearch;
 use App\Services\Identity\SessionInvalidator;
 use App\Services\Reporting\UnifiedReportService;
 use App\Services\SupplyChain\SupplyChainInvariantService;
@@ -25,12 +26,14 @@ class PublisherController extends Controller
 {
     public function index(Request $request): View
     {
-        $status = $request->string('status')->upper()->value();
-        $accounts = Publisher::withoutGlobalScopes()->with('organization')
+        $term = PublisherSearch::term($request);
+        $status = is_string($request->input('status')) ? strtoupper($request->input('status')) : '';
+        $accounts = PublisherSearch::query($term, $request->user()->hasPermission('sites.view'))
+            ->with('organization')
             ->when(in_array($status, ['PENDING', 'ACTIVE', 'SUSPENDED', 'CLOSED'], true), fn ($query) => $query->where('status', $status))
-            ->latest()->paginate(25)->withQueryString();
+            ->latest()->orderByDesc('id')->paginate(25)->appends(['status' => $status]);
 
-        return view('admin.accounts.index', ['accounts' => $accounts, 'kind' => 'publisher', 'activeStatus' => $status]);
+        return view('admin.accounts.index', ['accounts' => $accounts, 'kind' => 'publisher', 'activeStatus' => $status, 'term' => $term]);
     }
 
     public function create(): View

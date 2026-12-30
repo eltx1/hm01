@@ -122,7 +122,9 @@ if (palette && typeof palette.showModal === 'function') {
         timer = window.setTimeout(async () => {
             controller = new AbortController();
             try {
-                const response = await window.fetch(`${searchUrl}?q=${encodeURIComponent(query)}`, {
+                const response = await window.fetch(searchUrl, {
+                    method: 'POST',
+                    body: new URLSearchParams({ q: query, _token: document.querySelector('meta[name="csrf-token"]').content }),
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json' },
                     signal: controller.signal,
