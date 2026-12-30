@@ -24,6 +24,7 @@ use App\Services\Prebid\BidderAdsTxtService;
 use App\Services\Privacy\PrivacyReadinessService;
 use App\Services\Serving\ResolvedSiteEngineState;
 use App\Services\Serving\SiteEngineStateResolver;
+use App\Services\StaticDelivery\StaticDeliverySnapshotBuilder;
 use DateTimeInterface;
 
 final class SiteMonetizationReadinessService
@@ -36,6 +37,7 @@ final class SiteMonetizationReadinessService
         private readonly ReportingHealthService $reportingHealth,
         private readonly PrivacyReadinessService $privacyReadiness,
         private readonly BidderAdsTxtService $bidderAdsTxt,
+        private readonly PublishedEngineProjection $publishedEngines,
     ) {}
 
     /**
@@ -77,15 +79,18 @@ final class SiteMonetizationReadinessService
 
         $production = ConfigVersion::withoutGlobalScopes()
             ->with('deliveryItem')
+            ->where('organization_id', $site->organization_id)
+            ->where('site_config_id', $config?->id)
             ->where('site_id', $site->id)
             ->where('environment', ConfigEnvironment::Production->value)
             ->latest('version')
             ->first();
 
+        $published = $this->publishedEngines->forSite($site, $production);
         $modules = [
-            $this->display($site, $engineState, $runtimePaused, $production),
-            $this->prebid($site, $engineState),
-            $this->native($site, $engineState),
+            $this->withDelivery($this->display($site, $engineState, $runtimePaused, $production), $published, 'gam'),
+            $this->withDelivery($this->prebid($site, $engineState), $published, 'prebid'),
+            $this->withDelivery($this->native($site, $engineState), $published, 'direct_js'),
             $this->privacy($site),
             $this->adsTxt($site),
             $this->reporting($site),
@@ -98,10 +103,11 @@ final class SiteMonetizationReadinessService
             'domain' => $site->primary_domain,
             'overall' => $this->overall($site, $runtimePaused, $modules),
             'modules' => $modules,
+            'published' => $published,
             'diagnostics' => [
                 'serving_mode' => $site->serving_mode->value,
                 'site_status' => $site->status->value,
-                'engines' => $engineState->publicEngineState($connection?->network_code ?: ($engineState->gamRequired ? $site->current_gam_network_code : null)),
+                'configured_engines' => $engineState->publicEngineState($connection?->network_code ?: ($engineState->gamRequired ? $site->current_gam_network_code : null)),
                 'prebid_control' => [
                     'configured_mode' => $engineState->prebidConfiguredMode->value,
                     'resolved_mode' => $engineState->prebidDeliveryMode->value,
@@ -120,6 +126,38 @@ final class SiteMonetizationReadinessService
                 'placements' => $site->placements->count(),
             ],
         ];
+    }
+
+    /** Configuration health alone cannot establish delivery. Keep detail internal. */
+    private function withDelivery(array $module, array $published, string $engine): array
+    {
+        $module['diagnostics']['published_eligibility'] = $published[$engine];
+        if ($engine === 'prebid' && StaticDeliverySnapshotBuilder::PREBID_DISABLED) {
+            // A saved, optional auction profile must not block an independent Direct JS or GAM placement.
+            $module['dependency'] = MonetizationDependency::Optional->value;
+            if ($module['status'] === MonetizationStatus::Active->value) {
+                $module['status'] = MonetizationStatus::Paused->value;
+                $module['reason'] = 'Header bidding is configured. The current loader does not run auctions.';
+            } elseif ($module['status'] !== MonetizationStatus::NotConfigured->value) {
+                $module['reason'] .= ' The current loader does not run auctions.';
+            }
+
+            return $module;
+        }
+
+        if ($module['status'] !== MonetizationStatus::Active->value || $published[$engine] === 'ON') {
+            return $module;
+        }
+
+        $config = $published['production_config'];
+        $pending = $config['version'] === null || $config['latest_version'] !== $config['version'];
+        $module['status'] = $pending ? MonetizationStatus::Pending->value : MonetizationStatus::ActionRequired->value;
+        $module['reason'] = $pending
+            ? 'Settings are ready. An eligible production placement has not been confirmed.'
+            : 'The confirmed configuration and platform controls allow no eligible placement for this engine.';
+        $module['action_required'] = 'Horus Media can review publication and placement eligibility.';
+
+        return $module;
     }
 
     private function display(Site $site, ResolvedSiteEngineState $engineState, bool $runtimePaused, ?ConfigVersion $production): array
@@ -172,7 +210,7 @@ final class SiteMonetizationReadinessService
         }
 
         return $this->module('display', 'Display Monetization', MonetizationStatus::Active, $dependency,
-            'Display monetization is active.', lastUpdate: $production?->deliveryItem?->delivered_at ?? $connection->last_health_check_at,
+            'The confirmed configuration allows display monetization.', lastUpdate: $production?->deliveryItem?->delivered_at ?? $connection->last_health_check_at,
             diagnostics: $this->gamDiagnostics($connection));
     }
 
@@ -324,7 +362,7 @@ final class SiteMonetizationReadinessService
         }
 
         return $this->module('native', 'Direct Monetization', MonetizationStatus::Active, $dependency,
-            'Direct monetization is active.',
+            'The confirmed configuration allows direct monetization.',
             lastUpdate: $eligible->max('last_synced_at') ?? $eligible->max('updated_at'), diagnostics: $adminDiagnostics);
     }
 
@@ -441,7 +479,7 @@ final class SiteMonetizationReadinessService
             $engineModules = collect($modules)->whereIn('key', ['display', 'prebid', 'native']);
             $engineAvailable = $engineModules->contains(fn (array $module): bool => in_array(
                 $module['status'],
-                [MonetizationStatus::Active->value, MonetizationStatus::Degraded->value],
+                [MonetizationStatus::Active->value, MonetizationStatus::Degraded->value, MonetizationStatus::Pending->value],
                 true,
             ));
             if (! $engineAvailable) {
@@ -451,7 +489,7 @@ final class SiteMonetizationReadinessService
                     MonetizationStatus::ActionRequired,
                     MonetizationDependency::Critical,
                     'No monetization engine is currently available for this GAM-optional website.',
-                    'Enable and repair standalone Header Bidding or Direct Monetization.',
+                    'Review Direct Monetization and publish an eligible placement.',
                     $this->publisherRoute('publisher.sites.show', $site),
                     $site->updated_at,
                 );

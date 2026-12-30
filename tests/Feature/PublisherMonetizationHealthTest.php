@@ -76,8 +76,8 @@ class PublisherMonetizationHealthTest extends TestCase
 
         $result = app(SiteMonetizationReadinessService::class)->admin($this->site->fresh());
         $display = collect($result['modules'])->firstWhere('key', 'display');
-        $this->assertSame(MonetizationStatus::Active->value, $display['status']);
-        $this->assertSame(MonetizationStatus::Active->value, $result['overall']['status']);
+        $this->assertSame(MonetizationStatus::Pending->value, $display['status']);
+        $this->assertSame(MonetizationStatus::Pending->value, $result['overall']['status']);
         $this->assertSame('NOT_CONFIGURED', collect($result['modules'])->firstWhere('key', 'prebid')['status']);
         $this->assertSame('PENDING', collect($result['modules'])->firstWhere('key', 'privacy')['status']);
     }

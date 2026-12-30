@@ -132,7 +132,7 @@ class GamOptionalServingModelTest extends TestCase
         $prebid = collect($readiness['modules'])->firstWhere('key', 'prebid');
         $this->assertSame(MonetizationStatus::NotConfigured->value, $display['status']);
         $this->assertSame('OPTIONAL', $display['dependency']);
-        $this->assertSame(MonetizationStatus::Active->value, $prebid['status']);
+        $this->assertSame(MonetizationStatus::Paused->value, $prebid['status']);
         $this->assertSame(PrebidDeliveryMode::Standalone->value, data_get($prebid, 'diagnostics.resolved_mode'));
     }
 
@@ -160,7 +160,7 @@ class GamOptionalServingModelTest extends TestCase
 
         $readiness = app(SiteMonetizationReadinessService::class)->admin($site->refresh());
         $native = collect($readiness['modules'])->firstWhere('key', 'native');
-        $this->assertSame(MonetizationStatus::Active->value, $native['status']);
+        $this->assertSame(MonetizationStatus::Pending->value, $native['status']);
         $this->assertGreaterThan(0, data_get($native, 'diagnostics.eligible_direct_placements'));
     }
 

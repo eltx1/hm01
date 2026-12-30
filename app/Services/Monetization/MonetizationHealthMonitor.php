@@ -101,21 +101,21 @@ final class MonetizationHealthMonitor
         $unsafeCount = $expectedDirectCodes->diff($renderableCodes)->count();
         $states[] = $this->state('unsafe_tag_recipe', $unsafeCount > 0 ? 'BROKEN' : 'HEALTHY', ['count' => $unsafeCount]);
 
-        $conflicts = collect($overview['placement_matrix'])->where('status', 'CONFLICT')->count();
-        $states[] = $this->state('renderer_conflict', $conflicts > 0 ? 'BROKEN' : 'HEALTHY', ['count' => $conflicts]);
+        // A queued version, or a missing delivery receipt, cannot prove a failure or recovery.
+        if ($overview['production_config']['version'] !== null) {
+            $conflicts = collect($overview['placement_matrix'])->where('status', 'CONFLICT')->count();
+            $states[] = $this->state('renderer_conflict', $conflicts > 0 ? 'BROKEN' : 'HEALTHY', ['count' => $conflicts]);
 
-        $engineAvailable = collect(['gam', 'prebid', 'direct_js'])->contains(function (string $engine) use ($overview): bool {
-            $status = data_get($overview, $engine.'.status');
-            $health = data_get($overview, $engine.'.health');
-
-            return $status === 'ON' && ! in_array($health, ['ACTION_REQUIRED', 'PAUSED', 'NOT_CONFIGURED'], true);
-        });
-        $states[] = $this->state('no_active_engine', $engineAvailable ? 'HEALTHY' : 'BROKEN', [
-            'master' => $overview['master']['status'],
-            'gam' => $overview['gam']['status'],
-            'prebid' => $overview['prebid']['status'],
-            'direct_js' => $overview['direct_js']['status'],
-        ]);
+            $engineAvailable = collect(['gam', 'prebid', 'direct_js'])->contains(
+                fn (string $engine): bool => $overview[$engine]['status'] === 'ON'
+            );
+            $states[] = $this->state('no_active_engine', $engineAvailable ? 'HEALTHY' : 'BROKEN', [
+                'master' => $overview['master']['status'],
+                'gam' => $overview['gam']['status'],
+                'prebid' => $overview['prebid']['status'],
+                'direct_js' => $overview['direct_js']['status'],
+            ]);
+        }
 
         foreach ($overview['reporting']['sources'] as $source) {
             $states[] = $this->state('report:'.$source['key'], $source['status'] === 'FRESH' ? 'HEALTHY' : 'BROKEN', [

@@ -14,6 +14,9 @@ use Illuminate\Support\Collection;
 
 final class StaticDeliverySnapshotBuilder
 {
+    // scripts/publisher-loader-source.mjs strips auctions. This also covers archived Loader pins.
+    public const PREBID_DISABLED = true;
+
     public function __construct(
         private readonly CanonicalJson $canonicalJson,
         private readonly PublicPayloadGuard $payloadGuard,
@@ -210,7 +213,7 @@ final class StaticDeliverySnapshotBuilder
             'adServingDisabled' => (bool) $records->get('AD_SERVING')?->is_disabled,
             'gamDisabled' => (bool) $records->get('GAM')?->is_disabled,
             // Archived loader pins also consume this control on every boot.
-            'prebidDisabled' => true,
+            'prebidDisabled' => self::PREBID_DISABLED,
             'directJsDisabled' => (bool) $records->get('DIRECT_JS')?->is_disabled || $legacyNativeDisabled,
             'nativeDemandDisabled' => $legacyNativeDisabled,
         ];

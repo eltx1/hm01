@@ -95,7 +95,7 @@
     <div class="workspace-heading"><div><h2>Monetization</h2></div></div>
     <div class="health-grid">
         <div><span class="muted">HORUS_GAM sites</span><strong class="metric-small">{{ $publisher->sites->where('serving_mode', \App\Enums\ServingMode::HorusGam)->count() }}</strong></div>
-        <div><span class="muted">Prebid enabled</span><strong class="metric-small">{{ $publisher->sites->where('prebid_enabled', true)->count() }}</strong></div>
+        <div><span class="muted">Prebid enabled in settings</span><strong class="metric-small">{{ $publisher->sites->where('prebid_enabled', true)->count() }}</strong></div>
         <div><span class="muted">Native demand enabled</span><strong class="metric-small">{{ $publisher->sites->where('native_demand_enabled', true)->count() }}</strong></div>
     </div>
 </article>

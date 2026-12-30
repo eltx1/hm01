@@ -12,14 +12,18 @@
 
 <section>
     <h2>Global edge engine state</h2>
-    <p class="muted">The edge artifact enforces these controls before any engine initializes. All Ad Serving is the master switch; engine switches remain independent when the master is ON.</p>
+    <p class="muted">Platform controls and Loader capabilities determine global eligibility. A saved control can still be waiting for edge delivery. Site settings and placement eligibility are shown in Site 360.</p>
     <div class="metric-grid">
         @foreach($globalEngineControls as $engineControl)
             <article>
                 <p class="eyebrow">{{ $engineControl['label'] }}</p>
                 <strong class="metric">{{ $engineControl['disabled'] ? 'OFF · DISABLED' : 'ON' }}</strong>
                 <p class="muted">
-                    @if($engineControl['reason'])
+                    @if($engineControl['unavailable'])
+                        The published Loader does not run Prebid auctions.
+                    @elseif($engineControl['master_paused'])
+                        All Ad Serving is paused.
+                    @elseif($engineControl['reason'])
                         {{ $engineControl['reason'] }}<br>
                         {{ $engineControl['actor'] ?: 'system' }} · {{ $engineControl['changed_at'] }}
                     @else
@@ -148,7 +152,8 @@
         </form>
     </article>
     <article>
-        <h2>Current controls</h2>
+        <h2>Saved controls</h2>
+        <p class="muted">Clearing a pause cannot enable engines unavailable in the published Loader.</p>
         <div class="table-wrap"><table><thead><tr><th>Scope / target</th><th>Control</th><th>State</th><th>Reason / actor / time</th></tr></thead><tbody>
         @forelse($controls as $control)
             <tr><td>{{ $control->scope_type }}<br><code>{{ $control->scope_id }}</code></td><td>{{ $control->control_key }}</td><td>{{ $control->is_disabled ? 'DISABLED' : 'ENABLED' }}</td><td>{{ $control->reason }}<br><span class="muted">{{ $control->actor?->name ?? 'system' }} · {{ $control->changed_at }}</span></td></tr>

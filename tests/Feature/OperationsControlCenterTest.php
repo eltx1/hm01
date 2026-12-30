@@ -138,6 +138,9 @@ class OperationsControlCenterTest extends TestCase
             ->get(route('admin.operations.index'))
             ->assertOk()
             ->assertSee('Global edge engine state')
+            ->assertSee('The published Loader does not run Prebid auctions.')
+            ->assertViewHas('globalEngineControls', fn ($controls) => $controls->firstWhere('key', 'PREBID')['disabled']
+                && ! $controls->firstWhere('key', 'DIRECT_JS')['disabled'])
             ->assertSee('All Ad Serving')
             ->assertSee('GAM')
             ->assertSee('Prebid')
