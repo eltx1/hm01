@@ -175,7 +175,9 @@
             <h3>API report</h3><label>From<input class="hm-input" type="date" name="from" required></label><label>To<input class="hm-input" type="date" name="to" required></label><button class="hm-button-secondary">Run approved report API</button>
         </form>
         <form class="form-stack" method="POST" enctype="multipart/form-data" action="{{ route('admin.demand.reports.csv', $account) }}">@csrf
-            <h3>CSV fallback</h3><label>From<input class="hm-input" type="date" name="from" required></label><label>To<input class="hm-input" type="date" name="to" required></label><label>CSV report<input class="hm-input" type="file" name="report" accept=".csv,text/csv" required></label><button class="hm-button-secondary">Import aggregated report</button>
+            <h3>CSV fallback</h3>
+            <p>Use revenue_minor for integer amounts. For USD, 125 means $1.25. In the revenue column, enter 1.25 for the same amount. Integer-only amounts in this form are always minor units. Enter 0 for zero revenue. An incomplete row rejects the file.</p>
+            <label>From<input class="hm-input" type="date" name="from" required></label><label>To<input class="hm-input" type="date" name="to" required></label><label>CSV report<input class="hm-input" type="file" name="report" accept=".csv,text/csv" required></label><button class="hm-button-secondary">Import aggregated report</button>
         </form>
     </article>
 </section>

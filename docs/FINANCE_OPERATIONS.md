@@ -153,8 +153,12 @@ minor units. For a general import, repeat rows for the same ledger key count onc
 `DUPLICATE_INPUT_ROWS` on the import. Conflicting values for that key fail
 the whole import. Demand CSV rejects repeated ledger keys as well, so its
 summary cannot count a duplicate twice. A corrected file can be submitted
-separately. Report rows
-and reconciliation commit together.
+separately. Report rows and reconciliation commit together. Use only one
+revenue column. In a general upload, revenue and counter aliases such as
+`earnings` and `views` cannot distinguish two records for the same placement.
+This comparison leaves existing ledger keys unchanged. Demand account summaries
+read current daily records by currency so that upload history and corrections
+are not summed together. Identical files for distinct mapped sites remain separate.
 
 Closed history is never edited to force a match. Corrections use an explicit
 open-period import revision, versioned revenue rule, or separately created and

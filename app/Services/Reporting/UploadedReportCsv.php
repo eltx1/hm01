@@ -68,6 +68,12 @@ final class UploadedReportCsv
                     if ($requireRevenue && ! array_intersect(self::REVENUE, $headers)) {
                         self::reject("CSV row {$start} requires a revenue column such as revenue or revenue_minor.");
                     }
+                    if (count(array_intersect(self::REVENUE, $headers)) > 1) {
+                        self::reject("CSV row {$start} has multiple revenue columns. Keep one amount per record.");
+                    }
+                    if (! $demand && count(array_intersect(['ivt_adjustments_minor', 'invalid_traffic_adjustments_minor'], $headers)) > 1) {
+                        self::reject("CSV row {$start} has multiple invalid traffic adjustment columns.");
+                    }
 
                     continue;
                 }

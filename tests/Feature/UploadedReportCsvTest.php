@@ -62,6 +62,8 @@ final class UploadedReportCsvTest extends TestCase
             [$first."2026-02-30,200,111\n".$last, 'row 3 needs a valid calendar date'],
             [$first."2026-12-02,200,\"111\n".$last, 'row 3 has an unclosed quoted field'],
             ["date,Revenue, REVENUE \n2026-12-01,4,2\n", 'unique, non-empty'],
+            ["date,earnings,revenue_minor\n2026-12-01,4,200\n", 'multiple revenue columns'],
+            ["date,revenue,ivt_adjustments_minor,invalid_traffic_adjustments_minor\n2026-12-01,4,2,3\n", 'multiple invalid traffic'],
             ["date,,revenue\n2026-12-01,4,2\n", 'unique, non-empty'],
             ["date,impressions\n2026-12-01,4\n", 'requires a revenue column'],
             ["date,revenue\n\n", 'at least one data row'],
@@ -104,6 +106,32 @@ final class UploadedReportCsvTest extends TestCase
         $this->assertSame(200, $metrics->normalized_totals['impressions']);
     }
 
+    public function test_admin_csv_shows_conflicts_and_separates_processing_from_financial_review(): void
+    {
+        $connection = app(ReportingBridge::class)->manualConnection(
+            ReportSourceCode::CustomCsv, $this->admin->organization_id, 'CSV route', 'USD', $this->admin,
+        );
+        $this->actingAs($this->admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $submit = fn (string $csv) => $this->post(route('admin.reporting.import.csv', $connection), [
+            'from' => '2026-12-01', 'to' => '2026-12-31', 'granularity' => 'DAILY', 'finality' => 'FINALIZED',
+            'report' => UploadedFile::fake()->createWithContent('report.csv', $csv),
+        ]);
+        $submit("date,revenue\n2026-12-01,1\n2026-12-02,\n")->assertSessionHasErrors('report');
+        $this->assertStringContainsString('CSV row 3', session('errors')->first('report'));
+        foreach (['earnings', 'ad_server_cpm_and_cpc_revenue'] as $alias) {
+            $submit("date,views,{$alias}\n2026-12-01,1,10\n2026-12-01,2,15\n")->assertSessionHasErrors('report');
+            $this->assertStringContainsString('did not complete', session('errors')->first('report'));
+        }
+        $this->assertSame(0, DailyReport::withoutGlobalScopes()->count());
+        $submit("date,placement,earnings\n2026-12-01,top,0\n2026-12-01,top,0\n2026-12-01,bottom,2\n")
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn ($message) => str_contains($message, '2 distinct')
+                && str_contains($message, '1 repeated') && str_contains($message, 'Check Finance reconciliation'));
+        $this->assertSame(2, DailyReport::withoutGlobalScopes()->count());
+        $this->assertEquals(200, DailyReport::withoutGlobalScopes()->sum('gross_revenue_minor'));
+        $this->assertDatabaseHas('reconciliation_runs', ['status' => 'WARNING']);
+    }
+
     public function test_demand_admin_rejects_incomplete_and_invalid_dated_rows_before_the_reporting_bridge(): void
     {
         $account = app(DemandAccountService::class)->create([
@@ -143,7 +171,8 @@ final class UploadedReportCsvTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['event' => 'demand.report.csv_rejected']);
         $this->assertDatabaseMissing('audit_logs', ['event' => 'demand.report.csv_imported']);
 
-        $submit('2026-12-02,10,0')->assertSessionHasNoErrors();
+        $submit('2026-12-02,10,0')->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn ($message) => str_contains($message, 'Check Finance reconciliation'));
         $submit('2026-12-02,10,0')->assertSessionHasNoErrors();
         $import = DemandReportImport::withoutGlobalScopes()->sole();
         $this->assertSame(2, $import->row_count);

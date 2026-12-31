@@ -16,6 +16,26 @@ final class ReportDimensionResolver
         'country_code', 'device', 'browser', 'operating_system', 'ad_size',
     ];
 
+    /** Compare records within one CSV without changing legacy ledger keys on replay. */
+    public function csvComparisonKey(ReportDimension $dimension): string
+    {
+        $extra = $dimension->external_dimensions ?? [];
+        // Older integrations retained these aliases in the external dimensions.
+        // A change in earnings or views is not a separate placement.
+        $dimensions = array_diff_key($extra, array_flip([
+            'earnings', 'ad_server_cpm_and_cpc_revenue', 'ivt_adjustments_minor',
+            'views', 'requests', 'unfilled', 'ad_server_ad_requests', 'ad_server_matched_requests',
+            'ad_server_unfilled_impressions', 'ad_server_impressions', 'ad_server_clicks',
+            'active_view_viewable_impressions_rate', 'video_viewership_start', 'video_viewership_complete',
+        ]));
+        if ($dimensions === $extra) {
+            return $dimension->id;
+        }
+        ksort($dimensions);
+
+        return hash('sha256', json_encode([$dimension->only(self::KEYS), $dimensions], JSON_THROW_ON_ERROR));
+    }
+
     public function resolve(array $row, ?string $fallbackOrganizationId = null): ReportDimension
     {
         $attributes = [];

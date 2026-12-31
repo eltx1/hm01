@@ -116,6 +116,9 @@ final class DemandReportService
         if (! in_array($extension, ['csv', 'txt'], true)) {
             throw ValidationException::withMessages(['report' => 'Demand report fallback accepts CSV files only.']);
         }
+        if ($site && ($site->demand_account_id !== $account->id || ! $site->site_id)) {
+            throw ValidationException::withMessages(['report' => 'Select a site mapped to this demand account.']);
+        }
 
         $rows = $this->normalizeRows(UploadedReportCsv::read($file->getRealPath(), requireRevenue: true, demand: true));
         $checksum = hash_file('sha256', $file->getRealPath());
@@ -128,6 +131,7 @@ final class DemandReportService
                 $existing = DemandReportImport::withoutGlobalScopes()
                     ->where('organization_id', $account->organization_id)
                     ->where('demand_account_id', $account->id)
+                    ->where('site_id', $site?->site_id)
                     ->where('checksum', $checksum)
                     ->where('status', DemandReportImportStatus::Completed->value)
                     ->first();
@@ -135,9 +139,10 @@ final class DemandReportService
                     return $existing;
                 }
 
+                $reportId = 'demand-csv:'.($site ? $site->site_id.':' : '').$checksum;
                 $job = $this->reportingBridge->recordDemandRows(
                     $account, $rows, CarbonImmutable::parse($from), CarbonImmutable::parse($to),
-                    $actor, $site, 'demand-csv:'.$checksum, 'DEMAND_CSV_BRIDGE',
+                    $actor, $site, $reportId, 'DEMAND_CSV_BRIDGE',
                 );
                 if ($job?->status !== ReportImportStatus::Completed || (int) $job->row_count !== count($rows)) {
                     $reason = $job?->status === ReportImportStatus::BlockedClosedPeriod
@@ -243,15 +248,35 @@ final class DemandReportService
     public function summary(DemandAccount $account): array
     {
         $imports = DemandReportImport::withoutGlobalScopes()
+            ->where('organization_id', $account->organization_id)
             ->where('demand_account_id', $account->id)
             ->where('status', DemandReportImportStatus::Completed->value)
+            ->count();
+
+        // The import log retains every uploaded revision. Each active daily fact
+        // already represents one date, site and placement on this connection.
+        // A publisher's site can belong to a different organization than the
+        // demand account, so scope ownership on the account connection.
+        $totals = DB::table('daily_reports as daily')
+            ->join('report_source_connections as source', 'source.id', '=', 'daily.report_source_connection_id')
+            ->join('report_import_jobs as job', 'job.id', '=', 'daily.report_import_job_id')
+            ->where('source.organization_id', $account->organization_id)
+            ->where('source.connection_type', 'DEMAND_ACCOUNT')
+            ->where('source.connection_id', $account->id)
+            ->whereColumn('job.report_source_connection_id', 'source.id')
+            ->whereIn('job.import_type', ['DEMAND_CSV_BRIDGE', 'DEMAND_API_BRIDGE', 'DEMAND_BRIDGE'])
+            ->where('job.status', ReportImportStatus::Completed->value)
+            ->groupBy('daily.currency')
+            ->selectRaw('daily.currency, SUM(daily.impressions) AS impressions, SUM(daily.clicks) AS clicks, SUM(daily.gross_revenue_minor) AS revenue_minor')
             ->get();
+        $revenue = $totals->mapWithKeys(fn ($row) => [$row->currency => (int) $row->revenue_minor]);
 
         return [
-            'imports' => $imports->count(),
-            'impressions' => $imports->sum(fn ($import) => (int) data_get($import->totals, 'impressions', 0)),
-            'clicks' => $imports->sum(fn ($import) => (int) data_get($import->totals, 'clicks', 0)),
-            'revenue_minor' => $imports->sum(fn ($import) => (int) data_get($import->totals, 'revenue_minor', 0)),
+            'imports' => $imports,
+            'impressions' => (int) $totals->sum('impressions'),
+            'clicks' => (int) $totals->sum('clicks'),
+            'revenue_minor' => $revenue->count() > 1 ? null : ($revenue->first() ?? 0),
+            'revenue_minor_by_currency' => $revenue->all(),
         ];
     }
 

@@ -328,7 +328,8 @@ final class ReportImportService
                     // Follow the same key as the ledger upsert. Within this upload
                     // identical rows count once. Conflicting revisions need a
                     // corrected source file, never a silent last-row-wins total.
-                    $identity = $dimension->id.'|'.$row['date'].'|'.($granularity === ReportGranularity::Hourly ? $row['hour'] : '');
+                    $comparisonKey = $importType === 'CSV' ? $this->dimensions->csvComparisonKey($dimension) : $dimension->id;
+                    $identity = $comparisonKey.'|'.$row['date'].'|'.($granularity === ReportGranularity::Hourly ? $row['hour'] : '');
                     $fingerprint = implode('|', [$sourceRowHash, $row['currency'], $row['spend_minor'], $row['remaining_budget_minor']]);
                     if (isset($seen[$identity])) {
                         if ($seen[$identity] !== $fingerprint) {

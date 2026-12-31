@@ -561,7 +561,7 @@ class DemandNetworkController extends Controller
         ]);
         $import = $reports->importCsv($demandAccount, $data['report'], CarbonImmutable::parse($data['from']), CarbonImmutable::parse($data['to']), $request->user());
 
-        return back()->with('status', "{$import->row_count} aggregated report row(s) imported.");
+        return back()->with('status', "{$import->row_count} aggregated report row(s) imported. No separate source total was supplied. Check Finance reconciliation.");
     }
 
     private function siteData(Request $request): array
