@@ -968,6 +968,10 @@ class SiteGamReportingTest extends TestCase
         $this->assertSame(12345, (int) DailyReport::withoutGlobalScopes()->sum('gross_revenue_minor'));
         $corrected = $this->import($binding, '2026-09-19', '2026-09-20');
         $this->assertSame(ReportImportStatus::Completed, $corrected->status);
+        $run = $corrected->reconciliations()->sole();
+        $this->assertSame('MATCHED', $run->status->value);
+        $this->assertSame(0, $run->source_totals['gross_revenue_minor']);
+        $this->assertSame(0, $run->differences['gross_revenue_minor']['difference']);
         $this->assertDatabaseCount('daily_reports', 2);
         $this->assertSame(0, (int) DailyReport::withoutGlobalScopes()->sum('gross_revenue_minor'));
     }

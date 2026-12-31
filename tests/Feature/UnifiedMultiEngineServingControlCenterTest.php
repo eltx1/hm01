@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\ConfigEnvironment;
+use App\Enums\ConfigVersionStatus;
 use App\Enums\DemandAccountScope;
 use App\Enums\DemandApprovalStatus;
 use App\Enums\DemandIntegrationMode;
@@ -11,6 +12,8 @@ use App\Enums\OrganizationType;
 use App\Enums\RoleName;
 use App\Enums\ServingMode;
 use App\Enums\SiteStatus;
+use App\Enums\StaticDeliveryStatus;
+use App\Models\ConfigVersion;
 use App\Models\DemandNetwork;
 use App\Models\HorusNotification;
 use App\Models\PrebidBidder;
@@ -69,7 +72,7 @@ class UnifiedMultiEngineServingControlCenterTest extends TestCase
         $this->publisher = $this->makePublisherFor($this->publisherUser, ['display_name' => 'Task 19 Publisher']);
     }
 
-    public function test_gam_off_prebid_and_direct_combinations_are_active_without_gam(): void
+    public function test_gam_optional_configuration_is_distinct_from_published_readiness(): void
     {
         foreach ([[true, true], [true, false], [false, true]] as [$prebid, $direct]) {
             $site = $this->site(ServingMode::HorusDirect, $prebid, $direct);
@@ -86,7 +89,7 @@ class UnifiedMultiEngineServingControlCenterTest extends TestCase
             $this->assertFalse(data_get($payload, 'engines.gam.enabled'));
             $this->assertSame($prebid, (bool) data_get($payload, 'engines.prebid.enabled'));
             $this->assertSame($direct, (bool) data_get($payload, 'engines.directJs.enabled'));
-            $this->assertSame('ACTIVE', data_get($readiness, 'overall.status'));
+            $this->assertSame($direct ? 'PENDING' : 'ACTION_REQUIRED', data_get($readiness, 'overall.status'));
             $this->assertSame('NOT_CONFIGURED', collect($readiness['modules'])->firstWhere('key', 'display')['status']);
         }
     }
@@ -197,10 +200,25 @@ class UnifiedMultiEngineServingControlCenterTest extends TestCase
         $this->assertNotNull($version);
         $this->assertGreaterThan(0, $version->version);
 
-        $overview = app(SiteServingOverviewService::class)->forSite($site->refresh());
+        $service = app(SiteServingOverviewService::class);
+        $queued = $service->forSite($site->refresh());
+        $this->assertSame('UNKNOWN', $queued['direct_js']['status']);
+        $this->assertNull($queued['production_config']['version']);
+        $this->assertSame([], $queued['placement_matrix']);
+        $this->assertSame('OFF', $queued['prebid']['status']);
+        $this->assertTrue($version->payload['engines']['prebid']['enabled']);
+        $this->confirm($version);
+        $overview = $service->forSite($site->refresh());
         $matrix = collect($overview['placement_matrix'])->keyBy('placement');
-        $this->assertSame('NOT_CONFIGURED', data_get($overview, 'gam.status'));
-        $this->assertSame('ON', data_get($overview, 'prebid.status'));
+        $this->assertSame('NOT_CONFIGURED', data_get($overview, 'gam.configured'));
+        $this->assertSame('OFF', data_get($overview, 'gam.status'));
+        $this->assertSame('ON', data_get($overview, 'prebid.configured'));
+        $this->assertSame('OFF', data_get($overview, 'prebid.status'));
+        $this->assertSame('PAUSED', $overview['prebid']['health']);
+        $this->assertSame('UNAVAILABLE', $matrix['header_728']['status']);
+        $this->assertSame('OFF', $matrix['header_728']['prebid']);
+        $this->assertSame('ELIGIBLE', $matrix['sidebar_300']['status']);
+        $this->assertSame(['DIRECT_JS'], array_column($overview['reporting']['sources'], 'engine'));
         $this->assertSame('STANDALONE', data_get($overview, 'prebid.resolved_mode'));
         $this->assertSame('ON', data_get($overview, 'direct_js.status'));
         $this->assertSame('PREBID_STANDALONE', $matrix['header_728']['renderer']);
@@ -212,10 +230,15 @@ class UnifiedMultiEngineServingControlCenterTest extends TestCase
             ->assertSee('Serving Control Center')
             ->assertSee('Placement Matrix')
             ->assertSee('MASTER AD SERVING')
-            ->assertSee('PREBID_STANDALONE');
+            ->assertSee('PREBID_STANDALONE')
+            ->assertSee('The published Loader does not run Prebid auctions.')
+            ->assertSee('Unavailable')
+            ->assertDontSee('name="control_key" value="PREBID"', false);
 
         $publisher = app(SiteMonetizationReadinessService::class)->publisher($site->refresh());
         $publisherJson = json_encode($publisher, JSON_THROW_ON_ERROR);
+        $this->assertSame('ACTIVE', $publisher['overall']['status']);
+        $this->assertSame('PAUSED', collect($publisher['modules'])->firstWhere('key', 'prebid')['status']);
         $this->assertStringContainsString('Display Monetization', $publisherJson);
         $this->assertStringContainsString('Header Bidding', $publisherJson);
         $this->assertStringContainsString('Direct Monetization', $publisherJson);
@@ -228,7 +251,7 @@ class UnifiedMultiEngineServingControlCenterTest extends TestCase
     {
         $site = $this->site(ServingMode::HorusDirect, false, true);
         $this->mapDirectJs($site, $this->placement($site, 'reporting_direct'));
-        app(SiteConfigPublisher::class)->publishActiveProduction($site, $this->admin);
+        $this->confirm(app(SiteConfigPublisher::class)->publishActiveProduction($site, $this->admin));
 
         $reporting = app(ReportingHealthService::class)->forSite($site->refresh());
         $this->assertSame('PENDING', $reporting['status']);
@@ -242,6 +265,7 @@ class UnifiedMultiEngineServingControlCenterTest extends TestCase
         $this->assertSame($baseline, HorusNotification::withoutGlobalScopes()->count(), 'First observation seeds state without notification noise.');
 
         app(PlatformControlService::class)->set('SITE', $site->id, 'DIRECT_JS', true, 'Task 19 transition failure.', $this->admin);
+        $this->confirm(app(SiteConfigPublisher::class)->publishActiveProduction($site, $this->admin));
         $monitor->observe($site->refresh());
         $afterBreak = HorusNotification::withoutGlobalScopes()->count();
         $this->assertGreaterThan($baseline, $afterBreak);
@@ -253,6 +277,7 @@ class UnifiedMultiEngineServingControlCenterTest extends TestCase
         $this->assertGreaterThan(0, data_get($items->firstWhere('key', 'monetization-report-stale'), 'count', 0));
 
         app(PlatformControlService::class)->set('SITE', $site->id, 'DIRECT_JS', false, 'Task 19 transition recovery.', $this->admin);
+        $this->confirm(app(SiteConfigPublisher::class)->publishActiveProduction($site, $this->admin));
         $monitor->observe($site->refresh());
         $this->assertGreaterThan($afterBreak, HorusNotification::withoutGlobalScopes()->count());
     }
@@ -263,7 +288,7 @@ class UnifiedMultiEngineServingControlCenterTest extends TestCase
         $placement = $this->placement($site, 'conflict_surface');
         $this->mapPrebid($site, $placement, standalone: true);
         [$account, $demandSite] = $this->mapDirectJs($site, $placement);
-        app(SiteConfigPublisher::class)->publishActiveProduction($site, $this->admin);
+        $this->confirm(app(SiteConfigPublisher::class)->publishActiveProduction($site, $this->admin));
         $monitor = app(MonetizationHealthMonitor::class);
 
         $states = collect($monitor->states($site->refresh()))->keyBy('key');
@@ -284,6 +309,62 @@ class UnifiedMultiEngineServingControlCenterTest extends TestCase
         ]);
         $states = collect($monitor->states($site->refresh()))->keyBy('key');
         $this->assertSame('BROKEN', $states['unsafe_tag_recipe']['status']);
+    }
+
+    public function test_gam_bridge_keeps_its_confirmed_renderer_during_pending_or_failed_pause(): void
+    {
+        $site = $this->site(ServingMode::HorusGam, true, false);
+        $this->mapPrebid($site, $this->placement($site, 'gam_bridge'), standalone: false);
+        $publisher = app(SiteConfigPublisher::class);
+        $service = app(SiteServingOverviewService::class);
+        $published = $publisher->publishActiveProduction($site, $this->admin);
+        $this->confirm($published);
+        $pause = $publisher->pauseImmediately($site, $this->admin);
+
+        foreach ([ConfigVersionStatus::PendingDelivery, ConfigVersionStatus::DeliveryFailed] as $status) {
+            $pause->update(['status' => $status]);
+            $overview = $service->forSite($site->refresh());
+            $this->assertSame($published->version, $overview['production_config']['version']);
+            $this->assertSame($pause->version, $overview['production_config']['latest_version']);
+            $this->assertSame('OFF', $overview['master']['configured']);
+            $this->assertSame('ON', $overview['master']['status']);
+            $this->assertSame('ON', $overview['gam']['status']);
+            $this->assertSame('OFF', $overview['prebid']['status']);
+            $this->assertSame('OFF', $overview['placement_matrix'][0]['prebid']);
+            $this->assertSame('ON', $overview['placement_matrix'][0]['gam']);
+        }
+
+        app(PlatformControlService::class)->set('PLATFORM', null, 'GAM', true, 'Global maintenance.', $this->admin);
+        $this->assertSame('OFF', $service->forSite($site->refresh())['gam']['status']);
+        $this->confirm($pause);
+        $overview = $service->forSite($site->refresh());
+        $this->assertSame($pause->version, $overview['production_config']['version']);
+        $this->assertSame('OFF', $overview['master']['status']);
+        $this->assertSame('DISABLED', $overview['placement_matrix'][0]['status']);
+    }
+
+    public function test_unconfirmed_delivery_is_unknown_and_prebid_only_cannot_make_site_healthy(): void
+    {
+        $site = $this->site(ServingMode::HorusDirect, true, false);
+        $this->mapPrebid($site, $this->placement($site, 'header_only'), standalone: true);
+        $version = app(SiteConfigPublisher::class)->publishActiveProduction($site, $this->admin);
+        $site->siteConfig()->update(['production_version' => $version->version]);
+        $version->update(['status' => ConfigVersionStatus::Deployed]);
+        $monitor = app(MonetizationHealthMonitor::class);
+        $this->assertNull(collect($monitor->states($site->refresh()))->firstWhere('key', 'no_active_engine'));
+
+        $this->confirm($version);
+        $this->assertSame('BROKEN', collect($monitor->states($site->refresh()))->firstWhere('key', 'no_active_engine')['status']);
+        $this->assertSame('ACTION_REQUIRED', app(SiteMonetizationReadinessService::class)->publisher($site)['overall']['status']);
+        $version->update(['rolled_back_at' => now()]);
+        $this->assertNull(app(SiteServingOverviewService::class)->forSite($site->refresh())['production_config']['version']);
+    }
+
+    private function confirm(ConfigVersion $version): void
+    {
+        $version->deliveryItem()->update(['status' => StaticDeliveryStatus::Deployed->value, 'delivered_at' => now()]);
+        $version->update(['status' => ConfigVersionStatus::Deployed, 'published_at' => now()]);
+        $version->siteConfig()->update(['production_version' => $version->version]);
     }
 
     private function site(ServingMode $mode, bool $prebid, bool $direct): Site

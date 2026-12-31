@@ -4,13 +4,14 @@
 @section('content')
 <section class="hero">
     <div>
-        <p class="eyebrow">Browser-side header bidding</p>
+        <p class="eyebrow">Header bidding settings</p>
+        <p><strong>Auctions unavailable.</strong> The published Loader does not run Prebid auctions. Saved settings and mappings do not start delivery.</p>
         <h2>{{ $site->primary_domain }}</h2>
         <p>Configured {{ $engineState->prebidConfiguredMode->value }} · resolved {{ $engineState->prebidDeliveryMode->value }} · {{ $engineState->prebidReason }}.</p>
         @if($engineState->prebidConfiguredMode->value === 'GAM_BRIDGE' && $engineState->prebidReason === 'GAM_BRIDGE_CONNECTION_REQUIRED')<p class="error"><strong>ACTION REQUIRED:</strong> explicit GAM_BRIDGE is unavailable. Horus will not silently switch this website to standalone.</p>@endif
     </div>
     <div class="status-row">
-        <span class="pill">{{ $settings->enabled && $site->prebid_enabled ? 'ENABLED' : 'DISABLED' }}</span>
+        <span class="pill">{{ $settings->enabled && $site->prebid_enabled ? 'ENABLED IN SETTINGS' : 'DISABLED IN SETTINGS' }}</span>
         <span class="pill">{{ $siteMappings->count() }} bidder mappings</span>
     </div>
 </section>
@@ -40,7 +41,7 @@
         </label>
         <label>Consent behavior JSON<textarea class="hm-input" rows="5" name="consent_json">{{ json_encode($settings->consent_behavior ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</textarea></label>
         <label>Minimum refresh seconds<input class="hm-input" type="number" min="30" max="3600" name="refresh_minimum_seconds" value="{{ data_get($settings->refresh_behavior, 'minimumIntervalSeconds', 30) }}" required></label>
-        <label><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1" @checked($settings->enabled && $site->prebid_enabled)> Enable Prebid for this website</label>
+        <label><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1" @checked($settings->enabled && $site->prebid_enabled)> Enable Prebid in saved settings</label>
         <label><input type="hidden" name="refresh_enabled" value="0"><input type="checkbox" name="refresh_enabled" value="1" @checked(data_get($settings->refresh_behavior, 'enabled', true))> Enable refresh auctions</label>
         <label><input type="hidden" name="bidder_timeout_reporting" value="0"><input type="checkbox" name="bidder_timeout_reporting" value="1" @checked($settings->bidder_timeout_reporting)> Local bidder-timeout diagnostics</label>
         <label><input type="hidden" name="gam_fallback" value="0"><input type="checkbox" name="gam_fallback" value="1" @checked($settings->gam_fallback)> GAM fallback behavior (bridge mode only)</label>
@@ -178,6 +179,6 @@
 </article>
 </section>
 @else
-<article><h3>No GAM automation required</h3><p class="muted">This resolved mode uses the pinned Horus Prebid build and direct isolated banner rendering. GAM setup objects are not created or modified.</p></article>
+<article><h3>No GAM automation required</h3><p class="muted">Standalone is a saved configuration only. GAM setup objects are not created or modified.</p></article>
 @endif
 @endsection

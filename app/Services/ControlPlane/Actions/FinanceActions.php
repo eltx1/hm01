@@ -6,6 +6,7 @@ use App\Enums\PublisherPaymentStatus;
 use App\Enums\ReconciliationStatus;
 use App\Enums\ReportImportStatus;
 use App\Models\Publisher;
+use App\Models\ReconciliationRun;
 use App\Models\ReportImportJob;
 use App\Models\User;
 use App\Services\ControlPlane\Contracts\ActionCenterProvider;
@@ -26,12 +27,12 @@ final class FinanceActions implements ActionCenterProvider
                 (SELECT COUNT(*) FROM publisher_statements ps
                     WHERE ps.balance_due_minor > 0 AND ps.finalized_at IS NOT NULL
                     AND ps.status NOT IN ('DRAFT', 'PAID')) AS outstanding_balances,
-                (SELECT COUNT(*) FROM publisher_payments WHERE status IN (?, ?)) AS failed_payouts,
-                (SELECT COUNT(*) FROM reconciliation_runs WHERE status IN (?, ?)) AS reconciliation_mismatches
+                (SELECT COUNT(*) FROM publisher_payments WHERE status IN (?, ?)) AS failed_payouts
                 SQL, [
                 PublisherPaymentStatus::Failed->value, PublisherPaymentStatus::Held->value,
-                ReconciliationStatus::Warning->value, ReconciliationStatus::Failed->value,
-            ])->first();
+            ])->selectSub(ReconciliationRun::withoutGlobalScopes()
+                ->reviewStatusIn([ReconciliationStatus::Warning->value, ReconciliationStatus::Failed->value])
+                ->selectRaw('COUNT(*)'), 'reconciliation_mismatches')->first();
         }
 
         if ($user->hasPermission('reporting.import')) {

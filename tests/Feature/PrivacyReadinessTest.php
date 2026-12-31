@@ -15,6 +15,7 @@ use App\Models\PrebidBuild;
 use App\Models\PrebidSetting;
 use App\Models\PrivacyDiagnosticEvidence;
 use App\Models\PrivacyDiagnosticToken;
+use App\Services\Inventory\SiteConfigurationBuilder;
 use App\Services\Privacy\PrivacyReadinessService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithIdentity;
@@ -269,6 +270,28 @@ class PrivacyReadinessTest extends TestCase
             ->assertForbidden();
         $this->assertSame(0, GoogleCmpEvidence::withoutGlobalScopes()->count());
         $this->assertSame(0, PrivacyDiagnosticToken::query()->count());
+    }
+
+    public function test_retired_loader_diagnostic_has_no_action_or_new_token_and_cmp_review_stays_separate(): void
+    {
+        $this->actingAs($this->admin)->withSession(['two_factor_passed_at' => now()->timestamp])
+            ->get(route('admin.sites.show', $this->site))
+            ->assertOk()->assertSee('Browser evidence')->assertSee('Google CMP operator evidence')
+            ->assertDontSee('Run Live Privacy Test')->assertDontSee('Run an explicit live privacy test')
+            ->assertDontSee(route('admin.sites.privacy-diagnostics.run', $this->site));
+
+        $this->post(route('admin.sites.privacy-diagnostics.run', $this->site), ['environment' => 'PRODUCTION'])
+            ->assertStatus(410);
+        $this->assertDatabaseCount('privacy_diagnostic_tokens', 0);
+        $this->put(route('admin.sites.google-cmp-evidence.update', $this->site),
+            $this->cmpData('VERIFIED', today()) + ['environment' => 'PRODUCTION'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('google_cmp_evidence', 1);
+        $this->assertDatabaseCount('privacy_diagnostic_evidence', 0);
+        $this->assertSame('NOT_LIVE_VERIFIED', data_get(app(PrivacyReadinessService::class)->admin($this->site), 'overall.live_state'));
+        $payload = app(SiteConfigurationBuilder::class)->build($this->site->refresh(), ConfigEnvironment::Production, 1);
+        $this->assertArrayNotHasKey('privacyDiagnostics', $payload);
+        $this->assertArrayHasKey('privacy', $payload);
     }
 
     public function test_live_privacy_test_does_not_change_serving_configuration(): void

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\ReportConnectionStatus;
 use App\Enums\ReportFinality;
 use App\Enums\ReportGranularity;
+use App\Enums\ReportImportStatus;
 use App\Enums\RevenueRuleScope;
 use App\Enums\ReportSourceCode;
 use App\Http\Controllers\Controller;
@@ -141,7 +142,21 @@ class ReportingController extends Controller
             $request->user(),
         );
 
-        return back()->with($job->status->value === 'COMPLETED' ? 'status' : 'error', "Import {$job->status->value}: {$job->row_count} rows.");
+        if ($job->status !== ReportImportStatus::Completed) {
+            return back()->withErrors(['report' => $job->status === ReportImportStatus::BlockedClosedPeriod
+                ? 'The financial period is closed. No rows imported.'
+                : 'CSV import did not complete. Check the import log for conflicting or invalid records.']);
+        }
+        $warnings = collect($job->warnings)->keyBy('code');
+        $repeated = (int) data_get($warnings->get('DUPLICATE_INPUT_ROWS'), 'count', 0);
+        $excluded = (int) data_get($warnings->get('SITE_REPORTING_SOURCE_EXCLUDED_ROWS'), 'count', 0);
+        $count = $job->row_count - $repeated;
+        $message = "Import completed. {$count} distinct row(s) accepted.";
+        if ($repeated || $excluded) {
+            $message .= " {$repeated} repeated, {$excluded} excluded by source selection.";
+        }
+
+        return back()->with('status', $message.' No separate source total was supplied. Check Finance reconciliation.');
     }
 
     public function manualImport(Request $request, ReportSourceConnection $reportSourceConnection, ReportImportService $imports): RedirectResponse

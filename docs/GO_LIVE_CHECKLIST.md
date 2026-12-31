@@ -88,7 +88,7 @@ Prebid and Direct JS are **not** mandatory when unused.
 - [ ] Real Publisher domain and permanent Loader deployment are verified.
 - [ ] Real bidder/provider IDs and reviewed provider tags are configured only for engines used.
 - [ ] Live ads.txt/sellers.json/SChain requirements are satisfied.
-- [ ] Live privacy probe passes.
+- [ ] Manual consent review on the published website is documented for the applicable regions and providers.
 - [ ] Source-aware reporting import/reconciliation passes.
 - [ ] Static CDN rollback and Operations/Finance sign-off pass.
 

@@ -12,6 +12,7 @@ use App\Models\Site;
 use App\Models\SiteGamReportBinding;
 use Carbon\CarbonImmutable;
 use App\Services\Serving\SiteEngineStateResolver;
+use App\Services\StaticDelivery\StaticDeliverySnapshotBuilder;
 use Illuminate\Support\Collection;
 
 final class ReportingHealthService
@@ -47,7 +48,7 @@ final class ReportingHealthService
             ]);
         }
 
-        if ($state->prebidEnabled) {
+        if ($state->prebidEnabled && ! StaticDeliverySnapshotBuilder::PREBID_DISABLED) {
             BidderSiteMapping::withoutGlobalScopes()
                 ->where('site_id', $site->id)
                 ->where('enabled', true)

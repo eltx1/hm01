@@ -87,7 +87,7 @@ class PrebidModeControlHardeningTest extends TestCase
         }
     }
 
-    public function test_horus_direct_explicit_standalone_is_active_without_gam(): void
+    public function test_horus_direct_explicit_standalone_is_configured_but_unavailable_in_published_loader(): void
     {
         $site = $this->site(ServingMode::HorusDirect, PrebidConfiguredMode::Standalone, true);
         $placement = $this->placement($site, 'standalone_slot');
@@ -105,7 +105,7 @@ class PrebidModeControlHardeningTest extends TestCase
         $this->assertTrue($config['prebid']['enabled']);
         $this->assertSame('PREBID_STANDALONE', data_get($config, 'placements.0.renderer'));
         $this->assertNull(data_get($config, 'placements.0.adUnitPath'));
-        $this->assertSame(MonetizationStatus::Active->value, $module['status']);
+        $this->assertSame(MonetizationStatus::Paused->value, $module['status']);
     }
 
     public function test_gam_off_auto_resolves_to_configured_standalone_profile(): void

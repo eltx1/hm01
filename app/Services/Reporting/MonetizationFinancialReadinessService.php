@@ -20,7 +20,10 @@ use Illuminate\Support\Collection;
 
 final class MonetizationFinancialReadinessService
 {
-    public function __construct(private readonly SiteGamFinancialCoverage $siteReports) {}
+    public function __construct(
+        private readonly SiteGamFinancialCoverage $siteReports,
+        private readonly ReconciliationEvidence $evidence,
+    ) {}
 
     /** @return array{status: string, ready: bool, reasons: array<int, array{code: string, message: string}>, binding: ?MonetizationFinancialBinding} */
     public function status(DemandAccount|BidderAccount $subject, ?string $expectedCurrency = null, ?FinancialPeriod $period = null): array
@@ -61,21 +64,34 @@ final class MonetizationFinancialReadinessService
             return $this->result(FinancialReadinessStatus::ReconciliationRequired, 'NO_FINALIZED_IMPORT', 'No payout-eligible finalized import has been recorded.', $binding);
         }
 
-        $reconciliation = ReconciliationRun::withoutGlobalScopes()
+        $runs = ReconciliationRun::withoutGlobalScopes()
             ->where('report_source_connection_id', $binding->connection->id)
+            ->whereHas('import', fn ($import) => $import
+                ->where('status', ReportImportStatus::Completed->value)
+                ->where('finality', ReportFinality::Finalized->value)
+                ->where('settlement_eligible', true))
             ->when($period, fn ($query) => $query
                 ->whereDate('period_start', '<=', $period->ends_on)
                 ->whereDate('period_end', '>=', $period->starts_on))
-            ->latest('created_at')
-            ->first();
+            ->latest('created_at')->latest('id');
+        // A later successful day must not hide another unresolved finalized
+        // import in the same period. The account summary uses the latest run.
+        $unresolved = $period ? (clone $runs)->reviewStatusIn([
+            ReconciliationStatus::Pending->value,
+            ReconciliationStatus::Running->value,
+            ReconciliationStatus::Warning->value,
+            ReconciliationStatus::Failed->value,
+        ])->first() : null;
+        $reconciliation = $unresolved ?? $runs->first();
         if (! $reconciliation) {
             return $this->result(FinancialReadinessStatus::ReconciliationRequired, 'MISSING_RECONCILIATION', 'Finalized source data has not completed reconciliation.', $binding);
         }
-        if (in_array($reconciliation->status, [ReconciliationStatus::Failed], true)) {
-            return $this->result(FinancialReadinessStatus::Failed, 'RECONCILIATION_FAILED', 'Financial-source reconciliation failed.', $binding);
+        $reviewStatus = $this->evidence->reviewStatus($reconciliation);
+        if ($reviewStatus === ReconciliationStatus::Failed) {
+            return $this->result(FinancialReadinessStatus::Failed, 'RECONCILIATION_FAILED', 'Financial-source reconciliation failed.', $binding, $reviewStatus);
         }
-        if (! in_array($reconciliation->status, [ReconciliationStatus::Matched, ReconciliationStatus::Resolved], true)) {
-            return $this->result(FinancialReadinessStatus::ReconciliationRequired, 'RECONCILIATION_UNRESOLVED', 'Financial-source reconciliation is unfinished or requires remediation.', $binding);
+        if (! in_array($reviewStatus, [ReconciliationStatus::Matched, ReconciliationStatus::Resolved], true)) {
+            return $this->result(FinancialReadinessStatus::ReconciliationRequired, 'RECONCILIATION_UNRESOLVED', 'Financial-source reconciliation is unfinished or requires remediation.', $binding, $reviewStatus);
         }
 
         if ($period) {
@@ -99,7 +115,7 @@ final class MonetizationFinancialReadinessService
             'binding' => $binding,
             'last_successful_import_at' => $binding->connection->last_successful_import_at,
             'last_finalized_data_at' => $binding->connection->last_finalized_import_at,
-            'reconciliation_status' => $reconciliation->status->value,
+            'reconciliation_status' => $reviewStatus->value,
         ];
     }
 
@@ -291,14 +307,14 @@ final class MonetizationFinancialReadinessService
         return true;
     }
 
-    private function result(FinancialReadinessStatus $status, string $code, string $message, ?MonetizationFinancialBinding $binding): array
+    private function result(FinancialReadinessStatus $status, string $code, string $message, ?MonetizationFinancialBinding $binding, ?ReconciliationStatus $reviewStatus = null): array
     {
-        $reconciliationStatus = $binding?->connection
-            ? ReconciliationRun::withoutGlobalScopes()
+        if (! $reviewStatus && $binding?->connection && $code !== 'MISSING_RECONCILIATION') {
+            $latest = ReconciliationRun::withoutGlobalScopes()
                 ->where('report_source_connection_id', $binding->connection->id)
-                ->latest('created_at')
-                ->value('status')
-            : null;
+                ->latest('created_at')->latest('id')->first();
+            $reviewStatus = $latest ? $this->evidence->reviewStatus($latest) : null;
+        }
 
         return [
             'status' => $status->value,
@@ -307,7 +323,7 @@ final class MonetizationFinancialReadinessService
             'binding' => $binding,
             'last_successful_import_at' => $binding?->connection?->last_successful_import_at,
             'last_finalized_data_at' => $binding?->connection?->last_finalized_import_at,
-            'reconciliation_status' => $reconciliationStatus,
+            'reconciliation_status' => $reviewStatus?->value,
         ];
     }
 }

@@ -20,7 +20,7 @@
         </article>
         <article>
             <h3>Browser direct</h3>
-            <p>Prebid.js and GPT send ad traffic directly to the selected GAM network.</p>
+            <p>GPT serves GAM placements. Direct JS can serve independently. The published Loader does not run Prebid auctions.</p>
         </article>
         <article>
             <h3>Hostinger ready</h3>

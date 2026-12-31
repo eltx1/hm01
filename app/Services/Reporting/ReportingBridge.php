@@ -244,9 +244,9 @@ final class ReportingBridge
         ?DemandSite $site = null,
         ?string $externalReportId = null,
         string $importType = 'DEMAND_BRIDGE',
-    ): void {
+    ): ?ReportImportJob {
         if ($rows === []) {
-            return;
+            return null;
         }
         $site?->loadMissing('site');
         $connection = $this->connectionForDemand($account, $actor);
@@ -259,7 +259,7 @@ final class ReportingBridge
             'gross_revenue_minor' => $row['gross_revenue_minor'] ?? $row['revenue_minor'] ?? 0,
         ]))->all();
 
-        $this->imports->importRows(
+        return $this->imports->importRows(
             $connection,
             $normalized,
             ReportGranularity::Daily,

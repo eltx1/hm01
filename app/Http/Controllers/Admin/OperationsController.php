@@ -27,6 +27,7 @@ use App\Services\Operations\PlatformControlService;
 use App\Services\StaticDelivery\Exceptions\StaticDeliveryException;
 use App\Services\StaticDelivery\StaticDeliveryManager;
 use App\Services\StaticDelivery\StaticDeliveryOperationsService;
+use App\Services\StaticDelivery\StaticDeliverySnapshotBuilder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -90,10 +91,15 @@ class OperationsController extends Controller
                     $record = $legacyRecord?->is_disabled ? $legacyRecord : $record;
                 }
 
+                $unavailable = $key === 'PREBID' && StaticDeliverySnapshotBuilder::PREBID_DISABLED;
+                $masterPaused = in_array($key, ['GAM', 'DIRECT_JS'], true) && $globalControlRecords->get('AD_SERVING')?->is_disabled;
+
                 return [
                     'key' => $key,
                     'label' => $label,
-                    'disabled' => (bool) $record?->is_disabled,
+                    'disabled' => $unavailable || $masterPaused || (bool) $record?->is_disabled,
+                    'unavailable' => $unavailable,
+                    'master_paused' => $masterPaused,
                     'reason' => $record?->reason,
                     'actor' => $record?->actor?->name,
                     'changed_at' => $record?->changed_at,

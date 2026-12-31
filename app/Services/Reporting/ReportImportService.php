@@ -23,7 +23,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use RuntimeException;
 use Throwable;
 
 final class ReportImportService
@@ -254,19 +253,23 @@ final class ReportImportService
         ])->save();
 
         try {
-            $result = DB::transaction(function () use (
+            DB::transaction(function () use (
                 $connection, $rows, $granularity, $finality, $effectiveFinality, $job, $actor, $sourceTotals, $importType, $settlement, $manualReason, $sourceWarnings
-            ): array {
+            ): void {
                 $inserted = 0;
                 $updated = 0;
                 $duplicates = 0;
+                $repeated = 0;
+                $seen = [];
+                $position = 0;
                 $totals = $this->emptyTotals();
                 $periodIds = [];
                 $excluded = 0;
 
                 foreach ($rows as $index => $raw) {
+                    $position++;
                     if (! is_array($raw)) {
-                        continue;
+                        throw ValidationException::withMessages(['rows' => "Report record {$position} is malformed."]);
                     }
                     $row = $this->normalizeRow($raw);
                     if (! $row['date']) {
@@ -277,7 +280,7 @@ final class ReportImportService
                     if (! $this->siteSources->accepts($connection, $row, $importType)) {
                         $excluded++;
                         foreach ($sourceTotals as $field => $value) {
-                            if (is_numeric($value) && isset($row[$field])) {
+                            if (ReconciliationEvidence::integer($value) !== null && isset($row[$field])) {
                                 $sourceTotals[$field] -= $row[$field];
                             }
                         }
@@ -322,6 +325,23 @@ final class ReportImportService
                         'metrics' => $this->metricPayload($metrics),
                     ], JSON_THROW_ON_ERROR));
 
+                    // Follow the same key as the ledger upsert. Within this upload
+                    // identical rows count once. Conflicting revisions need a
+                    // corrected source file, never a silent last-row-wins total.
+                    $comparisonKey = $importType === 'CSV' ? $this->dimensions->csvComparisonKey($dimension) : $dimension->id;
+                    $identity = $comparisonKey.'|'.$row['date'].'|'.($granularity === ReportGranularity::Hourly ? $row['hour'] : '');
+                    $fingerprint = implode('|', [$sourceRowHash, $row['currency'], $row['spend_minor'], $row['remaining_budget_minor']]);
+                    if (isset($seen[$identity])) {
+                        if ($seen[$identity] !== $fingerprint) {
+                            throw ValidationException::withMessages(['rows' => "Report record {$position} conflicts with a previous entry for the same date, time bucket and reporting dimensions."]);
+                        }
+                        $duplicates++;
+                        $repeated++;
+
+                        continue;
+                    }
+                    $seen[$identity] = $fingerprint;
+
                     if ($granularity === ReportGranularity::Hourly) {
                         [$wasInserted, $wasChanged] = $this->upsertHourly(
                             $connection, $job, $period, $dimension->id, $organizationId,
@@ -352,7 +372,13 @@ final class ReportImportService
                     }
                 }
 
-                $warnings = array_merge($sourceWarnings, $this->discrepancyWarnings($sourceTotals, $totals));
+                // Import and reconciliation must commit together. A failed comparison
+                // write must never leave completed rows with no review state.
+                $run = $this->reconciliation->forImport($job, $totals, $sourceTotals, $actor);
+                $warnings = array_merge($sourceWarnings, $run->warnings ?? []);
+                if ($repeated) {
+                    $warnings[] = ['code' => 'DUPLICATE_INPUT_ROWS', 'count' => $repeated];
+                }
                 if ($excluded) {
                     $warnings[] = ['code' => 'SITE_REPORTING_SOURCE_EXCLUDED_ROWS', 'count' => $excluded];
                 }
@@ -400,11 +426,7 @@ final class ReportImportService
                         ],
                     );
                 }
-
-                return ['totals' => $totals, 'warnings' => $warnings, 'source_totals' => $sourceTotals];
             });
-
-            $this->reconciliation->forImport($job->refresh(), $result['totals'], $result['source_totals'], $actor);
 
             return $job->refresh();
         } catch (ValidationException $exception) {
@@ -456,7 +478,7 @@ final class ReportImportService
         }
 
         $checksum = hash_file('sha256', $file->getRealPath());
-        $rows = $this->readCsv($file->getRealPath());
+        $rows = UploadedReportCsv::read($file->getRealPath(), requireRevenue: $finality === ReportFinality::Finalized);
         $job = $this->importRows(
             $connection, $rows, $granularity, $finality, $from, $to, $actor,
             externalReportId: null, checksum: $checksum, importType: 'CSV',
@@ -784,56 +806,6 @@ final class ReportImportService
             $totals[$field] += (int) ($metrics[$field] ?? 0);
         }
         $totals = array_merge($totals, $this->calculator->rates($totals));
-    }
-
-    private function discrepancyWarnings(array $source, array $stored): array
-    {
-        if ($source === []) {
-            return [];
-        }
-        $warnings = [];
-        $threshold = (int) config('reporting.discrepancy_warning_bp', 100);
-        foreach (['impressions', 'clicks', 'gross_revenue_minor'] as $field) {
-            if (! array_key_exists($field, $source)) {
-                continue;
-            }
-            $expected = max(0, (int) $source[$field]);
-            $actual = max(0, (int) ($stored[$field] ?? 0));
-            $basisPoints = $expected > 0 ? (int) round(abs($actual - $expected) * 10000 / $expected) : ($actual === 0 ? 0 : 10000);
-            if ($basisPoints > $threshold) {
-                $warnings[] = [
-                    'field' => $field, 'source' => $expected, 'stored' => $actual,
-                    'difference_basis_points' => $basisPoints,
-                ];
-            }
-        }
-
-        return $warnings;
-    }
-
-    private function readCsv(string $path): array
-    {
-        $handle = fopen($path, 'rb');
-        if (! $handle) {
-            throw new RuntimeException('The CSV report could not be opened.');
-        }
-        try {
-            $headers = fgetcsv($handle);
-            if (! is_array($headers)) {
-                throw ValidationException::withMessages(['report' => 'The CSV report has no header row.']);
-            }
-            $headers = array_map(fn ($header) => strtolower(trim((string) $header)), $headers);
-            $rows = [];
-            while (($values = fgetcsv($handle)) !== false) {
-                if (count($values) === count($headers)) {
-                    $rows[] = array_combine($headers, $values);
-                }
-            }
-
-            return $rows;
-        } finally {
-            fclose($handle);
-        }
     }
 
     private function integer(mixed $value): int

@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\Enums\OrganizationType;
 use App\Models\Publisher;
 use App\Models\Site;
+use App\Services\ControlPlane\PublisherSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 
 /**
  * Records for the command palette (Ctrl+K). Pages come from the sidebar in the
@@ -21,19 +21,19 @@ final class WorkspaceSearchController extends Controller
 
     public function __invoke(Request $request): JsonResponse
     {
-        $query = trim(Str::limit((string) $request->query('q', ''), 80, ''));
+        $query = PublisherSearch::term($request);
         if (mb_strlen($query) < 2) {
             return response()->json(['results' => []]);
         }
 
         $user = $request->user();
         $staff = $user->organization?->type === OrganizationType::HorusMedia;
-        $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $query).'%';
+        $like = PublisherSearch::pattern($query);
         $results = [];
 
         if ($staff && $user->hasPermission('publishers.view')) {
-            Publisher::query()
-                ->where(fn ($builder) => $builder->where('display_name', 'like', $like)->orWhere('legal_name', 'like', $like))
+            // Broad terms already return website rows. Also find their owners for domain-like queries.
+            PublisherSearch::query($query, str_contains($query, '.') && $user->hasPermission('sites.view'))
                 ->orderBy('display_name')
                 ->limit(self::LIMIT)
                 ->get(['id', 'display_name', 'legal_name', 'status'])
@@ -50,7 +50,8 @@ final class WorkspaceSearchController extends Controller
 
         if ($user->hasPermission('sites.view')) {
             Site::query()
-                ->where(fn ($builder) => $builder->where('display_name', 'like', $like)->orWhere('primary_domain', 'like', $like))
+                ->where(fn ($builder) => $builder->whereRaw("LOWER(display_name) LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("LOWER(primary_domain) LIKE ? ESCAPE '!'", [$like]))
                 ->orderBy('primary_domain')
                 ->limit(self::LIMIT)
                 ->get(['id', 'display_name', 'primary_domain'])

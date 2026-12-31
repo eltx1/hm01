@@ -922,5 +922,9 @@
     "Marked done by :name at :time": "علّمها :name كمنفذة في :time",
     "an administrator": "مسؤول",
     "GAM URLs marked as done.": "تم تسجيل خطوة URLs في GAM كمنفذة.",
-    "GAM URLs task reopened.": "تمت إعادة فتح خطوة URLs في GAM."
+    "GAM URLs task reopened.": "تمت إعادة فتح خطوة URLs في GAM.",
+    "Review consent on the website": "مراجعة الموافقة على الموقع",
+    "Enable Prebid in saved settings (auctions unavailable in the published Loader)": "تفعيل Prebid في الإعدادات المحفوظة (المزادات غير متاحة في أداة التحميل المنشورة)",
+    "GAM is optional in direct serving modes. Monetization diagnostics above show the resolved connection, if any.": "ربط GAM اختياري في أوضاع العرض المباشر. تعرض نتائج تشخيص تحقيق الربح أعلاه الاتصال المستخدم إن وُجد.",
+    "Latest queued version": "أحدث إصدار في قائمة انتظار النشر"
 }

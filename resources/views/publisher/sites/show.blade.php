@@ -78,25 +78,25 @@
     @if($site->gamConnection)
         <div class="compact-row"><div><strong>{{ $site->gamConnection->name }}</strong><p>Network {{ $site->gamConnection->network_code }} · {{ $site->gamConnection->driver }}</p></div><x-status-badge :status="$site->gamConnection->health_status" /></div>
     @else
-        <p class="muted">{{ __('When the site is activated it uses the primary Horus GAM connection. Monetization diagnostics above show the connection in use.') }}</p>
+        <p class="muted">{{ __('GAM is optional in direct serving modes. Monetization diagnostics above show the resolved connection, if any.') }}</p>
     @endif
 </article>
 
 <article id="prebid" class="workspace-section">
     <div class="workspace-heading"><div><h2>{{ __('Prebid') }}</h2></div>@if(auth()->user()->hasPermission('inventory.view'))<a class="section-anchor" href="{{ route('admin.sites.prebid.index', $site) }}">{{ __('Manage Prebid') }}</a>@endif</div>
-    <div class="compact-row"><div><strong>{{ $site->prebid_enabled ? 'Enabled for this website' : 'Disabled for this website' }}</strong><p>{{ $site->bidderSiteMappings->where('enabled', true)->count() }} enabled bidder mappings; line-item setup remains centrally managed.</p></div><x-status-badge :status="$moduleHealth['prebid']['status']" /></div>
+    <div class="compact-row"><div><strong>{{ $site->prebid_enabled ? 'Enabled in settings' : 'Disabled in settings' }} · Auctions unavailable in the published Loader</strong><p>{{ $site->bidderSiteMappings->where('enabled', true)->count() }} enabled bidder mappings; line-item setup remains centrally managed.</p></div><x-status-badge :status="$moduleHealth['prebid']['status']" /></div>
     @foreach($site->bidderSiteMappings as $mapping)<div class="compact-row"><div><strong>{{ $mapping->account->bidder->display_name ?? $mapping->account->name }}</strong><p>{{ $mapping->account->name }} · sequence {{ $mapping->sequence }}</p></div><x-status-badge :status="$mapping->enabled ? 'ACTIVE' : 'DISABLED'" /></div>@endforeach
 </article>
 
 <article id="native-demand" class="workspace-section">
     <div class="workspace-heading"><div><h2>{{ __('Direct Monetization') }}</h2></div></div>
-    <div class="compact-row"><div><strong>{{ $site->native_demand_enabled ? 'Enabled for this website' : 'Disabled for this website' }}</strong><p>{{ $site->demandSites->where('is_enabled', true)->count() }} active mappings.</p></div><x-status-badge :status="$moduleHealth['native']['status']" /></div>
+    <div class="compact-row"><div><strong>{{ $site->native_demand_enabled ? 'Enabled in settings' : 'Disabled in settings' }}</strong><p>{{ $site->demandSites->where('is_enabled', true)->count() }} active mappings.</p></div><x-status-badge :status="$moduleHealth['native']['status']" /></div>
     @foreach($site->demandSites as $mapping)<div class="compact-row"><div><strong>{{ $mapping->account->network->name ?? $mapping->account->name }}</strong><p>{{ $mapping->account->name }} · {{ $mapping->integration_mode->value }} · sync {{ $mapping->sync_status->value }}</p></div><x-status-badge :status="$mapping->approval_status" /></div>@endforeach
 </article>
 
 <article id="configuration" class="workspace-section">
     <div class="workspace-heading"><div><h2>{{ __('Configuration') }}</h2></div>@if(auth()->user()->hasPermission('inventory.view'))<a class="section-anchor" href="{{ route('admin.sites.inventory.index', $site) }}#configuration">{{ __('Manage configuration') }}</a>@endif</div>
-    <div class="health-grid"><div><span class="muted">{{ __('Configuration state') }}</span><strong>{{ $site->siteConfig?->status ?: 'Not created' }}</strong></div><div><span class="muted">{{ __('Production version') }}</span><strong>{{ $productionVersion?->version ?: 'Not published' }}</strong></div><div><span class="muted">{{ __('Delivery') }}</span><x-status-badge :status="$productionVersion?->deliveryItem?->status?->value ?: 'PENDING'" /></div></div>
+    <div class="health-grid"><div><span class="muted">{{ __('Configuration state') }}</span><strong>{{ $site->siteConfig?->status ?: 'Not created' }}</strong></div><div><span class="muted">{{ __('Latest queued version') }}</span><strong>{{ $productionVersion?->version ?: 'Not queued' }}</strong></div><div><span class="muted">{{ __('Delivery') }}</span><x-status-badge :status="$productionVersion?->deliveryItem?->status?->value ?: 'PENDING'" /></div></div>
 </article>
 
 <article id="compliance" class="workspace-section">

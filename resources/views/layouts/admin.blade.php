@@ -111,7 +111,7 @@
     <dialog class="command-palette" id="command-palette" aria-label="{{ __('Search') }}" data-label-pages="{{ __('Pages') }}" data-label-empty="{{ __('No matching page, publisher or website.') }}" data-label-hint="{{ __('Type to search.') }}" data-command-palette data-search-url="{{ route('workspace.search') }}">
         <div class="command-palette-search">
             <x-ui-icon name="search" />
-            <input type="search" placeholder="{{ $isHorusWorkspace ? 'Search pages, publishers and websites' : __('Search pages and websites') }}" autocomplete="off" spellcheck="false" aria-label="{{ __('Search') }}" aria-controls="command-palette-results" aria-autocomplete="list" role="combobox" aria-expanded="true" data-command-input>
+            <input type="search" placeholder="{{ $isHorusWorkspace ? 'Search by email, name, domain or page' : __('Search pages and websites') }}" autocomplete="off" spellcheck="false" aria-label="{{ __('Search') }}" aria-controls="command-palette-results" aria-autocomplete="list" role="combobox" aria-expanded="true" data-command-input>
         </div>
         <ul class="command-palette-results" id="command-palette-results" role="listbox" aria-label="{{ __('Results') }}" data-command-results></ul>
         <template data-command-icon="users"><x-ui-icon name="users" /></template>

@@ -12,7 +12,10 @@ use Illuminate\Validation\ValidationException;
 
 final class ReconciliationService
 {
-    public function __construct(private readonly AuditRecorder $audit) {}
+    public function __construct(
+        private readonly AuditRecorder $audit,
+        private readonly ReconciliationEvidence $evidence,
+    ) {}
 
     public function forImport(
         ReportImportJob $job,
@@ -20,17 +23,24 @@ final class ReconciliationService
         array $sourceTotals,
         ?User $actor = null,
     ): ReconciliationRun {
-        $fields = ['ad_requests', 'matched_requests', 'impressions', 'clicks', 'gross_revenue_minor'];
+        $warnings = [];
         $differences = [];
         $maxBasisPoints = 0;
-        foreach ($fields as $field) {
+        foreach (ReconciliationEvidence::FIELDS as $field) {
             if (! array_key_exists($field, $sourceTotals)) {
                 continue;
             }
-            $source = (int) $sourceTotals[$field];
-            $stored = (int) ($storedTotals[$field] ?? 0);
+            $source = ReconciliationEvidence::integer($sourceTotals[$field]);
+            $stored = ReconciliationEvidence::integer($storedTotals[$field] ?? null);
+            if ($source === null || $stored === null || ! is_int($stored - $source)) {
+                $warnings[] = ['code' => 'INVALID_COMPARISON_TOTAL', 'field' => $field];
+
+                continue;
+            }
             $difference = $stored - $source;
-            $basisPoints = $source !== 0 ? (int) round(abs($difference) * 10000 / abs($source)) : ($stored === 0 ? 0 : 10000);
+            $basisPoints = $source !== 0 ? round(abs($difference) * 10000 / abs($source)) : ($stored === 0 ? 0 : 10000);
+            // Keep extreme variances reviewable within the unsigned INT column.
+            $basisPoints = (int) min($basisPoints, 4294967295);
             $differences[$field] = [
                 'source' => $source,
                 'stored' => $stored,
@@ -40,13 +50,15 @@ final class ReconciliationService
             $maxBasisPoints = max($maxBasisPoints, $basisPoints);
         }
 
-        $threshold = (int) config('reporting.discrepancy_warning_bp', 100);
-        $status = $sourceTotals === [] || $maxBasisPoints <= $threshold
-            ? ReconciliationStatus::Matched
-            : ReconciliationStatus::Warning;
-        $warnings = $status === ReconciliationStatus::Warning
-            ? [['code' => 'SOURCE_TOTAL_DISCREPANCY', 'maximum_difference_basis_points' => $maxBasisPoints]]
-            : [];
+        // Comparable traffic counters alone cannot verify money. Never synthesize
+        // a reference total by adding up the same rows we just imported.
+        if (! array_key_exists('gross_revenue_minor', $sourceTotals)) {
+            $warnings[] = ['code' => 'MISSING_SOURCE_TOTALS', 'field' => 'gross_revenue_minor'];
+        }
+        if ($maxBasisPoints > (int) config('reporting.discrepancy_warning_bp', 100)) {
+            $warnings[] = ['code' => 'SOURCE_TOTAL_DISCREPANCY', 'maximum_difference_basis_points' => $maxBasisPoints];
+        }
+        $status = $warnings === [] ? ReconciliationStatus::Matched : ReconciliationStatus::Warning;
 
         $run = ReconciliationRun::withoutGlobalScopes()->create([
             'organization_id' => $job->organization_id,
@@ -69,7 +81,7 @@ final class ReconciliationService
         if ($actor) {
             $this->audit->record('reporting.reconciliation.completed', $job->organization_id, $actor, $run, newValues: [
                 'status' => $status->value,
-                'discrepancy_basis_points' => $maxBasisPoints,
+                'discrepancy_basis_points' => $differences ? $maxBasisPoints : null,
                 'warnings' => $warnings,
             ]);
         }
@@ -91,7 +103,7 @@ final class ReconciliationService
             $run = ReconciliationRun::withoutGlobalScopes()->lockForUpdate()->findOrFail($run->id);
             $before = $run->status;
             $run->update([
-                'status' => in_array($run->status, [ReconciliationStatus::Warning, ReconciliationStatus::Failed], true)
+                'status' => in_array($this->evidence->reviewStatus($run), [ReconciliationStatus::Warning, ReconciliationStatus::Failed], true)
                     ? ReconciliationStatus::Resolved
                     : $run->status,
                 'remediation_note' => $note,

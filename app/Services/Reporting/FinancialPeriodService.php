@@ -99,7 +99,22 @@ final class FinancialPeriodService
                 $query->whereHas('import', fn ($import) => $import->where('financial_period_id', $period->id))
                     ->orWhereHas('connection', fn ($connection) => $connection->where('currency', $period->currency));
             })
-            ->whereIn('status', [
+            // An estimate without source totals stays visibly unverified, but
+            // no longer holds up a finalized replacement for the same source.
+            // Any remaining estimated ledger rows still block the close above.
+            ->whereDoesntHave('import', fn ($import) => $import
+                ->whereIn('reconciliation_runs.status', [ReconciliationStatus::Matched->value, ReconciliationStatus::Warning->value])
+                ->where('status', ReportImportStatus::Completed->value)
+                ->where('finality', ReportFinality::Estimated->value)
+                ->whereNull('source_totals')
+                ->whereExists(DB::table('report_import_jobs as replacement')->selectRaw('1')
+                    ->whereColumn('replacement.report_source_connection_id', 'report_import_jobs.report_source_connection_id')
+                    ->whereRaw('date(replacement.period_start) <= date(report_import_jobs.period_start)')
+                    ->whereRaw('date(replacement.period_end) >= date(report_import_jobs.period_end)')
+                    ->where('replacement.status', ReportImportStatus::Completed->value)
+                    ->where('replacement.finality', ReportFinality::Finalized->value)
+                    ->where('replacement.settlement_eligible', true)))
+            ->reviewStatusIn([
                 ReconciliationStatus::Pending->value,
                 ReconciliationStatus::Running->value,
                 ReconciliationStatus::Warning->value,

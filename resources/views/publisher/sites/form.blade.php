@@ -42,7 +42,7 @@
                     <x-form-field class="full" name="revenue_share_display" label="Default revenue share" :value="$site->default_revenue_share_percent.'%'" disabled help="Controlled by approved commercial terms and more-specific revenue rules." />
                 </div>
                 <div class="ui-inline-note form-stack">
-                    <label class="check"><input type="hidden" name="prebid_enabled" value="0"><input type="checkbox" name="prebid_enabled" value="1" @checked(old('prebid_enabled', $site->prebid_enabled))> {{ __('Enable Prebid when configuration is published') }}</label>
+                    <label class="check"><input type="hidden" name="prebid_enabled" value="0"><input type="checkbox" name="prebid_enabled" value="1" @checked(old('prebid_enabled', $site->prebid_enabled))> {{ __('Enable Prebid in saved settings (auctions unavailable in the published Loader)') }}</label>
                     <label class="check"><input type="hidden" name="native_demand_enabled" value="0"><input type="checkbox" name="native_demand_enabled" value="1" @checked(old('native_demand_enabled', $site->native_demand_enabled))> {{ __('Enable optional native demand') }}</label>
                 </div>
             </x-form-section>

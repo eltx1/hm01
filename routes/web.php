@@ -78,7 +78,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
 
     Route::middleware(['verified', 'admin.2fa'])->group(function (): void {
         Route::get('/', DashboardController::class)->middleware('dashboard.access')->name('dashboard');
-        Route::get('/search', WorkspaceSearchController::class)->middleware('throttle:60,1')->name('workspace.search');
+        Route::match(['get', 'post'], '/search', WorkspaceSearchController::class)->middleware('throttle:60,1')->name('workspace.search');
         Route::post('/account/language', InterfaceLanguageController::class)->middleware('throttle:20,1')->name('account.language');
         Route::view('/admin/design-system', 'admin.design-system')->middleware('horus')->name('admin.design-system');
         Route::get('/account/publishers/{publisher}', [AccountController::class, 'publisher'])->name('account.publisher');
@@ -114,7 +114,8 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::get('/admin/organizations/{organization}/edit', [OrganizationController::class, 'edit'])->middleware('permission:organizations.manage')->name('admin.organizations.edit');
         Route::put('/admin/organizations/{organization}', [OrganizationController::class, 'update'])->middleware('permission:organizations.manage')->name('admin.organizations.update');
         Route::delete('/admin/organizations/{organization}', [OrganizationController::class, 'destroy'])->middleware('permission:organizations.manage')->name('admin.organizations.destroy');
-        Route::get('/admin/publishers', [PublisherController::class, 'index'])->middleware('permission:publishers.view')->name('admin.publishers.index');
+        Route::post('/admin/publishers/search', [PublisherController::class, 'index'])->middleware(['horus', 'permission:publishers.view', 'throttle:60,1'])->name('admin.publishers.search');
+        Route::get('/admin/publishers', [PublisherController::class, 'index'])->middleware(['horus', 'permission:publishers.view'])->name('admin.publishers.index');
         Route::get('/admin/publishers/applications', [AdminPublisherApplicationController::class, 'index'])->middleware(['horus', 'permission:publisher_applications.view'])->name('admin.publisher-applications.index');
         Route::get('/admin/publishers/applications/{application}', [AdminPublisherApplicationController::class, 'show'])->middleware(['horus', 'permission:publisher_applications.view'])->name('admin.publisher-applications.show');
         Route::post('/admin/publishers/applications/{application}/start-review', [AdminPublisherApplicationController::class, 'startReview'])->middleware(['horus', 'permission:publisher_applications.review', 'throttle:sensitive'])->name('admin.publisher-applications.start-review');

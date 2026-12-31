@@ -56,7 +56,7 @@ Direct Advertiser Campaign serving is a separate product truth: the current camp
 
 ## External evidence, not new architecture
 
-The next work items are operational evidence: production routing/TLS/MySQL/APP_KEY/debug state, SMTP, scheduler/cache locks, deployment credentials, Admin TOTP, backup/isolated restore/private storage backup, Turnstile hostname if enabled, provider credentials, live sellers.json and Publisher ads.txt/HMP-HMS verification, real Loader/provider IDs, live privacy probe, reporting/reconciliation, rollback drills, and Finance approval.
+The next work items are operational evidence: production routing/TLS/MySQL/APP_KEY/debug state, SMTP, scheduler/cache locks, deployment credentials, Admin TOTP, backup/isolated restore/private storage backup, Turnstile hostname if enabled, provider credentials, live sellers.json and Publisher ads.txt/HMP-HMS verification, real Loader/provider IDs, documented browser consent review, reporting/reconciliation, rollback drills, and Finance approval.
 
 Failures discovered while collecting those facts should become tightly scoped remediation work. Do not invent a new subsystem merely to make a checklist green.
 
