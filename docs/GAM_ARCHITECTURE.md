@@ -133,10 +133,14 @@ runtime and cache policy.
 ## REST-first hybrid GAM integration
 
 Production connection records use the `HYBRID` driver. `GamHybridConnector`
-consults `GamCapabilityRegistry` before every request: networks, inventory,
-placements, custom targeting, orders, and reports use REST `v1`; currently
-unpublished company, line-item, creative, association, and lifecycle writes use
-the official `googleads/googleads-php-lib` SOAP client.
+consults `GamCapabilityRegistry` before every request. REST v1 handles networks,
+inventory, placements, custom targeting and orders. The registry now promotes
+company writes, third-party HTML creatives, simple line/creative associations,
+single-ID lifecycle actions and future scheduled lines with compatible targeting,
+rates and frequency caps. A creative can appear in multiple lines. The association
+ID is the line ID and creative ID together. Unsupported payloads (including
+immediate starts, files and legacy archive statements) keep their original SOAP
+semantics. A future start is never invented for a live campaign.
 
 The route is chosen before sending anything. A REST authentication, permission,
 quota, timeout, or ambiguous write failure is never replayed through SOAP. Both
@@ -144,21 +148,43 @@ transports use the same dry-run, idempotency, sanitized audit, retry, and remote
 mapping executor. REST canonical resource names are normalized to terminal IDs
 when a downstream SOAP object needs a numeric reference.
 
-No dated API version is embedded in business code. `GamSoapVersionResolver`
-discovers the newest generated version installed by the Composer-locked official
-library, so upgrading `googleads/googleads-php-lib` moves every SOAP call,
-reports included, to Google's newest API version with no code change.
-`GAM_SOAP_VERSION_OVERRIDE` is empty by default and exists only for an
-emergency rollback of one step: it is honoured only while it names the newest
-or the previous installed version. An older or uninstalled value is ignored
-(the admin connection page shows "stale override ignored"), so a forgotten
-override can never keep Horus on a deprecated version or stop reporting after a
-library upgrade. Google deprecates each SOAP version about a year after release
-and emails "Deprecated API in use"; the answer is a library upgrade, never a pin.
-`Diagnose GAM API version` (read-only) shows the version production resolves and
-checks each connected network with a read. When Google publishes and Horus verifies a missing REST
-write, its capability route and connector implementation can be promoted without
-changing publisher code, CDN files, connection credentials, or business flows.
+### Migration window
+
+The [GA announcement](https://developers.google.com/ads/blog/posts/2026/12/the-google-ad-manager-api-is-now-generally-available)
+identifies the final SOAP version. The sunset calendar is centralized in
+`config/gam.php`. New SOAP clients are blocked from 1 February 2027. The last
+SOAP release closes on 1 March 2028. A Composer upgrade alone cannot complete
+the migration. The resolver ignores an expired rollback even if the library
+still includes it.
+
+Use **Admin → Google Ad Manager connections → Check REST v1 access**. The
+network response must match the selected account. For SERVICE_DISABLED enable
+Ad Manager API in the Google Cloud project owning the credential. No new scope
+or account is granted by this check. Application review totals are fetched only
+on request for full connections. Incomplete pagination yields unknown totals.
+Check the authoritative Google **Inventory → Apps** screen and confirm each
+public package/store ID before linking. An empty Apps to confirm queue does
+not establish that the apps already listed have store links.
+
+The `Diagnose GAM API version` workflow checks both transports when the deployed
+release has the v1 probe. A successful network read does not establish permission
+to run a report or modify inventory. Existing financial jobs and site approval
+still depend on the official SOAP library. For report parity, use the ID of
+an existing *Interactive* report. Never reuse a SOAP saved query ID.
+
+```sh
+php artisan gam:interactive-report ORGANIZATION_ID CONNECTION_ID REPORT_ID
+php artisan gam:interactive-report ORGANIZATION_ID CONNECTION_ID REPORT_ID --run --expect-rows=7 --expect-range=2026-11-01..2026-11-07 --expect-sum=IMPRESSIONS=123
+```
+
+The first command is offline. The second starts an existing report and checks
+the operation and result network, pagination and expected totals. It cannot
+create a report, import rows or certify financial reconciliation. Match exact
+scope, date, timezone, currency, dimensions, row counts, micros, adjustments and
+finality against independently reconciled data before switching a paid source.
+A missing total is unknown. Revert application code through the normal release
+rollback if needed. Do not replay uncertain remote writes.
+
 
 ## Credentials
 
@@ -208,7 +234,7 @@ layer. Creating the first Horus connection automatically makes it primary.
 `GamRestConnector` implements published REST capabilities. `GamSoapConnector`
 and `GamOfficialSoapTransport` cover only the fallback route using generated
 official value objects. `GamMockConnector` implements the entire contract for
-deterministic tests. All production calls pass through `GamOperationExecutor`
+deterministic tests. Connector operations pass through `GamOperationExecutor`
 for dry-run, idempotency, retries, sanitization, mappings, and error capture.
 
 ## Administrator workflow

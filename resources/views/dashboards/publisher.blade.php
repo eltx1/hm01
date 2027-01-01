@@ -35,9 +35,12 @@
     <x-dashboard-report-scope :home="$home" heading="Your earnings" description="Performance is separate from the balance on your finalized statement." />
     <div class="stat-strip dashboard-kpis">
         <div class="stat dashboard-kpi-lead">
-            <span class="stat-label">{{ __('Earnings · last 30 days') }}</span>
-            <strong class="stat-value is-money"><bdi>{{ $home['available'] ? $money($home['earnings_minor']) : '—' }}</bdi></strong>
-            <span class="stat-foot"><x-delta :change="$home['earnings_change']" />@if($home['earnings_change'] !== null) {{ __('vs previous 30 days') }} @elseif($home['has_estimates']) {{ __('Includes estimates') }} @endif</span>
+            <div class="dashboard-amount">
+                <span class="stat-label">{{ __('Earnings · last 30 days') }}</span>
+                <strong class="stat-value is-money"><bdi>{{ $home['available'] ? $money($home['earnings_minor']) : '—' }}</bdi></strong>
+                <span class="stat-foot"><x-delta :change="$home['earnings_change']" />@if($home['earnings_change'] !== null) {{ __('vs previous 30 days') }} @elseif($home['has_estimates']) {{ __('Includes estimates') }} @endif</span>
+            </div>
+            <x-reporting-days :series="$home['series']" />
         </div>
         <div class="stat">
             <span class="stat-label">{{ __('Today so far') }}</span>

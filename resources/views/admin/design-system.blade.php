@@ -39,6 +39,12 @@
     </div>
 </section>
 
+<section class="workspace-section" aria-labelledby="sg-reporting-days">
+    <div class="workspace-heading"><h2 id="sg-reporting-days">Days with data</h2></div>
+    <p class="muted">Sample series. Every tile is one day. Missing rows stay recessed. A reported zero still counts.</p>
+    <x-reporting-days :series="collect(range(1, 30))->map(fn ($day) => ['earnings_minor' => $day % 7 ? 0 : null, 'estimated' => $day > 26])->all()" target="#sg-kpi" />
+</section>
+
 <section class="workspace-section" aria-labelledby="sg-actions">
     <div class="workspace-heading"><h2 id="sg-actions">Actions and status</h2></div>
     <article>

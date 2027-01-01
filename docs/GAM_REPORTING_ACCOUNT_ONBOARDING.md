@@ -69,6 +69,18 @@ expiry still applies. Each Google account owner authorizes their account, and
 Ad Manager API/reporting access must be enabled for its networks. These Google
 requirements cannot be bypassed by changing the admin interface.
 
+## Network discovery
+
+Enable the Ad Manager API in the credential's existing Google Cloud project.
+Discovery reads [networks.list](https://developers.google.com/ad-manager/api/reference/rest/v1/networks/list)
+using the existing OAuth access token or one uncached service account grant.
+Only a complete, internally consistent list is considered for automatic selection.
+On a first-page service-disabled, unimplemented or service-unavailable response,
+existing SOAP clients can still discover networks through the legacy read.
+Denials, quota errors, inconsistent responses and failed later pages never
+silently select the first network. Use the connection's REST readiness check
+separately from the current website reporting status.
+
 ## Account isolation and reconnection
 
 - Several Google identities and several networks per identity are supported.

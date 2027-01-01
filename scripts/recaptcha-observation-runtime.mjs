@@ -1,10 +1,11 @@
 // Included in the compiled loader, but never part of the advertising promise chain.
 export const recaptchaObservationRuntime = String.raw`
-    function hideObservationBadge(siteKey) {
+    function hideObservationBadge(siteKey, nonce) {
         var observer = null;
         // Keep a key-scoped CSS rule for late SDK responses and badge recreation.
         // The observer below also covers engines without :has support at startup.
         var style = document.createElement('style');
+        if (nonce) style.nonce = nonce;
         style.setAttribute('data-hm-recaptcha-badge-style', '1');
         var selectors = [];
         ['https://www.google.com/recaptcha/', 'https://www.recaptcha.net/recaptcha/'].forEach(function (origin) {
@@ -60,12 +61,14 @@ export const recaptchaObservationRuntime = String.raw`
         } catch (error) { return null; }
     }
 
-    function recaptchaObservationError(error, siteKey) {
+    function recaptchaObservationError(error) {
         var text = '';
         try { text = String(error && error.message || error || ''); } catch (ignored) {}
-        if (siteKey) text = text.split(siteKey).join('<site-key>');
-        text = text.replace(/[A-Za-z0-9_-]{60,}/g, '<redacted>').slice(0, 200);
-        return text || null;
+        // A rejected provider promise can contain arbitrary page or visitor data.
+        if (/^Invalid site key or not loaded in api\.js:/i.test(text)) return 'Invalid site key or not loaded in api.js: <site-key>';
+        if (/invalid domain for site key/i.test(text)) return 'Invalid domain for site key';
+        if (/invalid key type/i.test(text)) return 'Invalid key type';
+        return null;
     }
 
     function recaptchaObservationNote(config, observation, phase, reason, error) {
@@ -89,14 +92,17 @@ export const recaptchaObservationRuntime = String.raw`
                     ? window.performance.getEntriesByType('resource') : [];
                 Array.prototype.forEach.call(entries || [], function (entry) {
                     var name = String(entry && entry.name || '');
-                    if (!/^https:\/\/www\.(google\.com|recaptcha\.net)\/recaptcha\//.test(name)) return;
-                    if (name.indexOf('/anchor') !== -1) requests.anchor += 1;
-                    if (name.indexOf('/reload') !== -1) requests.reload += 1;
+                    if (!enabled || !/^https:\/\/www\.(google\.com|recaptcha\.net)\/recaptcha\//.test(name)) return;
+                    var url = new URL(name);
+                    if (url.searchParams.get('k') !== options.siteKey) return;
+                    if (url.pathname.endsWith('/anchor')) requests.anchor += 1;
+                    if (url.pathname.endsWith('/reload')) requests.reload += 1;
                 });
             } catch (ignored) {}
             return {
                 enabled: enabled,
                 phase: observation ? observation.phase : 'not_scheduled',
+                step: observation && observation.step || null,
                 reason: observation ? observation.reason || null : (enabled ? 'WAITING_FOR_CLOUDFLARE_PASS' : 'DISABLED_FOR_SITE'),
                 error: observation && observation.error || null,
                 tokenReceived: Boolean(observation && observation.tokenReceived === true),
@@ -105,7 +111,7 @@ export const recaptchaObservationRuntime = String.raw`
                 googleRequests: requests,
                 timingsMs: observation && observation.timings ? {
                     scheduled: observation.timings.scheduled, started: observation.timings.started,
-                    sdkLoaded: observation.timings.sdkLoaded, finished: observation.timings.finished
+                    sdkLoaded: observation.timings.sdkLoaded, ready: observation.timings.ready, finished: observation.timings.finished
                 } : null
             };
         } catch (error) {
@@ -121,6 +127,7 @@ export const recaptchaObservationRuntime = String.raw`
                 state.recaptchaObservationSkip = { phase: 'not_started', reason: 'INVALID_SITE_KEY' };
                 return;
             }
+            var siteKey = options.siteKey;
             var gateStatus = trafficGateRuntimeState().status;
             if (gateStatus !== TRAFFIC_GATE_STATES.passed) {
                 // Intentional: observation runs only after Cloudflare PASS.
@@ -132,8 +139,8 @@ export const recaptchaObservationRuntime = String.raw`
             state.recaptchaObservation = observation;
             state.recaptchaObservationSkip = null;
             function ineligibleReason() {
-                if (state.config !== config) return 'CONFIG_REPLACED';
-                if (config.recaptchaObservation.enabled !== true) return 'DISABLED_FOR_SITE';
+                if (state.config !== config || config.recaptchaObservation !== options || options.siteKey !== siteKey) return 'CONFIG_REPLACED';
+                if (options.enabled !== true) return 'DISABLED_FOR_SITE';
                 if (config.status !== 'active' || config.immediatePause) return 'SITE_PAUSED';
                 if (!hostAllowed(currentHostname(), config.allowedHostnames)) return 'HOST_NOT_ALLOWED';
                 var status = trafficGateRuntimeState().status;
@@ -147,19 +154,25 @@ export const recaptchaObservationRuntime = String.raw`
                     var blocked = ineligibleReason();
                     if (blocked) { recaptchaObservationNote(config, observation, 'cancelled', blocked); return; }
                     // Do not replace or reconfigure a publisher's existing CAPTCHA.
-                    if (window.grecaptcha || document.querySelector('script[src*="/recaptcha/"], .grecaptcha-badge')) {
+                    if (window.grecaptcha || document.querySelector('script[src*="/recaptcha/"], .grecaptcha-badge, .g-recaptcha')) {
                         recaptchaObservationNote(config, observation, 'publisher_recaptcha_present', 'PUBLISHER_RECAPTCHA_PRESENT');
                         return;
                     }
                     var sdk = document.createElement('script');
                     sdk.async = true;
                     sdk.fetchPriority = 'low';
-                    sdk.src = 'https://www.google.com/recaptcha/api.js?render=' + encodeURIComponent(options.siteKey);
+                    // Inherit only the embedding Loader's nonce. Never copy another script's nonce or change CSP.
+                    if (state.script && state.script.nonce) sdk.nonce = state.script.nonce;
+                    sdk.src = 'https://www.google.com/recaptcha/api.js?render=' + encodeURIComponent(siteKey);
                     sdk.setAttribute('data-hm-recaptcha-observation', '1');
                     observation.step = 'sdk_loading';
                     recaptchaObservationNote(config, observation, 'loading', null);
-                    var stopBadgeObserver = hideObservationBadge(options.siteKey);
+                    var stopBadgeObserver = hideObservationBadge(siteKey, sdk.nonce);
                     var expired = false;
+                    function onPolicyViolation(event) {
+                        if (event.disposition !== 'enforce' || !/^https:\/\/(www\.google\.com|www\.gstatic\.com|recaptcha\.google\.com)\/recaptcha\//.test(event.blockedURI)) return;
+                        finish('unavailable', 'GOOGLE_CSP_BLOCKED');
+                    }
                     var timeout = window.setTimeout(function () {
                         finish('timeout', { sdk_loading: 'SDK_LOAD_TIMEOUT', google_ready_wait: 'GOOGLE_READY_TIMEOUT',
                             executing: 'EXECUTE_TIMEOUT' }[observation.step] || 'TIMEOUT');
@@ -169,6 +182,7 @@ export const recaptchaObservationRuntime = String.raw`
                         expired = true;
                         window.clearTimeout(timeout);
                         sdk.onload = sdk.onerror = null;
+                        if (document.removeEventListener) document.removeEventListener('securitypolicyviolation', onPolicyViolation);
                         stopBadgeObserver();
                         observation.timings.finished = recaptchaObservationClock();
                         recaptchaObservationNote(config, observation, phase, reason, error);
@@ -180,31 +194,44 @@ export const recaptchaObservationRuntime = String.raw`
                             var blockedOnLoad = expired ? 'EXPIRED' : ineligibleReason();
                             if (blockedOnLoad) { finish('cancelled', blockedOnLoad); return; }
                             var api = window.grecaptcha;
-                            if (!api || typeof api.ready !== 'function' || typeof api.execute !== 'function') {
+                            // api.js can expose only the ready queue. The language-specific
+                            // runtime installs execute asynchronously and may replace the API.
+                            if (!api || typeof api.ready !== 'function') {
                                 finish('unavailable', 'SDK_API_MISSING'); return;
                             }
                             observation.step = 'google_ready_wait';
                             api.ready(function () {
                                 try {
-                                    var blockedOnReady = expired ? 'EXPIRED' : ineligibleReason();
+                                    if (expired || observation.step !== 'google_ready_wait') return;
+                                    observation.timings.ready = recaptchaObservationClock();
+                                    var blockedOnReady = ineligibleReason();
                                     if (blockedOnReady) { finish('cancelled', blockedOnReady); return; }
+                                    var readyApi = window.grecaptcha;
+                                    if (!readyApi || typeof readyApi.execute !== 'function') {
+                                        finish('unavailable', 'SDK_EXECUTE_MISSING'); return;
+                                    }
                                     observation.step = 'executing';
                                     recaptchaObservationNote(config, observation, 'executing', null);
-                                    Promise.resolve(api.execute(options.siteKey, { action: RECAPTCHA_OBSERVATION_ACTION })).then(
+                                    Promise.resolve(readyApi.execute(siteKey, { action: RECAPTCHA_OBSERVATION_ACTION })).then(
                                         function (token) {
+                                            if (expired) return;
+                                            var blockedOnResult = ineligibleReason();
+                                            if (blockedOnResult) { finish('cancelled', blockedOnResult); return; }
                                             // Token deliberately discarded: only whether one arrived is kept.
                                             observation.tokenReceived = typeof token === 'string' && token.length > 0;
                                             finish('completed', observation.tokenReceived ? null : 'EMPTY_TOKEN');
-                                        },
-                                        function (error) { finish('unavailable', 'EXECUTE_REJECTED', recaptchaObservationError(error, options.siteKey)); }
-                                    );
-                                } catch (error) { finish('unavailable', 'EXECUTE_THREW', recaptchaObservationError(error, options.siteKey)); }
+                                        }
+                                    ).catch(function (error) { finish('unavailable', 'EXECUTE_REJECTED', recaptchaObservationError(error)); });
+                                } catch (error) { finish('unavailable', 'EXECUTE_THREW', recaptchaObservationError(error)); }
                             });
-                        } catch (error) { finish('unavailable', 'SDK_START_FAILED', recaptchaObservationError(error, options.siteKey)); }
+                        } catch (error) { finish('unavailable', 'SDK_START_FAILED', recaptchaObservationError(error)); }
                     };
-                    (document.head || document.documentElement).appendChild(sdk);
+                    try {
+                        if (document.addEventListener) document.addEventListener('securitypolicyviolation', onPolicyViolation);
+                        (document.head || document.documentElement).appendChild(sdk);
+                    } catch (error) { finish('unavailable', 'START_FAILED', recaptchaObservationError(error)); }
                 } catch (error) {
-                    recaptchaObservationNote(config, observation, 'unavailable', 'START_FAILED', recaptchaObservationError(error, options.siteKey));
+                    recaptchaObservationNote(config, observation, 'unavailable', 'START_FAILED', recaptchaObservationError(error));
                 }
             }
             // Give advertising startup first use of the main thread and network.

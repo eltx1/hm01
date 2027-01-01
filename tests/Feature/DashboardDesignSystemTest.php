@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\OrganizationType;
 use App\Enums\RoleName;
+use App\Services\ControlPlane\ControlPlaneNavigation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Tests\Concerns\InteractsWithIdentity;
@@ -41,12 +42,36 @@ final class DashboardDesignSystemTest extends TestCase
         $this->assertStringNotContainsString('A C T I V E', $html);
     }
 
+    public function test_coverage_and_daily_chart_distinguish_gaps_zero_and_signed_values(): void
+    {
+        $series = [
+            ['date' => '2026-11-01', 'earnings_minor' => null],
+            ['date' => '2026-11-02', 'earnings_minor' => 0, 'estimated' => true],
+            ['date' => '2026-11-03', 'earnings_minor' => -100],
+            ['date' => '2026-11-04', 'earnings_minor' => 100],
+        ];
+        $model = (string) $this->blade('<x-reporting-days :series="$series" />', compact('series'));
+        $this->assertSame(1, substr_count($model, 'data-day-state="missing"'));
+        $this->assertSame(1, substr_count($model, 'data-day-state="estimated"'));
+        $this->assertSame(2, substr_count($model, 'data-day-state="finalized"'));
+        $this->assertStringContainsString('3 <span>/ 4</span>', $model);
+
+        $chart = (string) $this->blade('<x-earnings-chart :series="$series" />', compact('series'));
+        $this->assertSame(1, preg_match("/data-points='([^']+)'/", $chart, $matches));
+        $points = json_decode($matches[1], true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([null, 52, 100, 4], array_column($points, 'y'));
+        $this->assertSame(['—', '$0.00', '-$1.00', '$1.00'], array_column($points, 'value'));
+        $this->assertSame(['No data', 'Estimated', 'Finalized', 'Finalized'], array_column($points, 'status'));
+        $this->assertStringContainsString('earnings-chart-base" x1="0" x2="100" y1="52"', $chart);
+        $this->assertStringContainsString('<td class="money">-$1.00</td>', $chart);
+    }
+
     public function test_every_navigation_destination_has_an_icon(): void
     {
         $this->seedIdentity();
         foreach ([[OrganizationType::HorusMedia, RoleName::SuperAdmin], [OrganizationType::Publisher, RoleName::PublisherAdmin]] as [$type, $role]) {
             $user = $this->makeUser($this->makeOrganization($type), $role);
-            $items = collect(app(\App\Services\ControlPlane\ControlPlaneNavigation::class)->for($user))->pluck('items')->flatten(1);
+            $items = collect(app(ControlPlaneNavigation::class)->for($user))->pluck('items')->flatten(1);
 
             $this->assertNotEmpty($items);
             $this->assertSame([], $items->where('icon', 'dot')->pluck('label')->all(), 'Navigation items without a dedicated icon.');

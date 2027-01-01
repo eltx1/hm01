@@ -56,7 +56,9 @@ async function open(page, options = {}) {
         // Force deterministic inclusion in this test's sampled cohort only.
         Object.defineProperty(window.crypto, 'getRandomValues', {value:array=>{array.fill(0);return array;}});
     });
-    let releaseConfig, releaseVerification, releaseSdk, releaseDocument, releaseParser;
+    let releaseConfig, releaseVerification, releaseSdk, releaseDocument, releaseParser, releaseGoogleRuntime;
+    const googleRuntimeHold = new Promise(resolve=>{releaseGoogleRuntime=resolve;});
+    if (options.recaptcha !== 'success') releaseGoogleRuntime();
     const parserHold = new Promise(r=>{releaseParser=r;});
     if (!options.holdParser) releaseParser();
     const documentHold = new Promise(r => {releaseDocument=r;});
@@ -72,12 +74,15 @@ async function open(page, options = {}) {
         const req = route.request(), u = new URL(req.url());
         const cache = {'Cache-Control':'public, max-age=3600','Access-Control-Allow-Origin':'*'};
         if (u.origin === P && u.pathname === '/parser-delay.js') { await parserHold; return route.fulfill({contentType:'application/javascript',body:'window.parserFinished=true;'}); }
-        if (u.origin === P) return route.fulfill({contentType:'text/html', body:`<!doctype html><html><head>
+        const publisherHeaders = options.recaptcha==='success' ? {
+            'Content-Security-Policy': `script-src 'self' 'nonce-YWxsb3dMb2FkZXI=' ${C} https://securepubads.g.doubleclick.net https://www.gstatic.com/recaptcha/`
+        } : {};
+        if (u.origin === P) return route.fulfill({contentType:'text/html',headers:publisherHeaders,body:`<!doctype html><html><head>
             <meta name="viewport" content="width=device-width,initial-scale=1">
-            <script>window.cmpCalls=0; window.__tcfapi=function(){window.cmpCalls++;}; window.__gpp=function(){window.cmpCalls++;};</script>
+            <script nonce="YWxsb3dMb2FkZXI=">window.cmpCalls=0; window.__tcfapi=function(){window.cmpCalls++;}; window.__gpp=function(){window.cmpCalls++;};</script>
             ${options.noReferrer ? '<meta name="referrer" content="no-referrer">' : ''}</head><body>
             <div class="hm-ad" data-placement="display"></div>
-            <script src="${C}/hm-loader.js" data-site-key="${KEY}" data-config-version="1"></script>
+            <script ${options.recaptcha==='success'?'nonce="YWxsb3dMb2FkZXI="':''} src="${C}/hm-loader.js" data-site-key="${KEY}" data-config-version="1"></script>
             ${options.duplicate ? `<script src="${C}/hm-loader.js" data-site-key="${KEY}" data-config-version="1"></script>` : ''}
             <script src="/parser-delay.js"></script></body></html>`});
         if (u.origin === C && u.pathname === '/hm-loader.js') return route.fulfill({contentType:'application/javascript',body: options.loader || minified});
@@ -113,9 +118,29 @@ async function open(page, options = {}) {
         }
         if (u.origin === 'https://www.google.com' && u.pathname === '/recaptcha/api.js') {
             counts.recaptcha++;
+            counts.renderKey = u.searchParams.get('render');
             if (options.recaptcha === 'hang') return new Promise(() => {});
             if (options.recaptcha === 'fail') return route.abort('failed');
-            return route.fulfill({contentType:'application/javascript',body:`const badge=document.createElement('div');badge.className='grecaptcha-badge';badge.innerHTML='<iframe src="https://www.google.com/recaptcha/api2/anchor?k=6LcObservationBrowserTest_12345"></iframe>';document.body.appendChild(badge);window.grecaptcha={ready:f=>f(),execute:(key,options)=>{window.observedAction=options.action;window.observationExecutions=(window.observationExecutions||0)+1;return Promise.resolve('unused-token');}};`});
+            // Mirror Google's two-stage startup. api.js queues ready callbacks while
+            // the independent locale runtime that provides execute is downloading.
+            return route.fulfill({contentType:'application/javascript',body:`
+                window.readyQueue=[];
+                window.grecaptcha={ready:fn=>window.readyQueue.push(fn)};
+                const runtime=document.createElement('script');
+                runtime.src='https://www.gstatic.com/recaptcha/releases/fixture/recaptcha__en.js';
+                document.head.appendChild(runtime);`});
+        }
+        if (u.href === 'https://www.gstatic.com/recaptcha/releases/fixture/recaptcha__en.js') {
+            await googleRuntimeHold;
+            return route.fulfill({contentType:'application/javascript',body:`
+                const badge=document.createElement('div');badge.className='grecaptcha-badge';
+                badge.innerHTML='<iframe src="https://www.google.com/recaptcha/api2/anchor?k=6LcObservationBrowserTest_12345"></iframe>';
+                document.body.appendChild(badge);
+                window.grecaptcha={ready:f=>f(),execute:(key,options)=>{
+                    window.observedAction=options.action;window.observedKey=key;
+                    window.observationExecutions=(window.observationExecutions||0)+1;
+                    return Promise.resolve('unused-token');}};
+                window.readyQueue.forEach(fn=>fn());`});
         }
         if (u.origin === 'https://challenges.cloudflare.com') {
             counts.sdkDownloads++;
@@ -136,7 +161,7 @@ async function open(page, options = {}) {
         return route.abort('blockedbyclient'); // No external ad/challenge/tracking requests.
     });
     await page.goto(P, {waitUntil:options.holdParser?'commit':'domcontentloaded'});
-    return {counts,releaseConfig,releaseVerification,releaseSdk,releaseDocument,releaseParser};
+    return {counts,releaseConfig,releaseVerification,releaseSdk,releaseDocument,releaseParser,releaseGoogleRuntime};
 }
 
 for (const failure of ['fail','hang']) test(`optional performance observer ${failure} starts after ad requests and cannot change verified admission`,async ({page})=>{
@@ -211,11 +236,18 @@ for (const mode of ['success','fail','hang']) {
             await expect.poll(()=>page.evaluate(()=>window.HorusMediaLoader.getRecaptchaObservation().reason)).toBe('SDK_NETWORK_ERROR');
         }
         if (mode==='success') {
+            await expect.poll(()=>page.evaluate(()=>window.HorusMediaLoader.getRecaptchaObservation().step)).toBe('google_ready_wait');
+            expect(run.counts.renderKey).toBe('6LcObservationBrowserTest_12345');
+            expect(await page.evaluate(()=>window.adCalls)).toBe(1);
+            expect(await page.evaluate(()=>window.observationExecutions||0)).toBe(0);
+            run.releaseGoogleRuntime();
             await expect.poll(()=>page.evaluate(()=>window.observationExecutions||0)).toBe(1);
             expect(await page.evaluate(()=>window.observedAction)).toBe('horus_cf_pass');
+            expect(await page.evaluate(()=>window.observedKey)).toBe(run.counts.renderKey);
             await expect.poll(()=>page.evaluate(()=>window.HorusMediaLoader.getRecaptchaObservation().phase)).toBe('completed');
             const diagnostic = await page.evaluate(()=>window.HorusMediaLoader.getRecaptchaObservation());
             expect(diagnostic).toMatchObject({enabled:true,reason:null,tokenReceived:true,cloudflare:'PASSED',action:'horus_cf_pass'});
+            expect(diagnostic.timingsMs.ready).toBeGreaterThanOrEqual(diagnostic.timingsMs.sdkLoaded);
             expect(JSON.stringify(diagnostic)).not.toContain('unused-token');
             expect(JSON.stringify(diagnostic)).not.toContain('6LcObservationBrowserTest_12345');
             await expect(page.locator('.grecaptcha-badge')).toHaveCSS('visibility','hidden');

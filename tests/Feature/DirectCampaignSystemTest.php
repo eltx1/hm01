@@ -119,25 +119,35 @@ class DirectCampaignSystemTest extends TestCase
         }
         $soap = new FakeGamSoapTransport;
         $this->app->instance(GamSoapTransportInterface::class, $soap);
-        $orderSequence = 9500;
-        Http::fake(function ($request) use (&$orderSequence) {
-            preg_match('#networks/(\d+)/orders#', $request->url(), $match);
+        $sequence = 9500;
+        Http::fake(function ($request) use (&$sequence) {
+            $this->assertSame('POST', $request->method());
+            $path = parse_url($request->url(), PHP_URL_PATH);
+            $this->assertMatchesRegularExpression('#^/v1/networks/[0-9]+/(companies|orders:batchCreate|creatives|lineItems/[0-9]+/creatives|lineItems:batchActivate)$#D', $path);
+            $resource = substr($path, 4);
+            if (str_ends_with($resource, 'orders:batchCreate')) {
+                return Http::response(['orders' => [['name' => str_replace(':batchCreate', '', $resource).'/'.++$sequence]]]);
+            }
+            if (str_ends_with($resource, ':batchActivate')) return Http::response([]);
+            if (str_contains($resource, '/lineItems/')) return Http::response(['name' => $resource.'/'.basename($request['creative'])]);
 
-            return Http::response(['orders' => [[
-                'name' => 'networks/'.($match[1] ?? '0').'/orders/'.++$orderSequence,
-            ]]]);
+            return Http::response(['name' => $resource.'/'.++$sequence]);
         });
 
         $result = app(CampaignDeploymentService::class)->deployCampaign($campaign, $admin, false, true);
 
         $this->assertFalse(collect($result['results'])->contains(fn (array $row) => ! $row['success']));
-        $this->assertCount(10, $soap->calls);
-        $this->assertSame(2, collect($soap->calls)->where('method', 'createCompanies')->count());
-        $this->assertSame(2, collect($soap->calls)->where('method', 'createLineItems')->count());
-        $this->assertSame(2, collect($soap->calls)->where('method', 'createCreatives')->count());
-        $this->assertSame(2, collect($soap->calls)->where('method', 'createLineItemCreativeAssociations')->count());
-        $this->assertSame(2, collect($soap->calls)->where('method', 'performLineItemAction')->count());
-        Http::assertSentCount(2);
+        // This fixture started a minute ago. v1 requires a future start, so only the two line creates use SOAP.
+        $this->assertSame(['createLineItems', 'createLineItems'], array_column($soap->calls, 'method'));
+        Http::assertSentCount(10);
+        foreach ([$horus, $partner] as $network) {
+            $base = 'https://admanager.googleapis.com/v1/networks/'.$network->network_code.'/';
+            foreach (['companies', 'orders:batchCreate', 'creatives', 'lineItems:batchActivate'] as $path) {
+                Http::assertSent(fn ($request) => $request->url() === $base.$path);
+            }
+            Http::assertSent(fn ($request) => str_starts_with($request->url(), $base.'lineItems/')
+                && str_starts_with($request['creative'], 'networks/'.$network->network_code.'/creatives/'));
+        }
 
         // Campaign reporting uses the legacy SOAP ReportQuery schema and must
         // ask Google to convert monetary metrics to Horus' canonical USD.

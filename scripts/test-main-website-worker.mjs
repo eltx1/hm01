@@ -19,8 +19,10 @@ for (const [path, target] of [
   assert.equal(response.headers.get("cache-control"), "public, max-age=300");
 }
 
-const assetResponse = await websiteWorker.fetch(new Request("https://horusmedia.net/privacy/"), { ASSETS: assets });
-assert.equal(assetResponse.status, 200);
-assert.equal(await assetResponse.text(), "asset:/privacy/");
+for (const path of ["/", "/privacy/", "/ar/", "/publishers/", "/lord-ai/", "/robots.txt", "/sitemap.xml"]) {
+  const assetResponse = await websiteWorker.fetch(new Request(`https://horusmedia.net${path}`), { ASSETS: assets });
+  assert.equal(assetResponse.status, 200);
+  assert.equal(await assetResponse.text(), `asset:${path}`);
+}
 
 console.log("Validated main website Worker routing.");

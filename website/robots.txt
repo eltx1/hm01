@@ -59,7 +59,8 @@ Disallow: /
 
 # END Cloudflare Managed Content
 
-User-agent: *
+# Search results on the public website. The separate GPTBot training rule stays in effect.
+User-agent: OAI-SearchBot
 Allow: /
 
 Sitemap: https://horusmedia.net/sitemap.xml

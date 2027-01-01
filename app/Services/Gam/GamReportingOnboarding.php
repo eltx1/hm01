@@ -25,6 +25,8 @@ final class GamReportingOnboarding
         private readonly GamSoapTransportInterface $transport,
         private readonly AuditRecorder $audit,
         private readonly GamReportingGoogleApp $googleApp,
+        private readonly GamReportingNetworkDiscovery $discovery,
+        private readonly GamOAuthTokenProvider $tokens,
     ) {}
 
     public function redirectUri(): string
@@ -105,7 +107,8 @@ final class GamReportingOnboarding
             }
             $material = $state['app'] + ['refresh_token' => $token['refresh_token'], 'token_uri' => 'https://oauth2.googleapis.com/token'];
 
-            return $this->discover($request, $site, $material, GamCredentialType::OAuth2, 'google:'.$identity->json('sub'), $identity->json('email'), $state['ad_unit'] ?? '');
+            return $this->discover($request, $site, $material, GamCredentialType::OAuth2, 'google:'.$identity->json('sub'),
+                $identity->json('email'), $state['ad_unit'] ?? '', $token['access_token']);
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable) {
@@ -127,14 +130,21 @@ final class GamReportingOnboarding
         return $this->discover($request, $site, $material, GamCredentialType::ServiceAccount, 'service:'.$json['client_email'], $json['client_email']);
     }
 
-    private function discover(Request $request, Site $site, array $material, GamCredentialType $type, string $identity, string $email, string $adUnit = ''): string
+    private function discover(Request $request, Site $site, array $material, GamCredentialType $type, string $identity, string $email,
+        string $adUnit = '', ?string $accessToken = null): string
     {
         $connection = new GamConnection(['is_enabled' => true, 'is_reporting_only' => true, 'credential_type' => $type, 'application_name' => config('gam.application_name')]);
         $connection->setRelation('credential', new GamCredential(['credential_type' => $type, 'scopes' => [config('gam.oauth.scope')]]));
         try {
-            $transport = $this->transport instanceof GamOfficialSoapTransport
-                ? $this->transport->withTimeout(15)->withCredentialMaterial($material) : $this->transport;
-            $response = $transport->call($connection, 'NetworkService', 'getAllNetworks');
+            if ($this->transport instanceof GamOfficialSoapTransport) {
+                // The OAuth callback already holds a fresh bearer. Keep it out of the pending account cache.
+                $bearer = $accessToken ?? $this->tokens->discoveryServiceAccountToken($material);
+                $response = $this->discovery->listNetworks($bearer, fn () => $this->transport
+                    ->withTimeout(15)->withCredentialMaterial($material)->call($connection, 'NetworkService', 'getAllNetworks'));
+            } else {
+                // An injected transport owns discovery, including its authentication and network isolation.
+                $response = $this->transport->call($connection, 'NetworkService', 'getAllNetworks');
+            }
         } catch (Throwable $exception) {
             $this->audit->record('gam.reporting.discovery.failed', $site->organization_id, $request->user(), $site);
             if (str_contains($exception->getMessage(), 'NETWORK_API_ACCESS_DISABLED')) {

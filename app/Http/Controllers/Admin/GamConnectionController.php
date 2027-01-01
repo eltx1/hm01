@@ -10,6 +10,7 @@ use App\Models\GamConnection;
 use App\Models\Organization;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\Gam\GamApiReadiness;
 use App\Services\Gam\GamConnectionResolver;
 use App\Services\Gam\GamConnectionService;
 use App\Services\Gam\GamCapabilityRegistry;
@@ -81,6 +82,14 @@ class GamConnectionController extends Controller
             'soapFallbackVersion' => $soapVersions->installedVersions() === [] ? null : $soapVersions->resolve(),
             'soapOverrideState' => $soapVersions->overrideState(),
         ]);
+    }
+
+    public function readiness(GamConnection $gamConnection, GamApiReadiness $probe): RedirectResponse
+    {
+        $result = $probe->inspect($gamConnection, includeApps: true);
+
+        return redirect()->route('admin.gam.connections.show', $gamConnection)
+            ->with('gam_readiness_'.$gamConnection->id, $result);
     }
 
     public function edit(GamConnection $gamConnection): View

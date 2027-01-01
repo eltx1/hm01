@@ -23,7 +23,7 @@ test('diagnostic never writes, never calls Google and never prints keys or hosts
 });
 
 const site = {site_active: true, config_active: true, cloudflare_gate_enabled: false, cloudflare_gate_readiness: 'READY', saved_key_valid: true,
-  published_enabled: true, published_key_valid: true, published_key_matches_saved: true, published_delivery: 'SUCCEEDED',
+  published_enabled: true, published_key_valid: true, published_key_matches_saved: true, published_loader_pin: 'UNPINNED', published_delivery: 'SUCCEEDED',
   page: {checked: true, http: 'OK', has_horus_loader: true, has_publisher_recaptcha: false}};
 
 test('validator only passes closed codes and booleans', () => {
@@ -31,6 +31,11 @@ test('validator only passes closed codes and booleans', () => {
   assert.deepEqual(validate(JSON.stringify(ok)), ok);
   assert.equal(validate(JSON.stringify({...ok, sites: [{...site, domain: 'example.com'}]})), null);
   assert.equal(validate(JSON.stringify({...ok, sites: [{...site, published_delivery: 'example.com'}]})), null);
+  for (const pin of ['CURRENT','DIFFERENT','UNKNOWN']) {
+    const result = {...ok, sites: [{...site, published_loader_pin: pin}]};
+    assert.deepEqual(validate(JSON.stringify(result)),result);
+  }
+  assert.equal(validate(JSON.stringify({...ok, sites: [{...site, published_loader_pin:'PRIVATE_DETAILS'}]})),null);
   assert.equal(validate(JSON.stringify({...ok, sites: [{...site, page: {...site.page, html: '<script>'}}]})), null);
   assert.equal(validate(JSON.stringify({...ok, sites: [{...site, cloudflare_gate_readiness: '6LcSecretLookingKey_1234567890'}]})), null);
   assert.equal(validate(JSON.stringify({...ok, site_key: '6Lc'})), null);

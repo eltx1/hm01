@@ -53,7 +53,10 @@ final class GamSoapVersionResolver
     /** @param list<string> $versions */
     private function overrideStatus(string $override, array $versions): string
     {
-        return in_array($override, array_slice($versions, 0, 2), true) ? 'APPLIED' : 'IGNORED';
+        $sunset = config('gam.soap.sunsets.'.$override);
+
+        return in_array($override, array_slice($versions, 0, 2), true)
+            && (! $sunset || now('UTC')->toDateString() < $sunset) ? 'APPLIED' : 'IGNORED';
     }
 
     /** @return list<string> */

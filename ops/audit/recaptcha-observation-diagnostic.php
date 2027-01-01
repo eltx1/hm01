@@ -29,6 +29,7 @@ try {
     $keyPattern = '/^[A-Za-z0-9_-]{20,200}$/D';
     $settings = App\Models\SiteServingSetting::withoutGlobalScopes()->where('recaptcha_observation_enabled', true)->orderBy('site_id')->limit(20)->get();
     $resolver = app(App\Services\TrafficGate\TrafficGateConfigurationResolver::class);
+    $loader = @file_get_contents(public_path('assets/hm-loader.min.js'));
     $sites = [];
     foreach ($settings as $setting) {
         $site = App\Models\Site::withoutGlobalScopes()->with('siteConfig')->find($setting->site_id);
@@ -40,6 +41,17 @@ try {
             ->where('environment', 'PRODUCTION')->where('version', $confirmedNumber)->first() : null;
         $published = $confirmed?->payload['recaptchaObservation'] ?? null;
         $publishedKey = is_array($published) ? ($published['siteKey'] ?? null) : null;
+        // A pinned runtime can hand off to an older archive even when the edge alias is up to date.
+        // Compare against the local release only. CDN parity uses the separate live release check.
+        $selection = $confirmed?->payload['loader'] ?? null;
+        $build = $selection['runtimeBuild'] ?? null;
+        $pin = match (true) {
+            ! is_array($selection) || ! is_string($loader) || $loader === '' => 'UNKNOWN',
+            ! array_key_exists('runtimeBuild', $selection) => 'UNPINNED',
+            ! is_string($build) || ! preg_match('/^sha256:[a-f0-9]{64}$/D', $build) => 'UNKNOWN',
+            str_contains($loader, $build) => 'CURRENT',
+            default => 'DIFFERENT',
+        };
 
         // Public home page, fetched like a browser would see the HTML (scripts never executed).
         $page = ['checked' => false, 'http' => null, 'has_horus_loader' => null, 'has_publisher_recaptcha' => null];
@@ -79,6 +91,7 @@ try {
             'published_enabled' => is_array($published) ? (($published['enabled'] ?? false) === true) : null,
             'published_key_valid' => is_string($publishedKey) ? (bool) preg_match($keyPattern, $publishedKey) : null,
             'published_key_matches_saved' => is_array($published) ? $publishedKey === $setting->recaptcha_observation_site_key : null,
+            'published_loader_pin' => $pin,
             'published_delivery' => is_string($confirmed?->deliveryItem?->status?->value) ? $confirmed->deliveryItem->status->value : null,
             'page' => $page,
         ];

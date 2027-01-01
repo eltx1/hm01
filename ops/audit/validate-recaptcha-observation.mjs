@@ -7,7 +7,7 @@ const NULLABLE_BOOL = (value) => value === null || BOOL(value);
 const NULLABLE_CODE = (value) => value === null || (typeof value === 'string' && CODE.test(value));
 const KEYS = ['schema_version', 'diagnostic', 'reason', 'enabled_sites', 'sites', 'class'];
 const SITE_KEYS = ['site_active', 'config_active', 'cloudflare_gate_enabled', 'cloudflare_gate_readiness', 'saved_key_valid',
-  'published_enabled', 'published_key_valid', 'published_key_matches_saved', 'published_delivery', 'page'];
+  'published_enabled', 'published_key_valid', 'published_key_matches_saved', 'published_loader_pin', 'published_delivery', 'page'];
 const PAGE_KEYS = ['checked', 'http', 'has_horus_loader', 'has_publisher_recaptcha'];
 
 function validSite(site) {
@@ -16,6 +16,7 @@ function validSite(site) {
   if (!BOOL(site.site_active) || !BOOL(site.config_active) || !BOOL(site.saved_key_valid)) return false;
   for (const key of ['cloudflare_gate_enabled', 'published_enabled', 'published_key_valid', 'published_key_matches_saved']) if (!NULLABLE_BOOL(site[key])) return false;
   if (!NULLABLE_CODE(site.cloudflare_gate_readiness) || !NULLABLE_CODE(site.published_delivery)) return false;
+  if (!['UNPINNED','CURRENT','DIFFERENT','UNKNOWN'].includes(site.published_loader_pin)) return false;
   const page = site.page;
   if (!page || typeof page !== 'object' || Array.isArray(page) || Object.keys(page).some((key) => !PAGE_KEYS.includes(key))) return false;
   return BOOL(page.checked) && NULLABLE_CODE(page.http) && NULLABLE_BOOL(page.has_horus_loader) && NULLABLE_BOOL(page.has_publisher_recaptcha);

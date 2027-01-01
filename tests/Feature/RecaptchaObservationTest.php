@@ -50,7 +50,21 @@ class RecaptchaObservationTest extends TestCase
         $versions = \App\Models\ConfigVersion::where('site_id', $site->id)->count();
         $this->post(route('admin.sites.recaptcha-observation', $site), ['enabled' => 1, 'site_key' => self::KEY, 'recaptcha_observation_secret' => self::SECRET])->assertSessionHasNoErrors();
         $this->assertSame($versions, \App\Models\ConfigVersion::where('site_id', $site->id)->count());
-        $this->get(route('admin.sites.show', $site))->assertOk()->assertSee('Google reCAPTCHA v3')->assertSee('publication not confirmed')->assertDontSee(self::SECRET);
+        $this->get(route('admin.sites.show', $site))->assertOk()->assertSee('Google reCAPTCHA v3')->assertSee('publication not confirmed')
+            ->assertSee('data-observation-readiness="UNCONFIRMED"', false)->assertSee('horus_cf_pass')
+            ->assertSee('HorusMediaLoader.getRecaptchaObservation()')->assertSee('GOOGLE_CSP_BLOCKED')->assertDontSee(self::SECRET);
+
+        // An enabled option without a confirmed, enabled gate must not look like an executed check.
+        $published = \App\Models\ConfigVersion::where('site_id', $site->id)->firstOrFail();
+        $payload['status'] = 'active';
+        $payload['immediatePause'] = false;
+        $payload['controls']['adServingDisabled'] = false;
+        $payload['trafficGate']['enabled'] = false;
+        $published->update(['status' => 'PUBLISHED', 'payload' => $payload]);
+        $published->deliveryItem?->update(['status' => 'DEPLOYED']);
+        $site->siteConfig->update(['production_version' => $published->version]);
+        $this->get(route('admin.sites.show', $site))->assertOk()->assertSee('data-observation-readiness="CLOUDFLARE_DISABLED"', false)
+            ->assertSee('No PASS is issued')->assertDontSee(self::SECRET);
 
     }
 

@@ -25,6 +25,7 @@ with sync_playwright() as p:
   report='reports' in name
   for width,theme in [(w,t) for w in (320,390,1440) for t in ((None,) if report else ("light","dark"))]:
    page=browser.new_page(viewport={'width':width,'height':900},has_touch=width<500,service_workers='block')
+   if width==320: page.emulate_media(reduced_motion='reduce')
    if theme: page.add_init_script(f'localStorage.setItem("hm:dashboard:theme","{theme}")')
    errors=[]
    page.on('pageerror',lambda err:errors.append(str(err)))
@@ -105,6 +106,35 @@ with sync_playwright() as p:
     for th in table.locator('th[scope="col"]').all(): assert th.evaluate("(e)=>getComputedStyle(e).display !== 'none'")
     if width<500:
      assert table.locator('..').evaluate('(e) => e.scrollWidth>e.clientWidth')
+    # Coverage links to a keyboard- and tap-operable chart. The fixture contains
+    # one day with data and genuine gaps before and after it.
+    coverage=main.locator('.reporting-days')
+    expect(coverage.locator('[data-day-state]')).to_have_count(30)
+    expect(coverage.locator('[data-day-state="missing"]')).to_have_count(29)
+    assert coverage.locator('.reporting-days-plane').evaluate("(e)=>getComputedStyle(e).transformStyle==='preserve-3d'")
+    if width==320:
+     assert coverage.locator('.reporting-day').first.evaluate("(e)=>getComputedStyle(e).animationName==='none'")
+    coverage.click()
+    expect(main.locator('#dashboard-trend')).to_be_focused()
+    chart=main.locator('[data-earnings-chart]')
+    reading=chart.locator('[data-chart-reading]')
+    daily='$200.00' if name=='admin-en' else '$140.00'
+    expect(reading.locator('strong')).to_have_text(daily)
+    expect(chart.locator('[data-chart-dot]')).to_be_visible()
+    canvas=chart.locator('[data-chart-canvas]')
+    canvas.press('Home')
+    expect(reading.locator('time')).to_have_attribute('datetime','2026-10-27')
+    expect(chart.locator('[data-chart-dot]')).to_be_hidden()
+    expect(reading.locator('strong')).to_have_text('—')
+    expect(chart.locator('[data-chart-previous]')).to_have_attribute('aria-disabled','true')
+    canvas.press('End')
+    expect(reading.locator('time')).to_have_attribute('datetime','2026-11-25')
+    expect(chart.locator('[data-chart-next]')).to_have_attribute('aria-disabled','true')
+    chart.locator('[data-chart-previous]').click()
+    expect(reading.locator('time')).to_have_attribute('datetime','2026-11-24')
+    chart.locator('[data-chart-latest]').click()
+    expect(reading.locator('strong')).to_have_text(daily)
+    assert chart.evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
     expect(main.locator('.earnings-chart-point')).to_have_count(1)
     expect(main.locator('.earnings-chart-point')).to_be_visible()
     details=main.locator('.dashboard-chart-data')
@@ -130,7 +160,7 @@ with sync_playwright() as p:
    if 'publisher-ar'==name or 'publisher-reports-ar'==name:
     assert page.locator('html').get_attribute('dir')=='rtl'
    assert not errors,(name,width,errors)
-   page.evaluate('document.activeElement.blur(); window.scrollTo({top:0,behavior:"instant"})')
+   page.evaluate('history.replaceState(null, "", location.pathname); document.activeElement.blur(); window.scrollTo({top:0,behavior:"instant"})')
    stem=f'{name}-{width}'+(f'-{theme}' if theme else '')
    page.screenshot(path=str(artifacts/f'{stem}.png'),full_page=True)
    if not report and width in [390,1440]:

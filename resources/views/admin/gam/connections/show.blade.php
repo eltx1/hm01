@@ -29,6 +29,33 @@
 </div>
 
 <article style="margin-top:1rem">
+    @php
+        $check = session('gam_readiness_'.$connection->id);
+        $sunset = $soapFallbackVersion ? config('gam.soap.sunsets.'.$soapFallbackVersion) : null;
+    @endphp
+    <div class="section-heading"><h3>Google Ad Manager API readiness</h3>
+        @if(auth()->user()->hasPermission('gam.connections.test') && $connection->is_enabled)
+            <form method="POST" action="{{ route('admin.gam.connections.readiness', $connection) }}">@csrf<button class="hm-button-secondary">Check REST v1 access</button></form>
+        @endif
+    </div>
+    <p class="muted">New SOAP clients close on {{ config('gam.soap.new_clients_cutoff') }}. @if($sunset)The selected SOAP version shuts down on {{ $sunset }}.@endif Legacy reporting and some inventory operations still use SOAP. This check only reads Google data.</p>
+    @if($check)
+        <div role="status" class="event">
+            <strong>REST v1 · {{ $check['rest'] }}</strong>
+            @if($check['rest'] === 'SERVICE_DISABLED')
+                <p>Enable the Ad Manager API in the existing Google Cloud project behind these credentials.</p>
+            @elseif($check['rest'] !== 'READY')
+                <p>Verify the network, API access and credential scope before migrating writes.</p>
+            @elseif(is_array($check['apps'] ?? null))
+                <p>Active apps · {{ $check['apps']['active'] }} &nbsp; Missing store link · {{ $check['apps']['unlinked'] }} &nbsp; Not yet approved · {{ $check['apps']['pending'] }}</p>
+                @if($check['apps']['unlinked'] || $check['apps']['pending'])
+                    <p>Open Inventory → Apps in Ad Manager. Match each listing by package or App Store ID before submitting for review.</p>
+                @endif
+            @elseif(isset($check['apps']))
+                <p>App review status unavailable. Check Inventory → Apps in Ad Manager.</p>
+            @endif
+        </div>
+    @endif
     <div class="section-heading"><div><h3>REST-first execution matrix</h3></div><span class="pill">SOAP {{ $soapFallbackVersion ?: 'not installed' }}@if (($soapOverrideState ?? 'NONE') === 'APPLIED') · rollback override @elseif (($soapOverrideState ?? 'NONE') === 'IGNORED') · stale override ignored @endif</span></div>
     <p class="muted">The transport is selected before each request. A failed REST write is never replayed through SOAP.</p>
     <div class="table-wrap"><table><thead><tr><th>Operation</th><th>Transport</th></tr></thead><tbody>
