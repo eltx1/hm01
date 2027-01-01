@@ -71,6 +71,34 @@ class GamV1MigrationTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    public function test_disabled_api_links_only_the_typed_project_for_setup_and_keeps_audits_anonymous(): void
+    {
+        [, $connection, $actor] = $this->connection(true);
+        $detail = ['@type' => 'type.googleapis.com/google.rpc.ErrorInfo', 'domain' => 'googleapis.com',
+            'reason' => 'SERVICE_DISABLED', 'metadata' => [
+                'consumer' => 'projects/123456789', 'service' => 'admanager.googleapis.com',
+                'activationUrl' => 'https://invalid.example/ignore-me',
+            ]];
+        $error = fn ($details) => ['error' => ['message' => 'raw-message', 'details' => [['locale' => 'en'], $details]]];
+        $queue = Http::fakeSequence()->push($error($detail), 403)->push($error($detail), 403);
+        foreach ([['metadata' => ['service' => 'other.googleapis.com']], ['domain' => 'other.example'],
+            ['metadata' => ['consumer' => 'projects/12345&scope=write']], ['@type' => 'other']] as $bad) {
+            $queue->push($error(array_replace_recursive($detail, $bad)), 403);
+        }
+        $probe = app(GamApiReadiness::class);
+        $this->assertSame(['rest' => 'SERVICE_DISABLED'], $probe->inspect($connection));
+        $this->actingAs($actor)->withSession(['two_factor_passed_at' => now()->timestamp])->post(route('admin.gam.connections.readiness', $connection))
+            ->assertSessionHas('gam_readiness_'.$connection->id, ['rest' => 'SERVICE_DISABLED', 'project' => '123456789']);
+        $this->get(route('admin.gam.connections.show', $connection))->assertOk()
+            ->assertSee('https://console.cloud.google.com/apis/library/admanager.googleapis.com?project=123456789')
+            ->assertDontSee('invalid.example')->assertDontSee('raw-message');
+        for ($i = 0; $i < 4; $i++) {
+            $this->assertSame(['rest' => 'SERVICE_DISABLED'], $probe->inspect($connection, includeSetup: true));
+        }
+        Http::assertSentCount(6);
+        Http::assertNotSent(fn ($r) => $r->method() !== 'GET');
+    }
+
     public function test_scheduled_line_keeps_integer_money_scope_and_caps_and_patches_only_mutable_fields(): void
     {
         [$api] = $this->connection();

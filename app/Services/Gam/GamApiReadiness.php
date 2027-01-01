@@ -6,12 +6,12 @@ use App\Models\GamConnection;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
-/** No remote writes, no report runs, no identifiers or upstream error bodies in the result. */
+/** No remote writes, no report runs, project hint only for the authorized setup screen. Never return provider messages or URLs. */
 final class GamApiReadiness
 {
     public function __construct(private readonly GamOAuthTokenProvider $tokens) {}
 
-    public function inspect(GamConnection $connection, bool $includeApps = false): array
+    public function inspect(GamConnection $connection, bool $includeApps = false, bool $includeSetup = false): array
     {
         $code = (string) $connection->network_code;
         if (! $connection->is_enabled || ! ctype_digit($code)) {
@@ -25,7 +25,19 @@ final class GamApiReadiness
                 ->withoutRedirecting()->acceptJson()->connectTimeout(4)->timeout(10);
             $response = $client->get($root);
             if (! $response->successful()) {
-                $reason = data_get($response->json(), 'error.details.0.reason');
+                $detail = collect((array) $response->json('error.details', []))
+                    ->first(fn ($item) => is_array($item) && is_string($item['reason'] ?? null)) ?? [];
+                $reason = $detail['reason'] ?? null;
+                // A provider-supplied activation URL may point anywhere. Only use
+                // the typed numeric consumer returned for this specific service.
+                if ($includeSetup && $response->status() === 403 && $reason === 'SERVICE_DISABLED'
+                    && ($detail['@type'] ?? null) === 'type.googleapis.com/google.rpc.ErrorInfo'
+                    && ($detail['domain'] ?? null) === 'googleapis.com'
+                    && data_get($detail, 'metadata.service') === 'admanager.googleapis.com'
+                    && is_string($consumer = data_get($detail, 'metadata.consumer'))
+                    && preg_match('~^projects/([1-9][0-9]{0,18})$~D', $consumer, $match)) {
+                    return ['rest' => 'SERVICE_DISABLED', 'project' => $match[1]];
+                }
 
                 return ['rest' => match (true) {
                     $reason === 'SERVICE_DISABLED' => 'SERVICE_DISABLED',
