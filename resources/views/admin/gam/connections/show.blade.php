@@ -44,6 +44,10 @@
             <strong>REST v1 · {{ $check['rest'] }}</strong>
             @if($check['rest'] === 'SERVICE_DISABLED')
                 <p>Enable the Ad Manager API in the existing Google Cloud project behind these credentials.</p>
+                @if(isset($check['project']) && auth()->user()->isHorusAdministrator() && auth()->user()->hasPermission('settings.manage') && auth()->user()->hasPermission('gam.connections.manage') && auth()->user()->hasPermission('reporting.sources.manage'))
+                    <p><a href="https://console.cloud.google.com/apis/library/admanager.googleapis.com?project={{ $check['project'] }}" target="_blank" rel="noopener noreferrer">Open Ad Manager API for project {{ $check['project'] }}</a></p>
+                    <p>Confirm the project in Google Cloud. After enabling the API, return here and check access again.</p>
+                @endif
             @elseif($check['rest'] !== 'READY')
                 <p>Verify the network, API access and credential scope before migrating writes.</p>
             @elseif(is_array($check['apps'] ?? null))

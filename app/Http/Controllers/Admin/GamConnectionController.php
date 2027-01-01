@@ -86,7 +86,10 @@ class GamConnectionController extends Controller
 
     public function readiness(GamConnection $gamConnection, GamApiReadiness $probe): RedirectResponse
     {
-        $result = $probe->inspect($gamConnection, includeApps: true);
+        $actor = request()->user();
+        $setup = $actor->isHorusAdministrator() && $actor->hasPermission('settings.manage')
+            && $actor->hasPermission('gam.connections.manage') && $actor->hasPermission('reporting.sources.manage');
+        $result = $probe->inspect($gamConnection, includeApps: true, includeSetup: $setup);
 
         return redirect()->route('admin.gam.connections.show', $gamConnection)
             ->with('gam_readiness_'.$gamConnection->id, $result);

@@ -159,7 +159,11 @@ still includes it.
 
 Use **Admin → Google Ad Manager connections → Check REST v1 access**. The
 network response must match the selected account. For SERVICE_DISABLED enable
-Ad Manager API in the Google Cloud project owning the credential. No new scope
+Ad Manager API in the Google Cloud project owning the credential. Authorized
+setup administrators get a project-specific console link when Google reports
+a numeric consumer for this service. The link opens the API page without
+making changes. Confirm the project, enable the API there and recheck both
+connections. The public audit never requests project details. No new scope
 or account is granted by this check. Application review totals are fetched only
 on request for full connections. Incomplete pagination yields unknown totals.
 Check the authoritative Google **Inventory → Apps** screen and confirm each
