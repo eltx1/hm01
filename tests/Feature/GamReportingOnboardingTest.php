@@ -128,6 +128,66 @@ class GamReportingOnboardingTest extends TestCase
         return $this->get(route('admin.gam.reporting.oauth.callback').'?'.http_build_query(['state' => $state, 'code' => 'private-authorization-code']));
     }
 
+    public function test_google_callback_reuses_ephemeral_bearer_and_offers_all_rest_pages_before_selection(): void
+    {
+        [$admin, $site] = $this->context();
+        $this->app->instance(GamSoapTransportInterface::class, app(GamOfficialSoapTransport::class));
+        $this->tokenResponses();
+        Http::fake(['https://admanager.googleapis.com/v1/networks*' => Http::sequence()
+            ->push(['networks' => [['networkCode' => '101', 'name' => 'networks/101', 'displayName' => 'First page']], 'nextPageToken' => 'opaque+/='])
+            ->push(['networks' => [['networkCode' => '202', 'name' => 'networks/202', 'displayName' => 'Second page']]])]);
+
+        $result = $this->completeConsent($this->start($admin, $site)['state'])->assertSessionHasNoErrors();
+        $this->get($result->headers->get('Location'))->assertOk()->assertSee('First page')->assertSee('Second page')
+            ->assertDontSee('private-access-token')->assertDontSee('private-refresh-token');
+        $this->assertDatabaseCount('gam_connections', 0);
+        Http::assertSentCount(4);
+        Http::assertSent(function ($request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?: '', $query);
+
+            return $request->method() === 'GET' && $request->hasHeader('Authorization', 'Bearer private-access-token')
+                && $query === ['pageSize' => '1000', 'pageToken' => 'opaque+/='] && $request->body() === '';
+        });
+        parse_str(parse_url($result->headers->get('Location'), PHP_URL_QUERY), $query);
+        $this->post(route('admin.sites.reporting.accounts.connect', $site), ['flow' => $query['flow'], 'networks' => ['202']])->assertSessionHasNoErrors();
+        $connection = GamConnection::withoutGlobalScopes()->sole();
+        $this->assertSame('202', $connection->network_code);
+        $this->assertTrue($connection->is_reporting_only);
+        $this->assertArrayNotHasKey('access_token', app(GamSecretResolver::class)->readJson($connection->credential->reference));
+        $this->assertStringNotContainsString('private-access-token', AuditLog::query()->get()->toJson());
+    }
+
+    public function test_reporting_service_account_gets_one_uncached_grant_then_reads_rest_with_the_same_scope(): void
+    {
+        [, $site] = $this->context();
+        $this->app->instance(GamSoapTransportInterface::class, app(GamOfficialSoapTransport::class));
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        openssl_pkey_export($key, $privateKey);
+        $material = ['type' => 'service_account', 'client_email' => 'reports@project.iam.gserviceaccount.com',
+            'private_key' => $privateKey, 'token_uri' => 'https://invalid.example/'];
+        Http::fake([
+            'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'service-access-token']),
+            'https://admanager.googleapis.com/v1/networks*' => Http::response(['networks' => [
+                ['networkCode' => '303', 'name' => 'networks/303', 'currencyCode' => 'EGP', 'timeZone' => 'Africa/Cairo'],
+            ]]),
+        ]);
+        $this->post(route('admin.sites.reporting.accounts.upload', $site), [
+            'service_account' => UploadedFile::fake()->createWithContent('key.json', json_encode($material)),
+        ])->assertSessionHasNoErrors();
+        Http::assertSentCount(2);
+        Http::assertSent(function ($request) {
+            if ($request->method() !== 'POST' || $request->url() !== 'https://oauth2.googleapis.com/token') return false;
+            $claims = json_decode(base64_decode(strtr(explode('.', $request['assertion'])[1], '-_', '+/')), true);
+
+            return $claims['scope'] === config('gam.oauth.scope') && $claims['aud'] === $request->url();
+        });
+        Http::assertSent(fn ($request) => $request->method() === 'GET'
+            && $request->hasHeader('Authorization', 'Bearer service-access-token')
+            && $request->url() === 'https://admanager.googleapis.com/v1/networks?pageSize=1000');
+        $this->assertDatabaseHas('gam_networks', ['network_code' => '303', 'currency_code' => 'EGP', 'time_zone' => 'Africa/Cairo']);
+        $this->assertStringNotContainsString('service-access-token', AuditLog::query()->get()->toJson());
+    }
+
     public function test_first_account_page_keeps_platform_setup_out_of_the_admin_workflow(): void
     {
         [, $site, $publisher] = $this->context();

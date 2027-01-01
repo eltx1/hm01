@@ -95,14 +95,44 @@
     @if(auth()->user()->hasPermission('traffic_gate.manage'))
         <div class="workspace-heading" style="margin-top:1.5rem">
             <div><p class="eyebrow">Optional · observation only</p><h3>Google reCAPTCHA v3</h3>
-                <p class="muted">Runs once in the background after a verified Cloudflare PASS. Never blocks advertising or changes protection decisions. Statistics cover only visitors who passed Cloudflare, not all website traffic.</p>
+                <p class="muted">Runs once per eligible page after a verified Cloudflare PASS. Advertising and protection decisions never wait for Google.</p>
             </div>
             <x-status-badge :status="$site->servingSettings?->recaptcha_observation_enabled ? 'ENABLED' : 'DISABLED'" />
         </div>
-        <div data-observation-state="{{ $observationSummary['state'] }}">
-            <strong>{{ $observationSummary['label'] }}</strong>
-            <p class="muted">Publication confirms configuration delivery only. Browser execution and Google dashboard scores are separate evidence. No score is received or verified by Horus.</p>
+        <div class="detail-grid" data-observation-state="{{ $observationSummary['state'] }}">
+            <div data-observation-readiness="{{ $observationSummary['published_readiness'] }}">
+                <strong>{{ $observationSummary['label'] }}</strong>
+                <p class="muted">
+                    @if($observationSummary['published_version']) Production v{{ $observationSummary['published_version'] }} · @endif
+                    @switch($observationSummary['published_readiness'])
+                        @case('OFF') Observation is off in production. @break
+                        @case('INVALID_SITE_KEY') The published site key is missing or malformed. @break
+                        @case('SITE_STOPPED') The published site configuration stops ad startup and observation. @break
+                        @case('CLOUDFLARE_DISABLED') Cloudflare is disabled. No PASS is issued, so Google will receive no observations. @break
+                        @case('CLOUDFLARE_NOT_READY') The published Cloudflare gate is not ready to issue a verified PASS. @break
+                        @case('REQUIRES_PASS') Cloudflare is configured. Each eligible page still needs a verified PASS. @break
+                        @default No confirmed configuration is available to check.
+                    @endswitch
+                </p>
+                @if($observationSummary['pinned_build'])
+                    <small>Pinned Loader build <code>{{ $observationSummary['pinned_build'] }}</code>. Check the active release when testing updates.</small>
+                @endif
+            </div>
+            <div>
+                <a class="section-anchor" href="https://www.google.com/recaptcha/admin/" target="_blank" rel="noopener noreferrer">Open Google reCAPTCHA Admin</a>
+                <p class="muted">Select the score-based v3 key registered for <strong>{{ $site->primary_domain }}</strong>. Check Number of Requests for <code>horus_cf_pass</code>. Charts need live traffic. Horus discards the token and creates no Google Cloud assessments.</p>
+            </div>
         </div>
+        <details>
+            <summary>Check a live page</summary>
+            <p class="muted">Open the publisher page and run <code>HorusMediaLoader.getRecaptchaObservation()</code> in its browser console. These diagnostics stay in your browser.</p>
+            <ul>
+                <li><code>tokenReceived: true</code> confirms Google returned a token. It does not prove a chart updated.</li>
+                <li><code>PUBLISHER_RECAPTCHA_PRESENT</code> means another widget owns the page. Horus skips it.</li>
+                <li><code>GOOGLE_CSP_BLOCKED</code> or an SDK timeout means you should check the page’s <a class="section-anchor" href="https://developers.google.com/recaptcha/docs/faq" target="_blank" rel="noopener noreferrer">content security policy</a> and network requests.</li>
+                <li>If execution fails, check the key type and the exact publisher domain allowed by Google.</li>
+            </ul>
+        </details>
         <form method="POST" action="{{ route('admin.sites.recaptcha-observation', $site) }}" class="form-stack">
             @csrf
             <label>Observation mode
@@ -118,8 +148,7 @@
                 <input class="hm-input" type="password" name="recaptcha_observation_secret" maxlength="2000" autocomplete="new-password" placeholder="Leave blank to keep the stored secret">
             </label>
             <label><input type="checkbox" name="clear_secret" value="1"> Remove stored secret</label>
-            <p class="muted">No token verification or score storage in Horus. View the action “horus_cf_pass” in Google reCAPTCHA Admin. Register the publisher's domain with this key. The Horus reCAPTCHA badge is hidden. Google requires a visible disclosure in the publisher's user flow: “This site is protected by reCAPTCHA.” The publisher can place it in the footer; Horus does not inject a popup or notice. Existing publisher reCAPTCHA is left alone; observation is skipped on those pages to avoid conflicts.</p>
-            <p class="muted">To check a page: open it, wait for the ads, then run <code>HorusMediaLoader.getRecaptchaObservation()</code> in the browser console. It shows whether Cloudflare passed, whether Google returned a token, and the reason if it did not. Nothing is sent to Horus.</p>
+            <p class="muted">The Horus badge is hidden. Google requires visible branding in the publisher’s user flow. Include “This site is protected by reCAPTCHA.” Horus leaves existing publisher widgets alone.</p>
             <button class="hm-button-secondary">Save reCAPTCHA observation</button>
         </form>
     @endif

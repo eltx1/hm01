@@ -45,7 +45,7 @@ final class GamHybridConnector implements GamConnectorInterface
 
     private function route(string $operation, array $arguments, array $options, array $context = []): GamResult
     {
-        $connector = $this->capabilities->transportFor($operation, $context) === GamCapabilityRegistry::REST
+        $connector = $this->capabilities->transportFor($operation, $context ?: (is_array($arguments[0] ?? null) ? $arguments[0] : [])) === GamCapabilityRegistry::REST
             ? $this->rest
             : $this->soap;
 

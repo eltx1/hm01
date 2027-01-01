@@ -25,7 +25,7 @@ final class GamCapabilityRegistry
     ];
 
     /** @var list<string> */
-    private const SOAP_FALLBACK_OPERATIONS = [
+    private const SHAPE_DEPENDENT_OPERATIONS = [
         'createCompany', 'updateCompany', 'createLineItem', 'updateLineItem',
         'createCreative', 'associateCreative', 'pauseLineItem', 'activateLineItem', 'resumeLineItem',
     ];
@@ -45,7 +45,7 @@ final class GamCapabilityRegistry
             // Legacy SOAP ReportQuery uses columns/dateRangeType/reportCurrency.
             // Prefer SOAP for ambiguous payloads so a legacy query is never
             // posted to the REST resource with the wrong schema.
-            return array_key_exists('metrics', $context) || array_key_exists('dateRange', $context)
+            return isset($context['name']) || isset($context['reportDefinition']) || array_key_exists('metrics', $context) || array_key_exists('dateRange', $context)
                 ? self::REST
                 : self::SOAP;
         }
@@ -54,8 +54,8 @@ final class GamCapabilityRegistry
             return self::REST;
         }
 
-        if (in_array($operation, self::SOAP_FALLBACK_OPERATIONS, true)) {
-            return self::SOAP;
+        if (in_array($operation, self::SHAPE_DEPENDENT_OPERATIONS, true)) {
+            return GamV1Payload::supports($operation, $context) ? self::REST : self::SOAP;
         }
 
         throw new InvalidArgumentException("No GAM capability route is registered for {$operation}.");
@@ -66,7 +66,7 @@ final class GamCapabilityRegistry
     {
         $matrix = [];
         foreach (self::REST_OPERATIONS as $operation) $matrix[$operation] = self::REST;
-        foreach (self::SOAP_FALLBACK_OPERATIONS as $operation) $matrix[$operation] = self::SOAP;
+        foreach (self::SHAPE_DEPENDENT_OPERATIONS as $operation) $matrix[$operation] = 'CONTEXTUAL';
         $matrix['archiveObject'] = 'CONTEXTUAL';
         $matrix['getObjectByRemoteId'] = 'CONTEXTUAL';
         $matrix['runReport'] = 'CONTEXTUAL';
@@ -81,7 +81,7 @@ final class GamCapabilityRegistry
             'NetworkService', 'CompanyService', 'InventoryService', 'PlacementService', 'CustomTargetingService',
             'OrderService', 'LineItemService', 'ReportService', 'networks', 'adUnits',
             'companies', 'placements', 'customTargetingKeys', 'customTargetingValues', 'orders',
-            'lineItems', 'reports',
+            'lineItems', 'reports', 'CreativeService', 'creatives', 'applications',
         ], true);
     }
 }

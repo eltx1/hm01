@@ -6,16 +6,21 @@ const failures = [];
 const deploymentConfigPath = resolve("wrangler.website.jsonc");
 const deploymentWorkflowPath = resolve(".github/workflows/website-cloudflare-pages.yml");
 const workerEntrypointPath = resolve("website-worker.mjs");
+const marketing = ["index.html", "ar/index.html", "publishers/index.html", "lord-ai/index.html"];
 const required = [
-  "index.html",
+  ...marketing,
   "terms/index.html",
   "privacy/index.html",
   "publisher-terms/index.html",
   "assets/css/style.css",
+  "assets/css/ecosystem.css",
   "assets/js/main.js",
+  "assets/js/orbit.js",
   "assets/images/horusmedia-emblem-header.png",
   "assets/images/horusmedia-emblem-hero.png",
+  "assets/images/horusmedia-social.jpg",
   "favicon.png",
+  "robots.txt",
   "site.webmanifest",
   "sitemap.xml",
   "_headers",
@@ -69,7 +74,7 @@ function walk(directory) {
 }
 
 const files = existsSync(root) ? walk(root) : [];
-const textExtensions = new Set([".html", ".css", ".js", ".json", ".txt", ""]);
+const textExtensions = new Set([".html", ".css", ".js", ".json", ".txt", ".webmanifest", ".xml", ""]);
 const texts = files
   .filter((path) => textExtensions.has(extname(path)))
   .map((path) => ({ path, content: readFileSync(path, "utf8") }));
@@ -88,24 +93,51 @@ for (const { path, content } of texts) {
 }
 
 const htmlFiles = texts.filter(({ path }) => extname(path) === ".html");
+const sitemap = readFileSync(join(root, "sitemap.xml"), "utf8");
+const canonicalUrls = new Set();
 for (const { path, content } of htmlFiles) {
-  const name = relative(root, path);
+  const name = relative(root, path).replaceAll("\\", "/");
+  const canonical = "https://horusmedia.net/" + name.replace(/index\.html$/, "");
+  canonicalUrls.add(canonical);
   if (!/<meta name="viewport"/.test(content)) failures.push(`${name} is missing a viewport declaration`);
-  if (!/<link rel="canonical" href="https:\/\/horusmedia\.net\//.test(content)) failures.push(`${name} is missing its production canonical URL`);
-  if (!/<link rel="stylesheet" href="\/assets\/css\/style\.css">/.test(content)) failures.push(`${name} is missing the shared stylesheet`);
+  if (!content.includes(`<link rel="canonical" href="${canonical}">`)) failures.push(`${name} is missing its production canonical URL`);
+  if (!content.includes(`<meta property="og:url" content="${canonical}">`)) failures.push(`${name} has an incorrect social URL`);
+  if (!sitemap.includes(`<loc>${canonical}</loc>`)) failures.push(`${name} is missing from sitemap.xml`);
+  if (!/<link rel="stylesheet" href="\/assets\/css\/style\.css(?:\?v=[\w.-]+)?">/.test(content)) failures.push(`${name} is missing the shared stylesheet`);
   if (!/<main\b[^>]*id="main-content"/.test(content)) failures.push(`${name} is missing the accessible main landmark`);
+  if (content.match(/<h1\b/g)?.length !== 1) failures.push(`${name} must have a single top-level heading`);
 
-  for (const match of content.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
-    const target = match[1].split(/[?#]/, 1)[0];
-    if (target === "/") continue;
+  if (marketing.includes(name)) {
+    const data = content.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)?.[1];
+    try {
+      const schema = JSON.parse(data);
+      if (schema["@context"] !== "https://schema.org" || !schema["@graph"].some(node => node.url === canonical)) {
+        failures.push(`${name} structured data must identify the canonical page`);
+      }
+    } catch {
+      failures.push(`${name} needs valid JSON-LD`);
+    }
+  }
+
+  for (const match of content.matchAll(/(?:href|src)="([/#][^"]*)"/g)) {
+    const { pathname: target, hash } = new URL(match[1], canonical);
     const candidate = target.endsWith("/") ? join(root, target, "index.html") : join(root, target);
     if (!existsSync(candidate)) failures.push(`${name} references missing local path: ${target}`);
+    else if (hash && !readFileSync(candidate, "utf8").includes(`id="${hash.slice(1)}"`)) {
+      failures.push(`${name} references missing fragment: ${match[1]}`);
+    }
   }
+}
+for (const [, url] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+  if (!canonicalUrls.has(url)) failures.push(`Sitemap contains noncanonical page: ${url}`);
 }
 
 const homepage = readFileSync(join(root, "index.html"), "utf8");
 for (const value of [
   "https://app.horusmedia.net/register/publisher",
+  "https://lordai.net/",
+  "/lord-ai/",
+  "/publishers/",
   "/terms/",
   "/privacy/",
   "/publisher-terms/",

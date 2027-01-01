@@ -25,9 +25,12 @@
     <x-dashboard-report-scope :home="$home" heading="Network performance" description="Daily ledger before approved adjustments; not a payout balance." />
     <div class="stat-strip dashboard-kpis">
         <div class="stat dashboard-kpi-lead">
-            <span class="stat-label">Gross revenue · 30 days</span>
-            <strong class="stat-value is-money"><bdi>{{ $home['available'] ? $money($home['gross_minor']) : '—' }}</bdi></strong>
-            <span class="stat-foot"><x-delta :change="$home['gross_change']" />@if($home['gross_change'] !== null) vs previous 30 days @elseif($home['has_estimates']) Includes estimates @endif</span>
+            <div class="dashboard-amount">
+                <span class="stat-label">Gross revenue · 30 days</span>
+                <strong class="stat-value is-money"><bdi>{{ $home['available'] ? $money($home['gross_minor']) : '—' }}</bdi></strong>
+                <span class="stat-foot"><x-delta :change="$home['gross_change']" />@if($home['gross_change'] !== null) vs previous 30 days @elseif($home['has_estimates']) Includes estimates @endif</span>
+            </div>
+            <x-reporting-days :series="$home['series']" />
         </div>
         @if($showInternalMargin)
             <div class="stat">

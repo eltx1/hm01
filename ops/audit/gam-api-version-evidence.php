@@ -67,6 +67,10 @@ foreach (GamConnection::withoutGlobalScopes()->with('credential')->orderBy('id')
         'last_health_check' => (string) ($connection->last_health_check_at ?? ''),
     ];
     if ($connection->is_enabled && $connection->network_code && $connection->credential) {
+        // On push the previous release may still be installed. No app names, tokens or raw provider responses.
+        if (class_exists(\App\Services\Gam\GamApiReadiness::class)) {
+            $row['v1_probe'] = app(\App\Services\Gam\GamApiReadiness::class)->inspect($connection);
+        }
         $started = microtime(true);
         try {
             $network = $transport->call($connection, 'NetworkService', 'getCurrentNetwork');

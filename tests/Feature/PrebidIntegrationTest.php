@@ -105,7 +105,10 @@ class PrebidIntegrationTest extends TestCase
                 return Http::response(['orders' => [['name' => 'networks/123456789/orders/'.$id]]]);
             }
 
-            $resource = str_contains($request->url(), 'customTargetingValues') ? 'customTargetingValues' : 'customTargetingKeys';
+            if (str_ends_with($request->url(), ':batchActivate')) return Http::response([]);
+            if (str_contains($request->url(), '/lineItems/')) return Http::response(['name' => $request['lineItem'].'/creatives/'.basename($request['creative'])]);
+            $resource = basename($request->url());
+            $this->assertContains($resource, ['companies', 'creatives', 'customTargetingKeys', 'customTargetingValues']);
 
             return Http::response(['name' => 'networks/123456789/'.$resource.'/'.$id]);
         });
@@ -134,19 +137,21 @@ class PrebidIntegrationTest extends TestCase
         $this->assertSame('DRY_RUN', $dryRun->status);
 
         $completed = $service->start($connection, $admin, false, true);
-        $this->assertSame('SUCCEEDED', $completed->status);
+        $this->assertSame('SUCCEEDED', $completed->status, (string) $completed->error_message);
         $this->assertSame(16, $completed->completed_objects);
         $this->assertSame(16, PrebidGamRemoteObject::withoutGlobalScopes()->where('gam_connection_id', $connection->id)->count());
-        $this->assertCount(8, $soap->calls);
+        $this->assertCount(2, $soap->calls);
+        Http::assertSentCount(14);
         $this->assertSame(
-            ['CompanyService', 'CreativeService', 'LineItemService', 'LineItemCreativeAssociationService', 'LineItemService', 'LineItemService', 'LineItemCreativeAssociationService', 'LineItemService'],
+            ['LineItemService', 'LineItemService'],
             array_column($soap->calls, 'service'),
         );
 
         $rerun = $service->start($connection, $admin, false, true);
         $this->assertSame('SUCCEEDED', $rerun->status);
         $this->assertSame(0, $service->preview($connection)['pendingObjects']);
-        $this->assertCount(8, $soap->calls);
+        $this->assertCount(2, $soap->calls);
+        Http::assertSentCount(14);
     }
 
     private function siteWithPrimaryHorus(): array

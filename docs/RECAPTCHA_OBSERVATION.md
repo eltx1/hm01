@@ -2,36 +2,44 @@
 
 Admin → Sites → selected site → Serving Control Center → Google reCAPTCHA v3.
 
-Disabled by default, independently per site. Enable with a v3 site key registered for the publisher domain. An optional secret can be stored encrypted for future use; it is never returned to the UI, public config, CDN, audit payload or validation old input. Blank retains it; Remove clears it. Saving uses normal static publication for active sites. No site is enabled automatically.
+Disabled by default. Use a score-based v3 web key registered for the actual publisher domain. Saving an active site uses normal static publication. An optional secret is encrypted at rest and unused. Leave the field blank to retain it or select Remove to clear it. The browser needs only the public site key.
 
-The loader schedules one background attempt per page only after an actual verified Cloudflare PASSED state. DISABLED is not PASS. No CAPTCHA fetch/preconnect occurs before this boundary. A one-second delay and idle scheduling give ad startup priority; the script fetch has low priority. All errors, timeouts and rejected promises are contained. No result is read by the ad or protection decision paths. Existing publisher reCAPTCHA is not replaced or reconfigured: observation skips that page to prevent conflicts. Late callbacks recheck the current configuration and PASS; there are no retries or refresh loops.
+## What runs
 
-The action is `horus_cf_pass`. Tokens are discarded, never posted to Horus, stored or verified. Google Admin analytics describe only executed observations after Cloudflare PASS, not total traffic or verified ad invalid-traffic rates. Charts require sufficient traffic. No real-key dashboard result is claimed by automated tests.
+- The Loader schedules one background attempt per document after Cloudflare has returned a server-verified `PASSED`. Disabled, pending, rejected and timed-out gates start no Google work. Horus sends no preconnect or observation script request before this boundary.
+- A one-second delay, idle scheduling and low fetch priority give ad startup precedence. The Loader skips publisher-owned reCAPTCHA widgets and scripts. It never overwrites their keys or runs its action against their SDK.
+- Google’s `api.js` can finish loading while only `grecaptcha.ready` exists. The Loader queues the callback, reads the current API again when Google is ready and checks for `execute` at that point. A stale configuration, changed key, inactive site, disallowed host or revoked PASS cancels the attempt. A ten-second deadline covers the SDK, readiness and execution. Late or repeated callbacks cannot trigger another execution.
+- The fixed action is `horus_cf_pass`. Tokens are discarded in the browser. Horus never submits them to a server, reads a score, creates Cloud assessments or uses the result to change Cloudflare admission or ad decisions. There is no attempt retry, refresh loop or Horus telemetry. Google’s SDK still uses network, CPU and a cookie.
+- The observation script and scoped badge stylesheet inherit the Horus embed’s nonce when supplied. Horus leaves the publisher’s security policy intact. Consult [Google’s CSP and branding guidance](https://developers.google.com/recaptcha/docs/faq). The Horus badge is hidden with key-scoped `visibility:hidden`. Publishers must visibly include “This site is protected by reCAPTCHA.” in the user flow and handle applicable disclosures and consent. Horus does not insert a notice or change the publisher’s CMP.
 
-A third-party script consumes network/CPU even with the badge hidden. Absolute zero performance/UI impact cannot be guaranteed; this implementation removes control-flow dependencies and leaves the feature off unless selected by an admin. No changes to Google's messages, Turnstile rules, CSP, placement scheduling or ad auctions.
+## Check a live page
 
-Validation covers default-off, no PASS/no SDK, verified PASS, duplicate boots, failed/hung SDK, thrown/rejected execute, stale config/late callbacks, publisher CAPTCHA coexistence, secret confidentiality, authorization and static publication. Browser fixtures mock Google and never send real visitor tokens. Rollback: disable the per-site option and allow normal CDN publication, or revert the code release. Already loaded third-party JavaScript cannot be unloaded from an existing page; settings take effect on newly loaded config/pages.
-
-## Checking a live page
-
-Open a page of the site in a normal browser, wait for the ads, then run in the browser console:
+1. In Serving Control Center, compare the saved settings with the **confirmed production version**, gate readiness and any pinned Loader build. The newest queued version can still be awaiting delivery. These checks cannot confirm a browser execution.
+2. On a normal page with the Horus embed, check the in-browser diagnostic after startup.
 
 ```js
+HorusMediaLoader.getRuntimeBuild()
 HorusMediaLoader.getRecaptchaObservation()
 ```
 
-It returns local, read-only evidence; nothing is sent to Horus and neither the token nor the site key is included:
+3. In [Google reCAPTCHA Admin](https://www.google.com/recaptcha/admin/), select the same v3 key and date range. Inspect **Number of Requests** for `horus_cf_pass`. Other actions may share a key. Traffic volume affects chart availability and score accuracy. A Google Cloud assessment chart measures a different backend workflow. A successful browser call cannot confirm what Google has displayed.
 
-- `cloudflare`: the current traffic-gate state (observation starts only at `PASSED`).
-- `phase` / `reason`: `not_started` + `CLOUDFLARE_*` (waiting for or not given a PASS), `publisher_recaptcha_present`, `cancelled` + why (`CONFIG_REPLACED`, `SITE_PAUSED`, `HOST_NOT_ALLOWED`, `CLOUDFLARE_*`), `unavailable` + `SDK_NETWORK_ERROR` / `SDK_API_MISSING` / `EXECUTE_REJECTED` (with Google's message, key redacted), `timeout` + `SDK_LOAD_TIMEOUT` / `GOOGLE_READY_TIMEOUT` / `EXECUTE_TIMEOUT`, or `completed`.
-- `tokenReceived`: Google returned a token for `horus_cf_pass` (the token itself is discarded). `completed` with `EMPTY_TOKEN` means Google answered without one.
-- `googleRequests`: how many reCAPTCHA anchor/reload requests this page made, from the browser's own resource timing.
-- `timingsMs`: when the attempt was scheduled, started, loaded the SDK and finished.
+| Local evidence | What to check |
+| --- | --- |
+| `DISABLED_FOR_SITE`, `INVALID_SITE_KEY`, `CLOUDFLARE_*` or `WAITING_FOR_CLOUDFLARE_PASS` | Check the delivered configuration and current Cloudflare state. Do not bypass Turnstile. |
+| `PUBLISHER_RECAPTCHA_PRESENT` | The publisher already has a widget or script. Check another eligible page. |
+| `cancelled` | Inspect the reason for a changed config, blocked host, paused site or retired PASS. |
+| `GOOGLE_CSP_BLOCKED`, `SDK_NETWORK_ERROR` or `SDK_LOAD_TIMEOUT` | Inspect network and CSP errors for Google’s script, frame and connect origins. Browsers may hide the blocked URI. |
+| `SDK_API_MISSING`, `GOOGLE_READY_TIMEOUT`, `SDK_EXECUTE_MISSING` | Check the bootstrap, then the Google locale runtime on www.gstatic.com. The normal intermediate step is `google_ready_wait`. |
+| `EXECUTE_REJECTED`, `EXECUTE_THREW`, `EXECUTE_TIMEOUT` or `EMPTY_TOKEN` | Check the v3 key type, registered domain and network. Only recognized error descriptions are exposed. |
+| `completed` and `tokenReceived: true` | Google’s SDK returned a nonempty token. No backend verification is performed. Check Google Admin separately. |
 
-Sites with Loader debug enabled also log each phase with `console.info`. When `phase` is `completed` with `tokenReceived: true` but the Google console stays empty, the key's type (must be Score based v3), its domain list, or Google's minimum-traffic threshold are the remaining causes; the badge that would show Google's site-owner error is intentionally hidden.
+The local snapshot contains milestone timings, the current gate status and best-effort resource counts for anchor/reload requests carrying this key. Requests inside cross-origin frames may be invisible to the top page. Missing resource timing does not prove a failed execution. Neither keys nor tokens appear in the snapshot. Debug-enabled sites log only phases, reasons and allowlisted error descriptions.
 
-References:
-- https://developers.google.com/recaptcha/docs/v3
-- https://developers.google.com/recaptcha/docs/analytics
+## Release and rollback
 
-Badge: hide only the badge whose Google anchor uses this exact site key, using visibility:hidden (not display:none). A bounded MutationObserver catches creation before paint; it never globally hides publisher CAPTCHA. Google's visible branding disclosure is still required in the publisher user flow; the admin form explains it. No publisher notice is injected automatically. https://developers.google.com/recaptcha/docs/faq/
+The read-only **Diagnose reCAPTCHA observation** workflow checks up to 20 enabled sites. Its HTML scan does not execute JavaScript. `published_loader_pin` compares the confirmed build selection with the release on disk. `DIFFERENT` indicates a separate immutable build, `UNPINNED` means no runtime build pin, and `UNKNOWN` means evidence is missing or invalid. Check the live release workflow’s CDN byte comparison separately and confirm the runtime on an actual page.
+
+The compiled-browser tests hold both Cloudflare verification and Google’s second-stage SDK under a nonce-based CSP. Fixtures check that ads proceed independently and that disabled or denied pages never load Google. They generate no real traffic or Google chart evidence. To roll back, disable observation for the site and allow normal CDN publication, or restore the previous release. Already loaded scripts remain until the page is reloaded.
+
+See [Google’s asynchronous loading guide](https://developers.google.com/recaptcha/docs/loading), [v3 actions](https://developers.google.com/recaptcha/docs/v3), [Admin analytics](https://developers.google.com/recaptcha/docs/analytics) and [Cloudflare server-side validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/).

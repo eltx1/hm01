@@ -39,7 +39,15 @@ final class GamOAuthTokenProvider
         return $token['access_token'];
     }
 
-    private function serviceAccountToken(array $material): array
+    /** One uncached grant for a new reporting key, before any connection exists. */
+    public function discoveryServiceAccountToken(array $material): string
+    {
+        $material['token_uri'] = 'https://oauth2.googleapis.com/token';
+
+        return $this->serviceAccountToken($material, discovery: true)['access_token'];
+    }
+
+    private function serviceAccountToken(array $material, bool $discovery = false): array
     {
         foreach (['client_email', 'private_key'] as $required) {
             if (empty($material[$required])) {
@@ -66,7 +74,7 @@ final class GamOAuthTokenProvider
         return $this->requestToken($tokenUri, [
             'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
             'assertion' => $unsigned.'.'.$this->base64Url($signature),
-        ]);
+        ], $discovery);
     }
 
     private function refreshToken(array $material): array
@@ -85,10 +93,13 @@ final class GamOAuthTokenProvider
         ]);
     }
 
-    private function requestToken(string $tokenUri, array $form): array
+    private function requestToken(string $tokenUri, array $form, bool $discovery = false): array
     {
         try {
-            $response = Http::asForm()->timeout(20)->retry(2, 250, throw: false)->post($tokenUri, $form);
+            $request = $discovery
+                ? Http::asForm()->withoutRedirecting()->connectTimeout(5)->timeout(15)
+                : Http::asForm()->timeout(20)->retry(2, 250, throw: false);
+            $response = $request->post($tokenUri, $form);
         } catch (Throwable $exception) {
             throw new GamTransportException('Unable to contact the OAuth token endpoint.', 'OAUTH_NETWORK_ERROR', true, true, previous: $exception);
         }
