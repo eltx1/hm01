@@ -517,6 +517,42 @@ class AdFormatBreakdownTest extends TestCase
         $this->assertCount($calls, $this->google->calls);
     }
 
+    public function test_report_scope_pickers_submit_without_inline_scripts_or_noscript_and_preserve_metrics(): void
+    {
+        [$admin, $publisher, $user, $site, $binding] = $this->context();
+        $this->importLedger($binding);
+        $this->makeSiteFor($publisher, $user);
+        $filters = ['from' => self::DAY, 'to' => self::DAY, 'by' => 'device', 'metrics' => ['clicks', 'viewability_bp']];
+        $this->withSession(['two_factor_passed_at' => now()->timestamp]);
+        foreach ([
+            [$admin, 'admin.reporting.ad-formats', [], 'publisher', $publisher->id],
+            [$admin, 'admin.reporting.publishers.ad-formats', ['publisher' => $publisher], 'site', $site->id],
+            [$user, 'publisher.reporting.ad-formats', [], 'site', $site->id],
+        ] as [$actor, $route, $params, $field, $value]) {
+            $page = $this->actingAs($actor)->get(route($route, $params + $filters))->assertOk();
+            $dom = new \DOMDocument;
+            @$dom->loadHTML($page->getContent());
+            $xpath = new \DOMXPath($dom);
+            $form = $xpath->query("//form[@method='get' and .//select[@name='$field']]")->item(0);
+            $this->assertNotNull($form, $route);
+            $this->assertSame(0, $xpath->query('.//*[@onchange]', $form)->length);
+            $this->assertSame(1, $xpath->query('.//button[@type="submit" and not(ancestor::noscript) and not(@disabled) and not(@hidden)]', $form)->length);
+            $this->assertSame(1, $xpath->query(".//option[@value='$value']", $form)->length);
+            $fields = [];
+            foreach ($xpath->query('.//input[@type="hidden"]', $form) as $input) {
+                $fields[] = urlencode($input->getAttribute('name')).'='.urlencode($input->getAttribute('value'));
+            }
+            parse_str(implode('&', $fields), $hidden);
+            $this->assertEquals($filters, $hidden);
+            $result = $this->get(route($route, $params + [$field => $value] + $hidden));
+            if ($field === 'publisher') {
+                $result->assertRedirect(route('admin.reporting.publishers.ad-formats', ['publisher' => $publisher] + $filters));
+            } else {
+                $result->assertOk()->assertViewHas('selectedSite', $value)->assertViewHas('reportMetrics', $filters['metrics']);
+            }
+        }
+    }
+
     public function test_breakdown_controls_preserve_columns_and_site_for_both_roles_without_offering_unit_totals(): void
     {
         [$admin, $publisher, $user, $site, $binding] = $this->context();

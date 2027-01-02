@@ -15,8 +15,8 @@
     <form method="get" class="admin-website-search ad-format-site-filter" aria-label="Choose a website">
         <input type="hidden" name="from" value="{{ $breakdown['from'] }}"><input type="hidden" name="to" value="{{ $breakdown['to'] }}">@if(request()->query('by'))<input type="hidden" name="by" value="{{ request()->query('by') }}">@endif
         @foreach($reportMetrics as $metric)<input type="hidden" name="metrics[]" value="{{ $metric }}">@endforeach
-        <label>{{ __('Website') }}<select class="hm-input" name="site" onchange="this.form.submit()"><option value="">{{ __('All websites') }}</option>@foreach($sites as $site)<option value="{{ $site->id }}" @selected($selectedSite === $site->id)>{{ $site->display_name }}</option>@endforeach</select></label>
-        <noscript><button class="hm-button-secondary" type="submit">{{ __('Show') }}</button></noscript>
+        <label>{{ __('Website') }}<select class="hm-input" name="site"><option value="">{{ __('All websites') }}</option>@foreach($sites as $site)<option value="{{ $site->id }}" @selected($selectedSite === $site->id)>{{ $site->display_name }}</option>@endforeach</select></label>
+        <button class="hm-button-secondary" type="submit">{{ __('Show') }}</button>
     </form>
     @endif
     <x-publisher-report-columns :metrics="$reportMetrics" :columns="$reportColumns" />
