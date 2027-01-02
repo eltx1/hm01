@@ -11,6 +11,42 @@ final class GamParityRows
 
     private array $decimalUsd = [];
 
+    private array $issues = [];
+    private array $blocked = [];
+    private int $seen = 0;
+
+    public function diagnostics(): array
+    {
+        return ['received' => $this->seen, 'units' => count($this->rows), 'issues' => $this->issues];
+    }
+
+    private function reject(string $code, string $unit, string $host): void
+    {
+        $this->issues[$code] = ($this->issues[$code] ?? 0) + 1;
+        if ($unit !== '' && $host !== '') $this->blocked[$unit][$host] = true;
+    }
+
+    public function captureRest(array $dimensions, array $metrics): void
+    {
+        $this->seen++;
+        $unit = $dimensions[0]['intValue'] ?? $dimensions[0]['stringValue'] ?? '';
+        $host = $dimensions[1]['stringValue'] ?? '';
+        $unit = is_int($unit) || is_string($unit) ? (string) $unit : '';
+        $host = is_string($host) ? GamSiteHostnames::normalize($host) : '';
+        if (! preg_match('/^[1-9][0-9]*$/D', $unit) || $host === '') {
+            $kind = ! preg_match('/^[1-9][0-9]*$/D', $unit) ? 'UNIT' : 'SITE';
+            $field = $dimensions[$kind === 'UNIT' ? 0 : 1] ?? [];
+            $type = is_array($field) ? array_key_first($field) : null;
+            $this->reject($kind.'_'.(in_array($type, ['intValue','stringValue','intListValue','doubleValue'], true) ? $type : 'UNKNOWN'), $unit, $host);
+            return;
+        }
+        try {
+            $this->rest($dimensions, $metrics);
+        } catch (Invalid $e) {
+            $this->reject($e->getMessage(), $unit, $host);
+        }
+    }
+
     public function rest(array $dimensions, array $metrics): void
     {
         $values = [];
@@ -27,7 +63,7 @@ final class GamParityRows
             }
             $values[] = $raw;
         }
-        $unit = $dimensions[0]['intValue'] ?? '';
+        $unit = (string) ($dimensions[0]['intValue'] ?? $dimensions[0]['stringValue'] ?? '');
         $host = GamSiteHostnames::normalize($dimensions[1]['stringValue'] ?? '');
         $this->add($unit, $host, $values);
         if (isset($amount)) $this->decimalUsd[$unit][$host] = $amount;
@@ -48,12 +84,25 @@ final class GamParityRows
             }
             while (($data = fgetcsv($stream, escape: '')) !== false) {
                 if ($data === [null]) continue;
+                $this->seen++;
                 if (count($data) !== count($headers)) throw new Invalid('SOAP_INCOMPLETE');
                 $row = array_combine($headers, $data);
                 if ($row['Dimension.DATE'] !== $day) throw new Invalid('SOAP_DAY');
                 $values = array_map(fn ($column) => $row[$column], $columns);
-                $values[4] = (string) (new GamReportMoneyParser)->parse($values[4], 'USD', $currency, $confirmed);
-                $this->add($row['Dimension.AD_UNIT_ID'], $row['Dimension.SITE_NAME'], $values);
+                $unit = (string) $row['Dimension.AD_UNIT_ID'];
+                $host = GamSiteHostnames::normalize((string) $row['Dimension.SITE_NAME']);
+                if (! preg_match('/^[1-9][0-9]*$/D', $unit) || $host === '') {
+                    $this->reject($host === '' ? 'SITE_EMPTY' : 'UNIT_INVALID', $unit, $host);
+                    continue;
+                }
+                try {
+                    $values[4] = (string) (new GamReportMoneyParser)->parse($values[4], 'USD', $currency, $confirmed);
+                    $this->add($unit, $host, $values);
+                } catch (Invalid $e) {
+                    $this->reject($e->getMessage(), $unit, $host);
+                } catch (\RuntimeException) {
+                    $this->reject('UNPROVEN_MONEY', $unit, $host);
+                }
             }
         } finally {
             fclose($stream);
@@ -86,6 +135,9 @@ final class GamParityRows
         $restUsd = 0.0;
         $evidence = [];
         foreach ($aliases as $label) {
+            if (isset($this->blocked[$unit][$label]) || isset($rest->blocked[$unit][$label])) {
+                return ['status' => 'INVALID ROW', 'details' => 'Ambiguous or invalid metrics for '.$label];
+            }
             $a = $this->rows[$unit][$label] ?? null;
             $b = $rest->rows[$unit][$label] ?? null;
             if ($a === null && $b === null) continue;

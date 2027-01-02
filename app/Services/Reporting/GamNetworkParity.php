@@ -71,7 +71,7 @@ final class GamNetworkParity
             if ($zone !== $jobs['zone']) throw new Invalid('ZONE_CHANGED');
             $step = 'REST_RESULTS';
             $rest = new GamParityRows;
-            $this->runner->compareRows($c, $jobs['name'], $jobs['operation'], $day, $rest->rest(...));
+            $this->runner->compareRows($c, $jobs['name'], $jobs['operation'], $day, $rest->captureRest(...));
             $step = 'SOAP_RESULTS';
             for ($i = 0; $i < 5; $i++) {
                 $status = $this->soap->call($c, 'ReportService', 'getReportJobStatus', ['reportJobId' => $jobs['id']])['value'] ?? '';
@@ -111,7 +111,9 @@ final class GamNetworkParity
                 }
             }
             $matched = count(array_filter($rows, fn ($row) => $row['status'] === 'MATCH'));
-            return ['status' => $matched && $matched === count($rows) ? 'ALL ROWS MATCH' : 'REVIEW', 'matched' => $matched,
+            $checks = ['SOAP' => $soap->diagnostics(), 'REST' => $rest->diagnostics()];
+            $complete = $matched && $matched === count($rows) && ! $checks['SOAP']['issues'] && ! $checks['REST']['issues'];
+            return ['status' => $complete ? 'ALL ROWS MATCH' : 'REVIEW', 'matched' => $matched, 'checks' => $checks,
                 'day' => $day, 'zone' => $zone, 'rows' => $rows];
         } catch (Invalid $e) {
             return $this->failure($step, $e->getMessage());

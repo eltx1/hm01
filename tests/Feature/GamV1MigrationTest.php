@@ -384,4 +384,25 @@ class GamV1MigrationTest extends TestCase
         $this->assertSame('SUBMICRO', $check('d')['status']);
         $this->assertSame('DIFFERENCE', $check('e')['status']);
     }
+
+    public function test_network_rows_with_empty_sites_or_unknown_units_are_counted_and_isolated(): void
+    {
+        $soap = new \App\Services\Reporting\GamParityRows;
+        $rest = new \App\Services\Reporting\GamParityRows;
+        $columns = array_map(fn ($key) => 'Column.'.$key, array_keys(\App\Services\Reporting\SiteGamReportMetrics::COLUMNS));
+        $day = '2026-12-30';
+        $soap->soap("Dimension.DATE,Dimension.AD_UNIT_ID,Dimension.SITE_NAME,".implode(',', $columns)
+            ."\n$day,123,,9,8,7,1,1000000,4,5\n$day,123,a.test,9,8,7,1,1000000,4,5\n", $day, 'USD', null);
+        $values = array_map(fn ($v) => ['intValue' => (string) $v], [9,8,7,1,1000000,4,5]);
+        $rest->captureRest([['intValue' => '-1'], ['stringValue' => 'a.test']], $values);
+        $rest->captureRest([['intValue' => '123'], ['stringValue' => '']], $values);
+        $valid = [['stringValue' => '123'], ['stringValue' => 'a.test']];
+        $rest->captureRest($valid, $values);
+        $this->assertSame(['SITE_EMPTY' => 1], $soap->diagnostics()['issues']);
+        $this->assertSame(['received' => 3, 'units' => 1, 'issues' => ['UNIT_intValue' => 1, 'SITE_stringValue' => 1]], $rest->diagnostics());
+        $this->assertSame('MATCH', $soap->compare($rest, '123', 'a.test', $day, [])['status']);
+        $rest->captureRest($valid, $values);
+        $this->assertSame('INVALID ROW', $soap->compare($rest, '123', 'a.test', $day, [])['status']);
+        $this->assertSame(1, $rest->diagnostics()['issues']['DUPLICATE_UNIT_SITE']);
+    }
 }
