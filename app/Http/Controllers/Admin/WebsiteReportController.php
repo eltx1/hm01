@@ -12,6 +12,7 @@ use App\Services\Reporting\AdminWebsitePerformanceService;
 use App\Services\Reporting\PerformanceMetrics;
 use App\Services\Reporting\PerformanceReportCsv;
 use App\Services\Reporting\SiteGamAdFormatSynchronizer;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -78,10 +79,10 @@ class WebsiteReportController extends Controller
         $siteId = $request->validate(['site' => ['nullable', 'string', 'max:64']])['site'] ?? null;
         $selected = $siteId ? $sites->where('id', $siteId)->values() : $sites;
         abort_if($siteId && $selected->isEmpty(), 404);
-        $dimension = $this->dimension($request);
+        $dimension = $request->breakdownDimension();
         $breakdown = $breakdowns->summary($selected, $request->validated('from'), $request->validated('to'), publisherView: false,
             publisher: $siteId ? null : $publisher, dimension: $dimension);
-        $metrics = array_values(array_diff($request->selectedMetrics(['has_site_ad_exchange' => true]), ['unfilled_impressions']));
+        $metrics = $request->breakdownMetrics();
         if ($request->validated('export') === 'csv') {
             return app(AdFormatBreakdownCsv::class)->download($breakdown, $metrics, false);
         }
@@ -91,11 +92,9 @@ class WebsiteReportController extends Controller
         return view('admin.reporting.ad-formats', [
             'previousPeriod' => $period,
             'previousBreakdown' => $breakdowns->summary($selected, $period['from'], $period['to'], publisherView: false, publisher: $siteId ? null : $publisher, dimension: $dimension),
-            'drops' => app(\App\Services\Reporting\AdFormatDropDetector::class)->detect(\Carbon\CarbonImmutable::now('UTC')->subDay()->toDateString(), $selected->pluck('id')->all()),
-            'ranking' => app(\App\Services\Reporting\AdFormatRankingService::class)->rank($selected->loadMissing('publisher'), $breakdown['from'], $breakdown['to']),
+            ...$this->formatDetails($selected, $breakdown, onlyConnected: false),
             'publisher' => $publisher, 'breakdown' => $breakdown, 'reportMetrics' => $metrics,
-            'sites' => $sites, 'selectedSite' => $siteId,
-            'syncStatuses' => $selected->mapWithKeys(fn (Site $site) => [$site->id => app(SiteGamAdFormatSynchronizer::class)->status($site)]),
+            'sites' => $sites, 'selectedSite' => $siteId, 'reportColumns' => $request->breakdownColumns(),
         ]);
     }
 
@@ -107,34 +106,44 @@ class WebsiteReportController extends Controller
             $publisher = Publisher::query()->findOrFail($publisherId);
 
             return redirect()->route('admin.reporting.publishers.ad-formats', array_filter(['publisher' => $publisher,
-                'from' => $request->validated('from'), 'to' => $request->validated('to'), 'by' => $request->query('by')]));
+                'from' => $request->validated('from'), 'to' => $request->validated('to'), 'by' => $request->validated('by'),
+                'metrics' => $request->validated('metrics') ? $request->breakdownMetrics() : null]));
         }
-        $sites = Site::query()->with('publisher')->orderBy('display_name')->orderBy('id')->get();
-        $dimension = $this->dimension($request);
+        $sites = Site::query()->orderBy('display_name')->orderBy('id')->get();
+        $dimension = $request->breakdownDimension();
         $breakdown = $breakdowns->summary($sites, $request->validated('from'), $request->validated('to'), publisherView: false, dimension: $dimension);
-        $metrics = array_values(array_diff($request->selectedMetrics(['has_site_ad_exchange' => true]), ['unfilled_impressions']));
+        $metrics = $request->breakdownMetrics();
         if ($request->validated('export') === 'csv') {
             return app(AdFormatBreakdownCsv::class)->download($breakdown, $metrics, false);
         }
-        $bound = $sites->filter(fn (Site $site) => $site->currentGamReportBinding()->exists());
 
         $period = \App\Support\PeriodComparison::previous($breakdown['from'], $breakdown['to']);
 
         return view('admin.reporting.ad-formats', [
             'previousPeriod' => $period,
             'previousBreakdown' => $breakdowns->summary($sites, $period['from'], $period['to'], publisherView: false, dimension: $dimension),
-            'drops' => app(\App\Services\Reporting\AdFormatDropDetector::class)->detect(\Carbon\CarbonImmutable::now('UTC')->subDay()->toDateString(), $sites->pluck('id')->all()),
-            'ranking' => app(\App\Services\Reporting\AdFormatRankingService::class)->rank($sites->loadMissing('publisher'), $breakdown['from'], $breakdown['to']),
+            ...$this->formatDetails($sites, $breakdown, onlyConnected: true),
             'publisher' => null, 'breakdown' => $breakdown, 'reportMetrics' => $metrics,
-            'sites' => $sites, 'selectedSite' => null,
+            'sites' => $sites, 'selectedSite' => null, 'reportColumns' => $request->breakdownColumns(),
             'publishers' => Publisher::query()->whereHas('sites')->orderBy('display_name')->get(['id', 'display_name']),
-            'syncStatuses' => $bound->mapWithKeys(fn (Site $site) => [$site->id => app(SiteGamAdFormatSynchronizer::class)->status($site)]),
         ]);
     }
 
-    /** Breakdown dimension selected on the page: ad format (default), country or device. */
-    private function dimension(\Illuminate\Http\Request $request): string
+    /** Format synchronization is independent of country and device data. */
+    private function formatDetails(Collection $sites, array $breakdown, bool $onlyConnected): array
     {
-        return ['country' => 'COUNTRY', 'device' => 'DEVICE'][$request->query('by')] ?? 'FORMAT';
+        if ($breakdown['dimension'] !== 'FORMAT') {
+            return ['drops' => collect(), 'ranking' => collect(), 'syncStatuses' => collect()];
+        }
+
+        $sites->loadMissing(['publisher', 'currentGamReportBinding.connection']);
+        $visible = $onlyConnected ? $sites->filter(fn (Site $site) => $site->currentGamReportBinding !== null) : $sites;
+        $sync = app(SiteGamAdFormatSynchronizer::class);
+
+        return [
+            'drops' => app(\App\Services\Reporting\AdFormatDropDetector::class)->detect(\Carbon\CarbonImmutable::now('UTC')->subDay()->toDateString(), $sites->pluck('id')->all()),
+            'ranking' => app(\App\Services\Reporting\AdFormatRankingService::class)->rank($sites, $breakdown['from'], $breakdown['to']),
+            'syncStatuses' => $visible->mapWithKeys(fn (Site $site) => [$site->id => $sync->status($site)]),
+        ];
     }
 }

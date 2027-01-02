@@ -1,9 +1,9 @@
-@props(['daily' => false, 'metrics'])
+@props(['daily' => false, 'metrics', 'columns' => null])
 <div class="publisher-report-tools">
     <details class="report-column-picker">
         <summary>{{ __('Customize columns') }} <span>{{ count($metrics) }} selected</span></summary>
         <fieldset><legend>{{ __('Daily and website details') }}</legend>
-            @foreach(\App\Services\Reporting\PerformanceMetrics::COLUMNS as $key => $label)
+            @foreach(($columns ?? \App\Services\Reporting\PerformanceMetrics::COLUMNS) as $key => $label)
                 <label><input form="publisher-report-filter" type="checkbox" name="metrics[]" value="{{ $key }}" @checked(in_array($key, $metrics, true))> {{ __($label) }}</label>
             @endforeach
         </fieldset>

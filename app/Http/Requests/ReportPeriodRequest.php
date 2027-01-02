@@ -37,9 +37,33 @@ class ReportPeriodRequest extends FormRequest
         return in_array('website', $this->validated('metrics', []), true);
     }
 
+    public function breakdownDimension(): string
+    {
+        return match ($this->validated('by')) {
+            'country' => 'COUNTRY',
+            'device' => 'DEVICE',
+            default => 'FORMAT',
+        };
+    }
+
+    public function breakdownColumns(): array
+    {
+        // Unfilled is an ad-unit total, not a figure by format, device or country.
+        return array_diff_key(PerformanceMetrics::COLUMNS, ['unfilled_impressions' => true]);
+    }
+
+    public function breakdownMetrics(): array
+    {
+        $columns = array_keys($this->breakdownColumns());
+        // Old bookmarks may contain only the previously offered, unsupported column.
+        return array_values(array_intersect($columns, $this->validated('metrics', $columns))) ?: $columns;
+    }
+
     public function rules(): array
     {
         return [
+            ...($this->routeIs('admin.reporting.ad-formats', 'admin.reporting.publishers.ad-formats', 'publisher.reporting.ad-formats')
+                ? ['by' => ['nullable', 'string', Rule::in(['format', 'country', 'device'])]] : []),
             'customize' => ['sometimes', 'boolean'],
             'metrics' => [Rule::requiredIf($this->boolean('customize')), 'array', 'min:1', 'max:'.count($this->columns())],
             'metrics.*' => ['required', 'string', 'distinct', Rule::in(array_keys($this->columns()))],
