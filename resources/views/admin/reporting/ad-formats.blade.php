@@ -16,16 +16,16 @@
     <form method="get" class="admin-website-search ad-format-site-filter" aria-label="Choose a publisher">
         @foreach($reportMetrics as $metric)<input type="hidden" name="metrics[]" value="{{ $metric }}">@endforeach
         <input type="hidden" name="from" value="{{ $breakdown['from'] }}"><input type="hidden" name="to" value="{{ $breakdown['to'] }}">@if(request()->query('by'))<input type="hidden" name="by" value="{{ request()->query('by') }}">@endif
-        <label>Publisher<select class="hm-input" name="publisher" onchange="this.form.submit()"><option value="">All publishers</option>@foreach($publishers as $option)<option value="{{ $option->id }}">{{ $option->display_name }}</option>@endforeach</select></label>
-        <noscript><button class="hm-button-secondary" type="submit">Show</button></noscript>
+        <label>Publisher<select class="hm-input" name="publisher"><option value="">All publishers</option>@foreach($publishers as $option)<option value="{{ $option->id }}">{{ $option->display_name }}</option>@endforeach</select></label>
+        <button class="hm-button-secondary" type="submit">Show</button>
     </form>
     @endif
     @if($publisher && $sites->count() > 1)
     <form method="get" class="admin-website-search ad-format-site-filter" aria-label="Choose a website">
         <input type="hidden" name="from" value="{{ $breakdown['from'] }}"><input type="hidden" name="to" value="{{ $breakdown['to'] }}">@if(request()->query('by'))<input type="hidden" name="by" value="{{ request()->query('by') }}">@endif
         @foreach($reportMetrics as $metric)<input type="hidden" name="metrics[]" value="{{ $metric }}">@endforeach
-        <label>Website<select class="hm-input" name="site" onchange="this.form.submit()"><option value="">All websites</option>@foreach($sites as $option)<option value="{{ $option->id }}" @selected($selectedSite === $option->id)>{{ $option->display_name }} · {{ $option->primary_domain }}</option>@endforeach</select></label>
-        <noscript><button class="hm-button-secondary" type="submit">Show</button></noscript>
+        <label>Website<select class="hm-input" name="site"><option value="">All websites</option>@foreach($sites as $option)<option value="{{ $option->id }}" @selected($selectedSite === $option->id)>{{ $option->display_name }} · {{ $option->primary_domain }}</option>@endforeach</select></label>
+        <button class="hm-button-secondary" type="submit">Show</button>
     </form>
     @endif
     @if(($drops ?? collect())->isNotEmpty() && ($breakdown['dimension'] ?? 'FORMAT') === 'FORMAT')
