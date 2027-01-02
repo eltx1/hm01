@@ -359,4 +359,29 @@ class GamV1MigrationTest extends TestCase
         $this->assertSame(0, $result['matched']);
         $this->assertDatabaseCount('daily_reports', 0);
     }
+
+    public function test_rest_precision_is_visible_without_hiding_cent_boundaries_or_blocking_other_sites(): void
+    {
+        $soap = new \App\Services\Reporting\GamParityRows;
+        $rest = new \App\Services\Reporting\GamParityRows;
+        $columns = array_map(fn ($name) => 'Column.'.$name, array_keys(\App\Services\Reporting\SiteGamReportMetrics::COLUMNS));
+        $day = '2026-12-30';
+        $csv = "Dimension.DATE,Dimension.AD_UNIT_ID,Dimension.SITE_NAME,".implode(',', $columns)."\n";
+        foreach (['a' => [1.0000003701,1000000], 'b' => [1.0049998,1005000], 'c' => [1.03,1030000],
+            'd' => [-0.12345645,-123456], 'e' => [1.000001,1000000]] as $host => [$usd, $micros]) {
+            $csv .= "$day,123,$host.test,9,8,7,1,$micros,4,5\n";
+            $values = array_map(fn ($v) => ['intValue' => (string) $v], [9,8,7,1,0,4,5]);
+            $values[4] = ['doubleValue' => $usd];
+            $rest->rest([['intValue' => '123'], ['stringValue' => "$host.test"]], $values);
+        }
+        $soap->soap($csv, $day, 'USD', null);
+        $check = fn ($host) => $soap->compare($rest, '123', "$host.test", $day, []);
+        $this->assertSame('SUBMICRO', $check('a')['status']);
+        $this->assertStringContainsString('1.0000003701', $check('a')['details']);
+        $this->assertSame('DIFFERENCE', $check('b')['status']);
+        $this->assertStringContainsString('USD cents', $check('b')['details']);
+        $this->assertSame('MATCH', $check('c')['status']);
+        $this->assertSame('SUBMICRO', $check('d')['status']);
+        $this->assertSame('DIFFERENCE', $check('e')['status']);
+    }
 }
