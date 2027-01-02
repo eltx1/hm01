@@ -275,3 +275,12 @@ The control plane never exposes credential material to browser JavaScript.
 Production requires PHP 8.2+, OpenSSL, and cURL. The application remains compatible with Hostinger shared/cloud
 hosting: no root process, Redis, Supervisor, Docker, WebSockets, permanent
 worker, or impression endpoint is required.
+
+### Admin network comparison
+On a GAM connection, Compare REST and SOAP starts two network reports for yesterday in publisher time.
+Only Horus administrators with connection management, test, view and source management can run it.
+A fixed hidden USD report is reused by idempotency key. An ambiguous create requires investigation.
+The report has no recipients, user input or schedule. Generic reporting-only writes remain blocked.
+Results reuse the same jobs for 20 minutes, separate Main and Video and check the exact unit and
+site scope, including www ownership. NO ROW ON EITHER is missing evidence. No financial
+checkpoints, corrections, serving configuration or balances change. No automatic source switch.

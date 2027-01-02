@@ -91,6 +91,21 @@ class GamConnectionController extends Controller
         ]);
     }
 
+    public function parity(Request $request, GamConnection $gamConnection, \App\Services\Reporting\GamNetworkParity $parity): View
+    {
+        $actor = $request->user();
+        abort_unless($actor->isHorusAdministrator() && $actor->hasPermission('reporting.sources.manage')
+            && $actor->hasPermission('gam.connections.manage'), 403);
+        $audit = app(\App\Services\Audit\AuditRecorder::class);
+        $execute = $request->input('mode') === 'compare';
+        $audit->record('gam.parity.request', $gamConnection->organization_id, $actor, $gamConnection, metadata: ['execute' => $execute]);
+        $result = $parity->run($gamConnection, $execute);
+        $audit->record('gam.parity.result', $gamConnection->organization_id, $actor, $gamConnection,
+            metadata: ['status' => $result['status'], 'day' => $result['day'] ?? null, 'matched' => $result['matched'] ?? 0,
+                'count' => count($result['rows'] ?? []), 'digest' => hash('sha256', json_encode($result, JSON_THROW_ON_ERROR))]);
+        return view('admin.gam.connections.parity', ['connection' => $gamConnection, 'result' => $result]);
+    }
+
     public function readiness(GamConnection $gamConnection, GamApiReadiness $probe): RedirectResponse
     {
         $actor = request()->user();

@@ -157,6 +157,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::put('/admin/gam/connections/{gamConnection}', [GamConnectionController::class, 'update'])->middleware('permission:gam.connections.manage')->name('admin.gam.connections.update');
         Route::post('/admin/gam/connections/{gamConnection}/test', [GamConnectionController::class, 'test'])->middleware(['permission:gam.connections.test', 'throttle:10,1'])->name('admin.gam.connections.test');
         Route::post('/admin/gam/connections/{gamConnection}/readiness', [GamConnectionController::class, 'readiness'])->middleware(['permission:gam.connections.view', 'permission:gam.connections.test', 'throttle:10,1'])->name('admin.gam.connections.readiness');
+        Route::post('/admin/gam/connections/{gamConnection}/parity', [GamConnectionController::class, 'parity'])->middleware(['horus', 'permission:reporting.sources.manage', 'permission:gam.connections.manage', 'permission:gam.connections.view', 'permission:gam.connections.test', 'throttle:4,1'])->name('admin.gam.connections.parity');
         Route::post('/admin/gam/connections/{gamConnection}/primary', [GamConnectionController::class, 'primary'])->middleware('permission:gam.connections.manage')->name('admin.gam.connections.primary');
         Route::post('/admin/gam/connections/{gamConnection}/assign-site', [GamConnectionController::class, 'assignSite'])->middleware('permission:gam.connections.assign')->name('admin.gam.connections.assign-site');
 
