@@ -4,10 +4,12 @@ namespace App\Services\Reporting;
 
 use App\Services\Gam\GamInteractiveReportException as Invalid;
 
-/** One network and one completed publisher day. Integer micros only. */
+/** One network and one completed publisher day. Keep original REST precision alongside the integer comparison. */
 final class GamParityRows
 {
     private array $rows = [];
+
+    private array $decimalUsd = [];
 
     public function rest(array $dimensions, array $metrics): void
     {
@@ -17,13 +19,18 @@ final class GamParityRows
             if ($i === 4 && isset($value['doubleValue'])) {
                 $amount = $value['doubleValue'];
                 if (! is_float($amount) && ! is_int($amount)) throw new Invalid('REST_MONEY_TYPE');
+                if (! is_finite($amount) || abs($amount) >= 1_000_000_000) throw new Invalid('REST_MONEY_RANGE');
+                // CSV_DUMP is integral micros. Keep the original value independently
+                // so rounding cannot hide a difference or change a ledger cent.
                 $raw = number_format($amount, 6, '.', '');
-                if ((float) $raw !== (float) $amount) throw new Invalid('REST_MONEY_PRECISION');
                 $raw = str_replace('.', '', $raw);
             }
             $values[] = $raw;
         }
-        $this->add($dimensions[0]['intValue'] ?? '', $dimensions[1]['stringValue'] ?? '', $values);
+        $unit = $dimensions[0]['intValue'] ?? '';
+        $host = GamSiteHostnames::normalize($dimensions[1]['stringValue'] ?? '');
+        $this->add($unit, $host, $values);
+        if (isset($amount)) $this->decimalUsd[$unit][$host] = $amount;
     }
 
     public function soap(string $csv, string $day, string $currency, ?string $confirmed): void
@@ -73,20 +80,48 @@ final class GamParityRows
         if (GamSiteHostnames::matches($alternate, $host, $day, $windows)) $aliases[] = $alternate;
         $diff = [];
         $found = false;
+        $precision = [];
+        $missing = false;
+        $soapMicros = $restMicros = 0;
+        $restUsd = 0.0;
+        $evidence = [];
         foreach ($aliases as $label) {
             $a = $this->rows[$unit][$label] ?? null;
             $b = $rest->rows[$unit][$label] ?? null;
             if ($a === null && $b === null) continue;
             $found = true;
+            $evidence[] = $label.' SOAP ['.($a === null ? 'absent' : implode(', ', $a)).'] REST ['.($b === null ? 'absent' : implode(', ', $b)).']';
             if ($a === null || $b === null) {
+                $missing = true;
                 $diff[] = $label.($a === null ? ' missing SOAP' : ' missing REST');
                 continue;
+            }
+            $soapMicros += $a['revenue_micros'];
+            $restMicros += $b['revenue_micros'];
+            $amount = $rest->decimalUsd[$unit][$label] ?? ($b['revenue_micros'] / 1000000);
+            $restUsd += $amount;
+            if ((float) $amount !== (float) ($b['revenue_micros'] / 1000000)) {
+                $precision[] = $label.' REST USD '.json_encode($amount, JSON_THROW_ON_ERROR);
             }
             foreach ($a as $metric => $value) {
                 if ($value !== $b[$metric]) $diff[] = "$label $metric $value / ".$b[$metric];
             }
             if ($a['active_view_viewable_impressions'] > $a['active_view_measurable_impressions']) $diff[] = 'Invalid Active View';
         }
-        return ['status' => ! $found ? 'NO ROW ON EITHER' : ($diff ? 'DIFFERENCE' : 'MATCH'), 'details' => implode(', ', $diff)];
+        $cents = static fn (int $n): int => ($n < 0 ? -1 : 1) * intdiv(abs($n) + 5000, 10000);
+        if ($found && ! $missing) {
+            $a = $cents($soapMicros);
+            $b = $cents($restMicros);
+            $raw = (int) round($restUsd * 100, 0, PHP_ROUND_HALF_UP);
+            if ($a !== $b || $a !== $raw) $diff[] = "USD cents (SOAP / REST micros / REST raw) $a / $b / $raw";
+        }
+        if (! $found) {
+            $diff[] = 'Other labels for unit (SOAP / REST) '.count($this->rows[$unit] ?? []).' / '.count($rest->rows[$unit] ?? []);
+        }
+        return [
+            'status' => ! $found ? 'NO ROW ON EITHER' : ($diff ? 'DIFFERENCE' : ($precision ? 'SUBMICRO' : 'MATCH')),
+            'details' => implode(', ', [...$diff, ...$precision]),
+            'evidence' => implode(' · ', $evidence),
+        ];
     }
 }
