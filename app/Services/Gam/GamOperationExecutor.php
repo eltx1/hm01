@@ -29,7 +29,9 @@ final class GamOperationExecutor
         array $options = [],
     ): GamResult {
         $isWrite = (bool) ($options['write'] ?? false);
-        if ($connection->is_reporting_only && $isWrite && !($operationName === 'site.approval.'.$method
+        $comparison = $operationName === 'reporting.createComparison' && $service === 'REST:reports'
+            && $method === 'create' && $payload === GamRestConnector::comparisonRequest($connection);
+        if ($connection->is_reporting_only && $isWrite && ! $comparison && !($operationName === 'site.approval.'.$method
             && in_array($service.'.'.$method, GamApprovalInventory::WRITES, true))) {
             return GamResult::failure('PERMISSION', 'REPORTING_ONLY_ACCOUNT', 'This account is connected for website reports only.');
         }
@@ -46,6 +48,10 @@ final class GamOperationExecutor
             if ($existing?->status === GamOperationStatus::Succeeded) {
                 return GamResult::duplicate($existing->response_payload ?? [], $existing->id);
             }
+        }
+
+        if ($comparison && $existing && ! $existing->dry_run) {
+            return GamResult::failure('VALIDATION', 'CHECK_PREVIOUS_CREATE', 'Review previous report creation before retrying.');
         }
 
         $operationData = [

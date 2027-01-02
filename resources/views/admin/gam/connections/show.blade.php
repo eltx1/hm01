@@ -39,6 +39,13 @@
         @endif
     </div>
     <p class="muted">New SOAP clients close on {{ config('gam.soap.new_clients_cutoff') }}. @if($sunset)The selected SOAP version shuts down on {{ $sunset }}.@endif Legacy reporting and some inventory operations still use SOAP. This check only reads Google data.</p>
+    @if($connection->is_enabled && auth()->user()->isHorusAdministrator() && auth()->user()->hasPermission('reporting.sources.manage') && auth()->user()->hasPermission('gam.connections.manage') && auth()->user()->hasPermission('gam.connections.test'))
+        <form method="POST" action="{{ route('admin.gam.connections.parity', $connection) }}">
+            @csrf
+            <p>Compare yesterday’s site and video metrics in USD. The first run creates a hidden Google report. No balance or import changes.</p>
+            <button type="submit" class="hm-button-secondary" name="mode" value="compare">Compare REST and SOAP</button>
+        </form>
+    @endif
     @if($check)
         <div role="status" class="event" style="display:block;overflow-wrap:anywhere">
             <strong>REST v1 · {{ $check['rest'] }}</strong>

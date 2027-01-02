@@ -290,4 +290,73 @@ class GamV1MigrationTest extends TestCase
         $this->assertSame('IGNORED', $versions->overrideState());
         $this->assertSame($latest, $versions->resolve());
     }
+
+    public function test_comparison_is_a_fixed_hidden_report_and_is_reused(): void
+    {
+        [, $c, $actor] = $this->connection(true);
+        $this->actingAs($actor)->withSession(['two_factor_passed_at' => now()->timestamp])->get(route('admin.gam.connections.show', $c))->assertOk()->assertSee('Compare REST and SOAP');
+        $this->post(route('admin.gam.connections.parity', $c))->assertOk()->assertSee('DRY_RUN');
+        $api = app()->makeWith(GamRestConnector::class, ['gamConnection' => $c]);
+        $this->assertTrue($api->comparisonReport()->dryRun);
+        Http::assertNothingSent();
+        Http::fake([self::ROOT.'/reports' => Http::response(['name' => 'networks/123/reports/567'])]);
+        $this->assertTrue($api->comparisonReport(true)->success);
+        $this->assertTrue($api->comparisonReport(true)->duplicate);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->data()['visibility'] === 'HIDDEN'
+            && $request->data()['reportDefinition']['dimensions'] === ['AD_UNIT_ID', 'SITE']);
+        $this->assertSame('REPORTING_ONLY_ACCOUNT', $api->runReport(['metrics' => ['CLICKS']])->errorCode);
+    }
+
+    public function test_parity_detects_a_single_micro_and_never_promotes_absent_rows(): void
+    {
+        $soap = new \App\Services\Reporting\GamParityRows;
+        $rest = new \App\Services\Reporting\GamParityRows;
+        $columns = array_map(fn ($name) => 'Column.'.$name, array_keys(\App\Services\Reporting\SiteGamReportMetrics::COLUMNS));
+        $day = '2026-12-30';
+        $soap->soap("Dimension.DATE,Dimension.AD_UNIT_ID,Dimension.SITE_NAME,".implode(',', $columns)."\n$day,123,www.example.com,9,8,7,1,1000000,4,5\n", $day, 'USD', null);
+        $dims = [['intValue' => '123'], ['stringValue' => 'www.example.com']];
+        $metrics = array_map(fn ($x) => ['intValue' => (string) $x], [9,8,7,1,1000001,4,5]);
+        $rest->rest($dims, $metrics);
+        $this->assertStringContainsString('revenue_micros', $soap->compare($rest, '123', 'example.com', $day, [])['details']);
+        $this->assertSame('NO ROW ON EITHER', $soap->compare($rest, '123', 'example.com', $day, [[$day,$day]])['status']);
+        $this->assertSame('NO ROW ON EITHER', $soap->compare($rest, '124', 'example.com', $day, [])['status']);
+        $rest = new \App\Services\Reporting\GamParityRows;
+        $this->assertSame('DIFFERENCE', $soap->compare($rest, '123', 'example.com', $day, [])['status']);
+        $metrics[4] = ['intValue' => '1000000'];
+        $rest->rest($dims, $metrics);
+        $this->assertSame('MATCH', $soap->compare($rest, '123', 'example.com', $day, [])['status']);
+        $this->expectException(\App\Services\Gam\GamInteractiveReportException::class);
+        $rest->rest($dims, $metrics);
+    }
+
+    public function test_network_comparison_completes_both_real_parsers_and_does_not_claim_empty_coverage(): void
+    {
+        [, $c, $actor] = $this->connection(true);
+        $date = now('Europe/London')->subDay();
+        $d = ['year' => $date->year, 'month' => $date->month, 'day' => $date->day];
+        $name = 'networks/123/reports/7';
+        $report = GamRestConnector::comparisonRequest($c)['body'] + ['name' => $name];
+        $columns = array_map(fn ($name) => 'Column.'.$name, array_keys(\App\Services\Reporting\SiteGamReportMetrics::COLUMNS));
+        $csv = "Dimension.DATE,Dimension.AD_UNIT_ID,Dimension.SITE_NAME,".implode(',', $columns)."\n".$date->toDateString().",123,example.com,9,8,7,1,1000000,4,5\n";
+        Http::fake([
+            self::ROOT.'/reports' => Http::response($report),
+            self::ROOT.'/reports/7' => Http::response($report),
+            self::ROOT.'/reports/7:run' => Http::response(['name' => 'networks/123/operations/reports/runs/8', 'done' => true,
+                'response' => ['reportResult' => $name.'/results/9']]),
+            self::ROOT.'/reports/7/results/9:fetchRows*' => Http::response(['totalRowCount' => 1,
+                'dateRanges' => [['startDate' => $d, 'endDate' => $d]],
+                'rows' => [['dimensionValues' => [['intValue' => '123'], ['stringValue' => 'example.com']],
+                    'metricValueGroups' => [['primaryValues' => array_map(fn ($v) => ['intValue' => (string) $v], [9,8,7,1,1000000,4,5])]]]]]),
+        ]);
+        $client = $this->mock(\App\Services\Reporting\GamAdUnitReportClient::class);
+        $client->shouldReceive('call')->times(3)->andReturn(
+            ['networkCode' => '123', 'timeZone' => 'Europe/London', 'currencyCode' => 'USD'],
+            ['id' => '8'], ['value' => 'COMPLETED']);
+        $client->shouldReceive('download')->once()->andReturn($csv);
+        $result = app(\App\Services\Reporting\GamNetworkParity::class)->run($c, true);
+        $this->assertSame('REVIEW', $result['status']);
+        $this->assertSame(0, $result['matched']);
+        $this->assertDatabaseCount('daily_reports', 0);
+    }
 }

@@ -61,6 +61,32 @@ final class GamInteractiveReportRunner
         return ['status' => 'COMPLETED', 'source' => 'INTERACTIVE_REPORT'] + $summary;
     }
 
+    public function compareRows(GamConnection $connection, string $name, array $operation, string $day, callable $accept): void
+    {
+        if (! preg_match('~^networks/[1-9][0-9]*/reports/[1-9][0-9]*$~D', $name)
+            || ! str_starts_with($name, "networks/{$connection->network_code}/reports/")) {
+            throw new GamInteractiveReportException('REPORT_MISMATCH');
+        }
+        $definition = $this->definition($connection, $name);
+        $expected = GamRestConnector::comparisonRequest($connection)['body']['reportDefinition'];
+        $definition['timeZoneSource'] ??= 'PUBLISHER';
+        $definition['reportType'] ??= 'HISTORICAL';
+        foreach ($expected as $field => $value) {
+            if (($definition[$field] ?? null) !== $value) throw new GamInteractiveReportException('COMPARISON_SCHEMA_CHANGED');
+        }
+        foreach (['filters', 'flags', 'timeZone', 'comparisonDateRange', 'customDimensionKeyIds'] as $field) {
+            if (! empty($definition[$field])) throw new GamInteractiveReportException('COMPARISON_SCOPE_CHANGED');
+        }
+        $deadline = hrtime(true) + 25_000_000_000;
+        $result = $this->waitForResult($connection, $name, $operation, $deadline);
+        $summary = $this->summarize($connection, $result, $definition, $deadline, $accept);
+        if ($summary['range'] !== ['from' => $day, 'to' => $day]) throw new GamInteractiveReportException('REPORT_RANGE_MISMATCH');
+        $after = $this->definition($connection, $name);
+        $after['timeZoneSource'] ??= 'PUBLISHER';
+        $after['reportType'] ??= 'HISTORICAL';
+        if ($after !== $definition) throw new GamInteractiveReportException('REPORT_DEFINITION_CHANGED');
+    }
+
     private function definition(GamConnection $connection, string $name): array
     {
         $report = $this->read($connection, $name);
@@ -132,7 +158,7 @@ final class GamInteractiveReportRunner
         throw new GamInteractiveReportException('REPORT_TIMEOUT');
     }
 
-    private function summarize(GamConnection $connection, string $result, array $definition, int $deadline): array
+    private function summarize(GamConnection $connection, string $result, array $definition, int $deadline, ?callable $accept = null): array
     {
         $digest = hash_init('sha256');
         $indexes = array_intersect($definition['metrics'], self::COUNTERS);
@@ -195,6 +221,7 @@ final class GamInteractiveReportRunner
                     $totals[$metric] += (int) $raw;
                 }
                 hash_update($digest, json_encode([$dimensions, $primary], JSON_THROW_ON_ERROR)."\n");
+                if ($accept) $accept($dimensions, $primary);
                 $count++;
             }
 

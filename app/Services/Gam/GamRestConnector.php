@@ -184,6 +184,36 @@ final class GamRestConnector implements GamConnectorInterface
         return $this->write('archiveObject', $resource, 'batchArchive', $this->collection($resource).':batchArchive', ['names' => array_map(fn ($id) => $this->canonicalName($id, $resource), $names)], $options);
     }
 
+    // Only this fixed, hidden definition is available for admin-initiated comparison.
+    // No caller-supplied filters, recipients, schedules, names or write destinations.
+    public static function comparisonRequest(GamConnection $connection): array
+    {
+        return ['httpMethod' => 'POST', 'path' => '/networks/'.$connection->network_code.'/reports', 'query' => [],
+            'body' => ['visibility' => 'HIDDEN', 'displayName' => 'Horus AdX daily comparison',
+                'reportDefinition' => [
+                    'reportType' => 'HISTORICAL', 'dateRange' => ['relative' => 'YESTERDAY'],
+                    'timeZoneSource' => 'PUBLISHER', 'currencyCode' => 'USD',
+                    'dimensions' => ['AD_UNIT_ID', 'SITE'],
+                    'metrics' => ['AD_EXCHANGE_TOTAL_REQUESTS', 'AD_EXCHANGE_RESPONSES_SERVED',
+                        'AD_EXCHANGE_IMPRESSIONS', 'AD_EXCHANGE_CLICKS', 'AD_EXCHANGE_REVENUE',
+                        'AD_EXCHANGE_ACTIVE_VIEW_VIEWABLE_IMPRESSIONS', 'AD_EXCHANGE_ACTIVE_VIEW_MEASURABLE_IMPRESSIONS'],
+                ]]];
+    }
+
+    public function comparisonReport(bool $execute = false): GamResult
+    {
+        $c = $this->gamConnection;
+        $request = self::comparisonRequest($c);
+        if (! $c->is_enabled || $c->trashed() || ! in_array($c->driver, ['HYBRID', 'REST'], true)
+            || ! preg_match('/^[1-9][0-9]*$/D', (string) $c->network_code)) {
+            return GamResult::failure('VALIDATION', 'INVALID_CONNECTION', 'Invalid connection.');
+        }
+        $key = hash('sha256', 'comparison|'.$c->id.'|'.json_encode($request, JSON_THROW_ON_ERROR));
+        return $this->executor->execute($c, 'reporting.createComparison', 'REST:reports', 'create', $request,
+            fn () => $this->send('POST', $request['path'], $request['body'], []),
+            ['write' => true, 'dry_run' => ! $execute, 'max_attempts' => 1, 'idempotency_key' => $key]);
+    }
+
     public function runReport(array $reportQuery, array $options = []): GamResult
     {
         $name = (string) ($reportQuery['name'] ?? '');
