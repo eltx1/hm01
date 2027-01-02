@@ -25,6 +25,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\InventoryDeliverySeeder;
 use Database\Seeders\ReportingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\InteractsWithGam;
 use Tests\Concerns\InteractsWithIdentity;
@@ -477,6 +478,80 @@ class AdFormatBreakdownTest extends TestCase
             ->assertSee(route('publisher.reporting.ad-formats'), false);
         $this->get(route('publisher.reporting.ad-formats'))->assertOk()->assertSee('Ad formats');
         $this->get(route('admin.reporting.ad-formats'))->assertForbidden();
+    }
+
+    public function test_admin_format_status_uses_batched_binding_queries_and_keeps_disconnected_sites_scoped(): void
+    {
+        [$admin, $publisher, , $site] = $this->context();
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $calls = count($this->google->calls);
+        $measure = function (string $url): array {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $response = $this->get($url)->assertOk();
+                $count = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'site_gam_report_bindings'))->count();
+                return [$count, $response->viewData('syncStatuses')];
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+        };
+        $all = route('admin.reporting.ad-formats');
+        $one = route('admin.reporting.publishers.ad-formats', $publisher);
+        [$allQueries] = $measure($all);
+        [$publisherQueries] = $measure($one);
+        $this->assertGreaterThan(0, $allQueries);
+        $this->assertGreaterThan(0, $publisherQueries);
+        for ($i = 0; $i < 4; $i++) {
+            $other = $this->makeSiteFor($publisher, $admin, ['primary_domain' => "inactive-{$i}.example"]);
+        }
+
+        [$expandedQueries, $network] = $measure($all);
+        [$scopedQueries, $scoped] = $measure($one);
+        $this->assertSame($allQueries, $expandedQueries);
+        $this->assertSame($publisherQueries, $scopedQueries);
+        $this->assertSame([$site->id], $network->keys()->all());
+        $this->assertSame('WAITING', $network[$site->id]['state']);
+        $this->assertSame('NOT_CONNECTED', $scoped[$other->id]['state']);
+        $this->assertCount($calls, $this->google->calls);
+    }
+
+    public function test_breakdown_controls_preserve_columns_and_site_for_both_roles_without_offering_unit_totals(): void
+    {
+        [$admin, $publisher, $user, $site, $binding] = $this->context();
+        $this->importLedger($binding);
+        $metrics = ['clicks', 'viewability_bp'];
+        $filters = ['from' => self::DAY, 'to' => self::DAY, 'by' => 'country', 'metrics' => $metrics];
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $this->get(route('admin.reporting.ad-formats', ['publisher' => $publisher->id] + $filters))
+            ->assertRedirect(route('admin.reporting.publishers.ad-formats', ['publisher' => $publisher] + $filters));
+
+        foreach ([
+            [$admin, 'admin.reporting.publishers.ad-formats', ['publisher' => $publisher]],
+            [$user, 'publisher.reporting.ad-formats', []],
+        ] as [$actor, $route, $params]) {
+            $page = $this->actingAs($actor)->get(route($route, $params + ['site' => $site->id] + $filters))
+                ->assertOk()->assertViewHas('reportMetrics', $metrics)
+                ->assertDontSee('value="unfilled_impressions"', false)->assertDontSee('Ad format data status');
+            $dom = new \DOMDocument;
+            @$dom->loadHTML($page->getContent());
+            $link = (new \DOMXPath($dom))->query('//nav[@aria-label="Breakdown by"]/a[normalize-space(.)="Device"]')->item(0);
+            $this->assertNotNull($link);
+            parse_str(parse_url($link->getAttribute('href'), PHP_URL_QUERY), $query);
+            $this->assertSame($site->id, $query['site']);
+            $this->assertSame($metrics, $query['metrics']);
+            $this->assertSame('device', $query['by']);
+            $this->assertSame(self::DAY, $query['from']);
+            $this->assertSame(self::DAY, $query['to']);
+            $this->get($link->getAttribute('href'))->assertOk()->assertViewHas('reportMetrics', $metrics);
+            $csv = $this->get(route($route, $params + $query + ['export' => 'csv']))->assertOk()->streamedContent();
+            $this->assertStringStartsWith('Device,Clicks,"Active View",', $csv);
+            $this->assertStringNotContainsString('Unfilled impressions', $csv);
+            $this->get(route($route, $params + ['by' => ['device']]))->assertSessionHasErrors('by');
+            $this->get(route($route, $params + ['metrics' => ['unfilled_impressions']]))
+                ->assertOk()->assertViewHas('reportMetrics', fn ($keys) => in_array('impressions', $keys, true) && ! in_array('unfilled_impressions', $keys, true));
+        }
     }
 
     public function test_admin_website_report_includes_this_websites_ad_formats_for_the_same_period(): void

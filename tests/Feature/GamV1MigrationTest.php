@@ -40,11 +40,39 @@ class GamV1MigrationTest extends TestCase
         return [app(GamConnectorManager::class)->for($connection), $connection, $actor];
     }
 
+    public function test_connection_detail_limits_recent_operations_without_loading_payloads_or_other_networks(): void
+    {
+        [, $connection, $actor] = $this->connection(true);
+        $other = $this->makeGamConnection($actor->organization, $actor, ['is_primary' => false]);
+        $values = [
+            'organization_id' => $connection->organization_id, 'service' => 'ReportService',
+            'method' => 'getReportJobStatus', 'status' => 'SUCCEEDED',
+            'response_payload' => ['private' => 'not-for-the-screen'],
+        ];
+        for ($i = 0; $i < 22; $i++) {
+            $this->travel(1)->seconds();
+            $connection->operations()->create(['operation' => 'read-number-'.str_pad((string) $i, 2, '0', STR_PAD_LEFT)] + $values);
+        }
+        $other->operations()->create(['operation' => 'other-network'] + $values);
+        $this->travelBack();
+
+        $this->actingAs($actor)->withSession(['two_factor_passed_at' => now()->timestamp])
+            ->get(route('admin.gam.connections.show', $connection))->assertOk()
+            ->assertViewHas('connection', fn ($model) => $model->operations->count() === 20
+                && ! array_key_exists('response_payload', $model->operations->first()->getAttributes())
+                && ! $model->relationLoaded('sites') && $model->sites_count === 0)
+            ->assertSee('read-number-21')->assertSee('read-number-02')->assertDontSee('read-number-01')
+            ->assertDontSee('other-network')->assertDontSee('not-for-the-screen');
+        Http::assertNothingSent();
+    }
+
     public function test_only_exact_network_and_permitted_app_summary_reach_the_admin(): void
     {
         [, $connection, $actor] = $this->connection();
         Http::fakeSequence()
             ->push(['name' => 'networks/123', 'networkCode' => '123'])
+            ->push(['reports' => [['name' => 'networks/123/reports/987654321', 'displayName' => 'PRIVATE_REPORT']],
+                'totalSize' => 7, 'nextPageToken' => 'PRIVATE_TOKEN'])
             ->push(['applications' => [['name' => 'networks/123/applications/1', 'displayName' => 'SECRET_APP', 'approvalStatus' => 'DRAFT']], 'nextPageToken' => 'next'])
             ->push(['applications' => [
                 ['name' => 'networks/123/applications/2', 'approvalStatus' => 'APPROVED', 'appStoreId' => 'store', 'appStores' => ['GOOGLE_PLAY']],
@@ -52,9 +80,66 @@ class GamV1MigrationTest extends TestCase
             ]]);
         $this->actingAs($actor)->withSession(['two_factor_passed_at' => now()->timestamp])->post(route('admin.gam.connections.readiness', $connection))
             ->assertRedirect(route('admin.gam.connections.show', $connection))
-            ->assertSessionHas('gam_readiness_'.$connection->id, ['rest' => 'READY', 'apps' => ['active' => 2, 'unlinked' => 1, 'pending' => 1]]);
-        $this->get(route('admin.gam.connections.show', $connection))->assertOk()->assertSee('REST v1 · READY')->assertSee('Missing store link')->assertDontSee('SECRET_APP');
-        Http::assertSentCount(3);
+            ->assertSessionHas('gam_readiness_'.$connection->id, ['rest' => 'READY',
+                'reports' => ['status' => 'ACCESSIBLE', 'count' => 7], 'apps' => ['active' => 2, 'unlinked' => 1, 'pending' => 1]]);
+        $this->get(route('admin.gam.connections.show', $connection))->assertOk()
+            ->assertSee('REST v1 · READY')->assertSee('Missing store link')->assertDontSee('SECRET_APP')
+            ->assertSee('Interactive report list · ACCESSIBLE')->assertSee('Available reports · 7')
+            ->assertDontSee('987654321')->assertDontSee('PRIVATE_REPORT')->assertDontSee('PRIVATE_TOKEN');
+        Http::assertSent(fn ($r) => urldecode($r->url()) === self::ROOT.'/reports?pageSize=1&fields=reports.name,nextPageToken,totalSize');
+        Http::assertSentCount(4);
+        Http::assertNotSent(fn ($r) => $r->method() !== 'GET');
+    }
+
+    public function test_report_list_denial_does_not_change_network_status_or_read_apps_on_a_reporting_only_connection(): void
+    {
+        [, $connection, $actor] = $this->connection(true);
+        Http::fakeSequence()
+            ->push(['name' => 'networks/123', 'networkCode' => '123'])
+            ->push(['error' => ['message' => 'PRIVATE_DENIAL']], 403);
+        $this->actingAs($actor)->withSession(['two_factor_passed_at' => now()->timestamp])
+            ->post(route('admin.gam.connections.readiness', $connection))
+            ->assertSessionHas('gam_readiness_'.$connection->id, ['rest' => 'READY', 'reports' => ['status' => 'PERMISSION_DENIED']]);
+        $this->get(route('admin.gam.connections.show', $connection))->assertOk()
+            ->assertSee('Interactive report list · PERMISSION_DENIED')->assertSee('report permissions')
+            ->assertDontSee('Available reports')->assertDontSee('PRIVATE_DENIAL');
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($r) => $r->method() !== 'GET' || str_contains($r->url(), '/applications'));
+        $this->assertDatabaseCount('gam_api_operations', 0);
+        $this->assertDatabaseCount('report_import_jobs', 0);
+    }
+
+    public function test_report_check_rejects_foreign_and_invalid_results_and_never_invents_a_count_for_failures(): void
+    {
+        [, $connection] = $this->connection(true);
+        $page = ['reports' => [['name' => 'networks/123/reports/777']]];
+        $invalid = ['status' => 'INVALID_RESPONSE'];
+        $cases = [
+            ['{}', 200, ['status' => 'EMPTY', 'count' => 0]],
+            [['reports' => [], 'totalSize' => 0], 200, ['status' => 'EMPTY', 'count' => 0]],
+            [$page, 200, ['status' => 'ACCESSIBLE']],
+            [['reports' => [['name' => 'networks/999/reports/777']]], 200, ['status' => 'NETWORK_MISMATCH']],
+            [['reports' => [['name' => 'networks/123/reports/777:run']]], 200, $invalid],
+            [['reports' => null], 200, $invalid],
+            [['totalSize' => 1], 200, $invalid],
+            [['nextPageToken' => 'private'], 200, $invalid],
+            [$page + ['totalSize' => 0], 200, $invalid],
+            [$page + ['totalSize' => '2'], 200, $invalid],
+            [$page + ['totalSize' => 2], 200, $invalid],
+            [['error' => ['message' => 'private']], 200, $invalid],
+            ['[]', 200, $invalid],
+            ['not-json', 200, $invalid],
+            [['error' => ['details' => [['reason' => 'ACCESS_TOKEN_SCOPE_INSUFFICIENT']]]], 403, ['status' => 'SCOPE_REQUIRED']],
+            [[], 429, ['status' => 'RATE_LIMITED']],
+            [[], 503, ['status' => 'UNAVAILABLE']],
+        ];
+        $queue = Http::fakeSequence();
+        foreach ($cases as [$body, $status, $expected]) {
+            $queue->push(['name' => 'networks/123', 'networkCode' => '123'])->push($body, $status);
+            $this->assertSame(['rest' => 'READY', 'reports' => $expected],
+                app(GamApiReadiness::class)->inspect($connection, includeReports: true));
+        }
+        Http::assertSentCount(2 * count($cases));
         Http::assertNotSent(fn ($r) => $r->method() !== 'GET');
     }
 
@@ -69,6 +154,19 @@ class GamV1MigrationTest extends TestCase
             $this->assertSame(['rest' => $status], app(GamApiReadiness::class)->inspect($connection, true));
         }
         Http::assertSentCount(3);
+    }
+
+    public function test_report_timeout_does_not_prevent_the_independent_apps_check(): void
+    {
+        [, $connection] = $this->connection();
+        Http::fakeSequence()
+            ->push(['name' => 'networks/123', 'networkCode' => '123'])
+            ->pushFailedConnection()
+            ->push(['applications' => []]);
+        $this->assertSame([
+            'rest' => 'READY', 'reports' => ['status' => 'UNAVAILABLE'],
+            'apps' => ['active' => 0, 'unlinked' => 0, 'pending' => 0],
+        ], app(GamApiReadiness::class)->inspect($connection, includeApps: true, includeReports: true));
     }
 
     public function test_disabled_api_links_only_the_typed_project_for_setup_and_keeps_audits_anonymous(): void
@@ -91,6 +189,8 @@ class GamV1MigrationTest extends TestCase
             ->assertSessionHas('gam_readiness_'.$connection->id, ['rest' => 'SERVICE_DISABLED', 'project' => '123456789']);
         $this->get(route('admin.gam.connections.show', $connection))->assertOk()
             ->assertSee('https://console.cloud.google.com/apis/library/admanager.googleapis.com?project=123456789')
+            ->assertSee('https://console.cloud.google.com/home/dashboard?project=123456789')
+            ->assertSee('The project number must be')
             ->assertDontSee('invalid.example')->assertDontSee('raw-message');
         for ($i = 0; $i < 4; $i++) {
             $this->assertSame(['rest' => 'SERVICE_DISABLED'], $probe->inspect($connection, includeSetup: true));

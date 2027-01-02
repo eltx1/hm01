@@ -1,4 +1,4 @@
-@props(['daily' => false, 'from', 'to', 'metrics' => null, 'exportable' => true, 'context' => []])
+@props(['daily' => false, 'from', 'to', 'metrics' => null, 'columns' => null, 'exportable' => true, 'context' => []])
 @php
     $fromValue = is_string($from) ? $from : $from->toDateString();
     $toValue = is_string($to) ? $to : $to->toDateString();
@@ -15,7 +15,7 @@
         <input type="hidden" name="customize" value="1">
         <details class="report-column-picker"><summary>{{ __('Customize columns') }} <span>{{ __(':count selected', ['count' => count($metrics)]) }}</span></summary>
             <fieldset><legend>{{ __('Performance columns') }}</legend>
-                @foreach(\App\Services\Reporting\PerformanceMetrics::COLUMNS as $key => $label)
+                @foreach(($columns ?? \App\Services\Reporting\PerformanceMetrics::COLUMNS) as $key => $label)
                 <label><input type="checkbox" name="metrics[]" value="{{ $key }}" @checked(in_array($key, $metrics, true))> {{ __($label) }}</label>
                 @endforeach
             </fieldset>

@@ -102,7 +102,9 @@ final class SiteReportSourcePolicy
 
     private function assertNoAmbiguousVideoFacts(SiteGamVideoReportBinding $binding, string $date): void
     {
-        $networkIds = GamConnection::withoutGlobalScopes()->where('network_code', $binding->network_code)->pluck('id');
+        // Local to this locked ownership check. A site can also have facts from other networks.
+        $networks = GamConnection::withoutGlobalScopes()->where('network_code', $binding->network_code)->pluck('network_code', 'id');
+        $networkIds = $networks->keys();
         foreach ([DailyReport::class, HourlyReport::class] as $model) {
             $facts = $model::withoutGlobalScopes()->whereDate('report_date', $date)
                 ->where('report_source_connection_id', '!=', $binding->report_source_connection_id)
@@ -112,11 +114,18 @@ final class SiteReportSourcePolicy
                 ->with('dimension', 'connection')->lockForUpdate()->get();
             foreach ($facts as $fact) {
                 if (in_array($fact->connection?->connection_type, ['DEMAND_ACCOUNT', 'BIDDER_ACCOUNT'], true)) continue;
-                if (app(SiteGamUnitClaims::class)->hasDisjointFact($fact, $binding->site, $date)) continue;
                 $external = $fact->dimension?->external_dimensions ?? [];
                 $unit = $external['gam_ad_unit_id'] ?? $external['ad_unit_id'] ?? $external['dimension.ad_unit_id'] ?? null;
                 $gam = $fact->dimension?->gam_connection_id
                     ?? ($fact->connection?->connection_type === 'GAM_CONNECTION' ? $fact->connection->connection_id : null);
+                // A known credential and a distinct physical unit already satisfy the test below.
+                // Keep same-unit, legacy and unproven facts on the full ownership review path.
+                if ($gam && $networks->get($gam) && (is_string($unit) || is_int($unit))
+                    && preg_match('/^[1-9][0-9]*$/D', (string) $unit) && (string) $unit !== $binding->ad_unit_id
+                    && in_array($fact->connection?->connection_type, ['GAM_CONNECTION', 'SITE_GAM_AD_UNIT', 'SITE_GAM_VIDEO_AD_UNIT'], true)) {
+                    continue;
+                }
+                if (app(SiteGamUnitClaims::class)->hasDisjointFact($fact, $binding->site, $date)) continue;
                 $network = $gam ? GamConnection::withoutGlobalScopes()->whereKey($gam)->value('network_code') : null;
                 if (! $unit || ! $network || ((string) $network === $binding->network_code && (string) $unit === $binding->ad_unit_id)) {
                     throw ValidationException::withMessages(['source' => 'Existing source facts may already include Video revenue for this date. Review network/ad-unit attribution before importing; no historical money was changed.']);

@@ -162,8 +162,18 @@ network response must match the selected account. For SERVICE_DISABLED enable
 Ad Manager API in the Google Cloud project owning the credential. Authorized
 setup administrators get a project-specific console link when Google reports
 a numeric consumer for this service. The link opens the API page without
-making changes. Confirm the project, enable the API there and recheck both
-connections. The public audit never requests project details. No new scope
+making changes. Compare the **project number** in Project info with the number
+on that link. A default project name, a text project ID and a signed-in email
+do not establish a match. Reopen the link as a project administrator if needed,
+enable the service on the exact project and recheck each connection.
+
+Administrators with reporting source permissions also get an independent
+Interactive report list check after the network matches. This requests one
+resource name plus pagination metadata and the optional count. It returns
+only a status and, if available, a count. EMPTY means a readable empty list.
+A denied, malformed or incomplete answer is never displayed as zero. This
+read does not start jobs, switch imports or change any balances.
+The public audit never requests project details. No new scope
 or account is granted by this check. Application review totals are fetched only
 on request for full connections. Incomplete pagination yields unknown totals.
 Check the authoritative Google **Inventory → Apps** screen and confirm each

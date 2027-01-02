@@ -7,13 +7,14 @@
 <div class="reports-page admin-website-reports">
     <nav class="report-finance-links" aria-label="Report navigation">
         @if($site)<a class="text-link" href="{{ route('admin.reporting.websites.show', ['site' => $site, 'from' => $breakdown['from'], 'to' => $breakdown['to']]) }}">← Website report</a>@endif
-        @if($publisher)<a class="text-link" href="{{ route('admin.reporting.ad-formats', ['from' => $breakdown['from'], 'to' => $breakdown['to']]) }}">← All publishers</a>
+        @if($publisher)<a class="text-link" href="{{ route('admin.reporting.ad-formats', ['from' => $breakdown['from'], 'to' => $breakdown['to'], 'by' => $context['by'] ?? null, 'metrics' => $reportMetrics]) }}">← All publishers</a>
         <a class="text-link" href="{{ route('admin.reporting.websites.index', ['from' => $breakdown['from'], 'to' => $breakdown['to'], 'q' => $publisher->display_name]) }}">Publisher websites</a>@else<a class="text-link" href="{{ route('admin.reporting.index', ['from' => $breakdown['from'], 'to' => $breakdown['to']]) }}">← Reports</a>@endif
     </nav>
     <header class="report-page-heading"><div><p class="eyebrow">Breakdown by ad format</p><h2>{{ $publisher?->display_name ?? 'All publishers' }}</h2><p class="muted">{{ $site ? $site->display_name.' · '.$site->primary_domain : 'All websites ('.$sites->count().')' }}</p></div><span class="report-state report-finality-state"><x-report-data-state :available="$breakdown['available']" :has-estimates="$breakdown['has_estimates']" /> · {{ $breakdown['currency'] }}</span></header>
-    <x-report-period :from="$breakdown['from']" :to="$breakdown['to']" :metrics="$reportMetrics" :context="$context" />
+    <x-report-period :from="$breakdown['from']" :to="$breakdown['to']" :metrics="$reportMetrics" :columns="$reportColumns" :context="$context" />
     @if(!$publisher && ($publishers ?? collect())->isNotEmpty())
     <form method="get" class="admin-website-search ad-format-site-filter" aria-label="Choose a publisher">
+        @foreach($reportMetrics as $metric)<input type="hidden" name="metrics[]" value="{{ $metric }}">@endforeach
         <input type="hidden" name="from" value="{{ $breakdown['from'] }}"><input type="hidden" name="to" value="{{ $breakdown['to'] }}">@if(request()->query('by'))<input type="hidden" name="by" value="{{ request()->query('by') }}">@endif
         <label>Publisher<select class="hm-input" name="publisher" onchange="this.form.submit()"><option value="">All publishers</option>@foreach($publishers as $option)<option value="{{ $option->id }}">{{ $option->display_name }}</option>@endforeach</select></label>
         <noscript><button class="hm-button-secondary" type="submit">Show</button></noscript>
@@ -48,10 +49,11 @@
         <article class="report-kpi"><h3 class="eyebrow">Impressions</h3><div class="report-kpi-value">{{ \App\Services\Reporting\PerformanceMetrics::display('impressions', $breakdown['totals']['impressions']) }}</div></article>
     </section>
     @endif
-    <x-report-breakdown-selector :current="$breakdown['dimension']" :context="['from' => $breakdown['from'], 'to' => $breakdown['to']] + $context" />
+    <x-report-breakdown-selector :current="$breakdown['dimension']" :context="['from' => $breakdown['from'], 'to' => $breakdown['to'], 'metrics' => $reportMetrics] + $context" />
     <x-report-ad-format-breakdown :breakdown="$breakdown" :metrics="$reportMetrics" :publisher="false" :previous="$previousBreakdown ?? null" :period="$previousPeriod ?? null" />
     <x-report-ad-format-ranking :ranking="($breakdown['dimension'] ?? 'FORMAT') === 'FORMAT' ? ($ranking ?? collect()) : collect()" :currency="$breakdown['currency']" />
     @if($syncStatuses->isNotEmpty())
+    @php($sitesById = $sites->keyBy('id'))
     <details class="report-disclosure ad-format-sync-status" @if($syncStatuses->contains(fn ($status) => !in_array($status['state'], ['CURRENT', 'NOT_CONNECTED'], true))) open @endif>
         <summary>Ad format data status</summary>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Ad format data status">
@@ -60,7 +62,7 @@
                 <thead><tr><th scope="col">Website</th><th scope="col">Status</th><th scope="col">Formats available through</th><th scope="col">Last synchronized</th></tr></thead>
                 <tbody>
                 @foreach($syncStatuses as $siteId => $status)
-                    @php($statusSite = $sites->firstWhere('id', $siteId))
+                    @php($statusSite = $sitesById->get($siteId))
                     <tr data-ad-format-sync="{{ $status['state'] }}"><th scope="row">{{ $statusSite?->display_name }}<span class="muted"> · {{ $statusSite?->primary_domain }}</span></th>
                         <td>{{ $status['label'] }}@if($status['retry_at']) <span class="muted">· next attempt {{ \Carbon\CarbonImmutable::parse($status['retry_at'])->setTimezone(config('app.timezone'))->format('j M, H:i') }}</span>@endif</td>
                         <td>{{ $status['synced_through'] ? \Carbon\CarbonImmutable::parse($status['synced_through'])->format('j M Y') : '—' }}</td>

@@ -67,17 +67,24 @@ class GamConnectionController extends Controller
         GamSoapVersionResolver $soapVersions,
     ): View
     {
-        $gamConnection->load([
-            'credential', 'networks', 'permissions',
-            'operations' => fn ($query) => $query->latest()->limit(20),
-            'syncRuns' => fn ($query) => $query->latest()->limit(10),
-            'errors' => fn ($query) => $query->whereNull('resolved_at')->latest()->limit(20),
-            'sites.publisher',
-        ]);
+        $gamConnection->load(['credential', 'networks', 'permissions'])->loadCount('sites');
+        // A single connection can have millions of operations. A constrained eager
+        // load ranks every row in a window before trimming, even for one parent.
+        // Match the (organization, connection, created_at) index and skip JSON payloads.
+        $gamConnection->setRelation('operations', $gamConnection->operations()
+            ->where('organization_id', $gamConnection->organization_id)
+            ->latest()->orderByDesc('id')->limit(20)
+            ->get(['id', 'operation', 'service', 'method', 'status', 'dry_run', 'attempts', 'created_at']));
+        $gamConnection->setRelation('errors', $gamConnection->errors()
+            ->where('organization_id', $gamConnection->organization_id)
+            ->whereNull('resolved_at')->latest()->orderByDesc('id')->limit(20)->get());
+        if (! $gamConnection->is_reporting_only) {
+            $gamConnection->load('sites');
+        }
 
         return view('admin.gam.connections.show', [
             'connection' => $gamConnection,
-            'sites' => Site::withoutGlobalScopes()->with('publisher')->orderBy('display_name')->get(),
+            'sites' => $gamConnection->is_reporting_only ? collect() : Site::withoutGlobalScopes()->orderBy('display_name')->get(),
             'capabilityMatrix' => $capabilities->matrix(),
             'soapFallbackVersion' => $soapVersions->installedVersions() === [] ? null : $soapVersions->resolve(),
             'soapOverrideState' => $soapVersions->overrideState(),
@@ -87,9 +94,9 @@ class GamConnectionController extends Controller
     public function readiness(GamConnection $gamConnection, GamApiReadiness $probe): RedirectResponse
     {
         $actor = request()->user();
-        $setup = $actor->isHorusAdministrator() && $actor->hasPermission('settings.manage')
-            && $actor->hasPermission('gam.connections.manage') && $actor->hasPermission('reporting.sources.manage');
-        $result = $probe->inspect($gamConnection, includeApps: true, includeSetup: $setup);
+        $reports = $actor->isHorusAdministrator() && $actor->hasPermission('reporting.sources.manage');
+        $setup = $reports && $actor->hasPermission('settings.manage') && $actor->hasPermission('gam.connections.manage');
+        $result = $probe->inspect($gamConnection, includeApps: true, includeSetup: $setup, includeReports: $reports);
 
         return redirect()->route('admin.gam.connections.show', $gamConnection)
             ->with('gam_readiness_'.$gamConnection->id, $result);

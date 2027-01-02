@@ -21,10 +21,10 @@
 @endif
 
 <div class="metric-grid">
-    <article><span class="muted">Assigned sites</span><strong class="metric">{{ $connection->sites->count() }}</strong></article>
+    <article><span class="muted">Assigned sites</span><strong class="metric">{{ $connection->sites_count }}</strong></article>
     <article><span class="muted">Accessible networks</span><strong class="metric">{{ $connection->networks->count() }}</strong></article>
     <article><span class="muted">Recent operations</span><strong class="metric">{{ $connection->operations->count() }}</strong></article>
-    <article><span class="muted">Open errors</span><strong class="metric">{{ $connection->errors->count() }}</strong></article>
+    <article><span class="muted">Recent open errors</span><strong class="metric">{{ $connection->errors->count() }}</strong></article>
     <article><span class="muted">Last successful sync</span><strong class="metric-small">{{ $connection->last_successful_sync_at?->diffForHumans() ?? 'Never' }}</strong></article>
 </div>
 
@@ -40,13 +40,31 @@
     </div>
     <p class="muted">New SOAP clients close on {{ config('gam.soap.new_clients_cutoff') }}. @if($sunset)The selected SOAP version shuts down on {{ $sunset }}.@endif Legacy reporting and some inventory operations still use SOAP. This check only reads Google data.</p>
     @if($check)
-        <div role="status" class="event">
+        <div role="status" class="event" style="display:block;overflow-wrap:anywhere">
             <strong>REST v1 · {{ $check['rest'] }}</strong>
+            @if(isset($check['reports']) && auth()->user()->isHorusAdministrator() && auth()->user()->hasPermission('reporting.sources.manage'))
+                @php($reports = $check['reports'])
+                <p><strong>Interactive report list · {{ $reports['status'] }}</strong>
+                    @if(isset($reports['count']))
+                        · Available reports · {{ number_format($reports['count']) }}
+                    @endif
+                </p>
+                @if($reports['status'] === 'EMPTY')
+                    <p>Google returned an empty list. The connected account may need a shared Interactive report.</p>
+                @elseif(in_array($reports['status'], ['PERMISSION_DENIED', 'SCOPE_REQUIRED', 'AUTHENTICATION'], true))
+                    <p>Check the connected account’s report permissions in Ad Manager and its Google authorization.</p>
+                @elseif($reports['status'] === 'NETWORK_MISMATCH')
+                    <p>Google returned a report from another network. Verify the selected account before continuing.</p>
+                @elseif($reports['status'] !== 'ACCESSIBLE')
+                    <p>Report access could not be confirmed. Check again later.</p>
+                @endif
+                <p class="muted">This check lists reports only. It does not run reports or verify imported earnings.</p>
+            @endif
             @if($check['rest'] === 'SERVICE_DISABLED')
                 <p>Enable the Ad Manager API in the existing Google Cloud project behind these credentials.</p>
                 @if(isset($check['project']) && auth()->user()->isHorusAdministrator() && auth()->user()->hasPermission('settings.manage') && auth()->user()->hasPermission('gam.connections.manage') && auth()->user()->hasPermission('reporting.sources.manage'))
                     <p><a href="https://console.cloud.google.com/apis/library/admanager.googleapis.com?project={{ $check['project'] }}" target="_blank" rel="noopener noreferrer">Open Ad Manager API for project {{ $check['project'] }}</a></p>
-                    <p>Confirm the project in Google Cloud. After enabling the API, return here and check access again.</p>
+                    <p>Check <a href="https://console.cloud.google.com/home/dashboard?project={{ $check['project'] }}" target="_blank" rel="noopener noreferrer">Project info</a> first. The project number must be <strong>{{ $check['project'] }}</strong>. If Google selects another project, switch to an account with access to this number. Enable the API there and recheck access here.</p>
                 @endif
             @elseif($check['rest'] !== 'READY')
                 <p>Verify the network, API access and credential scope before migrating writes.</p>

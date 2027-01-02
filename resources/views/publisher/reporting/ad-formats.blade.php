@@ -19,8 +19,8 @@
         <noscript><button class="hm-button-secondary" type="submit">{{ __('Show') }}</button></noscript>
     </form>
     @endif
-    <x-publisher-report-columns :metrics="$reportMetrics" />
-    <x-report-breakdown-selector :current="$breakdown['dimension']" :context="['from' => $breakdown['from'], 'to' => $breakdown['to']] + $context" />
+    <x-publisher-report-columns :metrics="$reportMetrics" :columns="$reportColumns" />
+    <x-report-breakdown-selector :current="$breakdown['dimension']" :context="['from' => $breakdown['from'], 'to' => $breakdown['to'], 'metrics' => $reportMetrics] + $context" />
     <x-report-ad-format-breakdown :breakdown="$breakdown" :metrics="$reportMetrics" :publisher="true" :previous="$previousBreakdown ?? null" :period="$previousPeriod ?? null" />
 </section>
 @endsection
