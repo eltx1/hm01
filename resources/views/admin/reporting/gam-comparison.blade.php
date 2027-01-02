@@ -48,7 +48,20 @@
                 <a class="hm-button-secondary" href="{{ route('admin.reporting.gam-comparison.download', $selected['id']) }}">Download private preview JSON</a>
                 <div class="table-wrap"><table><caption>Daily gross revenue and allocation comparison (USD)</caption><thead><tr><th>Date</th><th>Stored gross</th><th>Exact-site AdX gross</th><th>Observed difference</th><th>Stored / fresh impressions</th><th>Original-rule allocation</th><th>Review flags</th></tr></thead><tbody>
                 @foreach($result['days'] as $day)
-                    <tr><td>{{ $day['date'] }}</td><td>{{ $money(data_get($day, 'stored.gross_revenue_minor')) }}<br><small>{{ implode(', ', $day['stored_metric_bases']) ?: 'No stored evidence' }}</small></td><td>{{ $money(data_get($day, 'fresh.gross_revenue_minor')) }}</td><td>{{ $money($day['gross_delta_minor']) }}</td><td>{{ data_get($day, 'stored.impressions', 'Unverified') }} / {{ data_get($day, 'fresh.impressions', 'Unverified') }}</td><td>
+                    @php($detail = $selected['source_details'][$day['date']] ?? null)
+                    <tr><td>{{ $day['date'] }}</td><td>
+                        @if($detail)<small>All stored rows</small><br>@endif
+                        {{ $money(data_get($day, 'stored.gross_revenue_minor')) }}<br><small>{{ implode(', ', $day['stored_metric_bases']) ?: 'No stored evidence' }}</small>
+                        @if($detail)
+                            <p>Rows by source · Selected {{ $detail['selected'] }} · Video {{ $detail['video'] }} · Other {{ $detail['other'] }}</p>
+                            @if($detail['subtotal'])
+                                <p>Selected source only · USD {{ $money($detail['subtotal']['gross_minor']) }} · {{ number_format($detail['subtotal']['impressions']) }} impressions</p>
+                            @else
+                                <p>Selected source subtotal unavailable. A single verified daily row is required.</p>
+                            @endif
+                            <small>For review only. All rows remain in the allocation checks.</small>
+                        @endif
+                    </td><td>{{ $money(data_get($day, 'fresh.gross_revenue_minor')) }}</td><td>{{ $money($day['gross_delta_minor']) }}</td><td>{{ data_get($day, 'stored.impressions', 'Unverified') }} / {{ data_get($day, 'fresh.impressions', 'Unverified') }}</td><td>
                     @if($day['projected'])
                         <p>Publisher {{ $money($day['stored']['publisher_earnings_minor']) }} → {{ $money($day['projected']['publisher_earnings_minor']) }}</p>
                         <p>Horus {{ $money($day['stored']['horus_earnings_minor']) }} → {{ $money($day['projected']['horus_earnings_minor']) }}</p>

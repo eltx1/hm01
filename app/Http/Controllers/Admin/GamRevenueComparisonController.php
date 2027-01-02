@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Site;
+use App\Services\Reporting\GamPreviewSourceBreakdown;
 use App\Services\Reporting\GamRevenueComparisonService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -18,7 +19,7 @@ final class GamRevenueComparisonController extends Controller
     {
         $this->authorizeReader($request);
         $selected = $request->filled('comparison')
-            ? $this->entry($request, (string) $request->query('comparison'), $comparisons) : null;
+            ? $this->entry($request, (string) $request->query('comparison'), $comparisons, forDisplay: true) : null;
 
         return response()->view('admin.reporting.gam-comparison', [
             'sites' => Site::query()->whereHas('currentGamReportBinding')->orderBy('primary_domain')->get(['id', 'primary_domain']),
@@ -117,11 +118,14 @@ final class GamRevenueComparisonController extends Controller
         return redirect()->route('admin.reporting.gam-comparison');
     }
 
-    private function entry(Request $request, string $id, GamRevenueComparisonService $comparisons): array
+    private function entry(Request $request, string $id, GamRevenueComparisonService $comparisons, bool $forDisplay = false): array
     {
         $entry = $this->entries($request)[$id] ?? null;
         abort_unless($entry, 404);
-        $comparisons->assertEvidence($entry);
+        $binding = $comparisons->assertEvidence($entry);
+        if ($forDisplay && $entry['job']['status'] === 'COMPLETED') {
+            $entry['source_details'] = app(GamPreviewSourceBreakdown::class)->forPreview($entry, $binding);
+        }
 
         return $entry;
     }

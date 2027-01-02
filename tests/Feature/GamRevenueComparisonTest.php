@@ -15,8 +15,10 @@ use App\Models\ReportSourceConnection;
 use App\Models\Site;
 use App\Models\SiteGamReportBinding;
 use App\Services\Reporting\GamAdUnitReportClient;
+use App\Services\Reporting\GamPreviewSourceBreakdown;
 use App\Services\Reporting\GamRevenueComparisonService;
 use App\Services\Reporting\ReportDimensionResolver;
+use App\Services\Reporting\SiteGamReportScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +32,7 @@ class GamRevenueComparisonTest extends TestCase
 {
     use RefreshDatabase, InteractsWithGam, InteractsWithIdentity, InteractsWithPublisherSites;
 
-    private function context(): array
+    private function context(bool $exactSite = false): array
     {
         $this->travelTo(CarbonImmutable::parse('2026-10-10 12:00:00 UTC'));
         $this->seedIdentity();
@@ -60,7 +62,9 @@ class GamRevenueComparisonTest extends TestCase
             'import_type' => 'API', 'granularity' => 'DAILY', 'finality' => 'FINALIZED', 'status' => 'COMPLETED',
             'period_start' => '2026-09-01', 'period_end' => '2026-09-02', 'idempotency_key' => hash('sha256', 'synthetic-fixture'),
         ]);
-        $dimension = app(ReportDimensionResolver::class)->resolve(['site_id' => $site->id, 'gam_connection_id' => $gam->id, 'gam_ad_unit_id' => '456']);
+        $scope = $exactSite ? app(SiteGamReportScope::class)->ensure($binding) : null;
+        $dimension = app(ReportDimensionResolver::class)->resolve(['site_id' => $site->id, 'gam_connection_id' => $gam->id, 'gam_ad_unit_id' => '456']
+            + ($scope ? ['gam_report_site' => $scope['hostname'], 'gam_report_scope' => $scope['fingerprint'], 'gam_report_basis' => $scope['metric_basis']] : []));
         $period = FinancialPeriod::create(['period_key' => '2026-09', 'starts_on' => '2026-09-01', 'ends_on' => '2026-09-30', 'currency' => 'USD', 'status' => 'OPEN']);
         $rule = RevenueRule::withoutGlobalScopes()->create(['organization_id' => $user->organization_id, 'name' => 'Synthetic original rule', 'scope_type' => 'WEBSITE', 'scope_id' => $site->id, 'is_active' => true, 'effective_from' => '2026-09-01']);
         $version = RevenueRuleVersion::create(['revenue_rule_id' => $rule->id, 'version' => 1, 'publisher_share_bp' => 7000, 'horus_share_bp' => 2500, 'mcm_partner_share_bp' => 500, 'effective_from' => '2026-09-01', 'currency' => null]);
@@ -288,6 +292,77 @@ class GamRevenueComparisonTest extends TestCase
         $day = $service->compare($context, $snapshot, $fresh)['days'][0];
         $this->assertNull($day['projected']);
         $this->assertContains('MULTIPLE_STORED_FACTS_NO_ALLOCATION', $day['flags']);
+    }
+
+    public function test_private_preview_explains_a_separate_video_row_without_changing_allocation_or_evidence(): void
+    {
+        [$admin, , $site, $binding, $connection, $google] = $this->context(exactSite: true);
+        $source = ReportSource::create(['code' => 'GAM_VIDEO_AD_UNIT', 'name' => 'Video', 'is_enabled' => true]);
+        $video = $connection->replicate();
+        $video->forceFill(['connection_type' => 'SITE_GAM_VIDEO_AD_UNIT', 'connection_id' => (string) Str::ulid(),
+            'report_source_id' => $source->id, 'name' => 'Private other account', 'configuration' => []])->save();
+        $row = DailyReport::withoutGlobalScopes()->sole();
+        $job = $row->import->replicate();
+        $job->forceFill(['report_source_connection_id' => $video->id, 'idempotency_key' => hash('sha256', 'video-job')])->save();
+        $dimension = app(ReportDimensionResolver::class)->resolve(['site_id' => $site->id, 'gam_connection_id' => $binding->gam_connection_id,
+            'gam_ad_unit_id' => '789', 'gam_report_site' => $site->primary_domain, 'gam_report_basis' => 'AD_EXCHANGE_V1']);
+        $row->replicate()->forceFill(['report_source_connection_id' => $video->id, 'report_import_job_id' => $job->id,
+            'report_dimension_id' => $dimension->id, 'gross_revenue_minor' => 77, 'impressions' => 5,
+            'source_row_hash' => hash('sha256', 'video-row')])->save();
+        $before = $this->financialSnapshot();
+        $this->actingAs($admin)->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $response = $this->post(route('admin.reporting.gam-comparison.start'), $this->startPayload($site))->assertRedirect();
+        $entry = array_values(session('private_gam_revenue_comparisons'))[0];
+        $this->travel(16)->seconds();
+        $this->post(route('admin.reporting.gam-comparison.poll', $entry['id']))->assertRedirect();
+        $calls = count($google->calls);
+        $this->get($response->headers->get('Location'))->assertOk()
+            ->assertSee('Selected 1 · Video 1 · Other 0')->assertSee('Selected source only · USD 1.23 · 25 impressions')
+            ->assertSee('Withheld pending review')->assertSee('MULTIPLE_STORED_FACTS_NO_ALLOCATION')
+            ->assertSee('MIXED_STORED_IDENTITY')->assertSee('UNVERIFIED_STORED_UNIT')->assertDontSee('Private other account');
+        $this->get(route('admin.reporting.gam-comparison.download', $entry['id']))->assertOk()
+            ->assertJsonPath('result.days.0.stored.gross_revenue_minor', 200)
+            ->assertJsonPath('result.days.0.stored.impressions', 30)
+            ->assertJsonPath('result.days.0.gross_delta_minor', null)->assertJsonPath('result.days.0.projected', null)
+            ->assertJsonPath('result.replacement_approved', false)->assertDontSee('source_details');
+        $this->assertCount($calls, $google->calls);
+        $this->assertSame($before, $this->financialSnapshot());
+    }
+
+    public function test_preview_source_subtotal_requires_one_exact_stored_row_and_a_completed_source_import(): void
+    {
+        [$admin, , $site] = $this->context(exactSite: true);
+        $this->actingAs($admin);
+        $service = app(GamRevenueComparisonService::class);
+        $context = $service->context($site, '2026-09-01', '2026-09-02');
+        $binding = $service->assertContext($context);
+        $row = $service->snapshot($context)['facts'][0];
+        $details = app(GamPreviewSourceBreakdown::class);
+        $read = fn ($facts) => $details->forPreview(['context' => $context, 'snapshot' => ['facts' => $facts]], $binding);
+        $other = $row;
+        $other['fact']['report_source_connection_id'] = (string) Str::ulid();
+        $this->assertSame([], $read([]));
+        $this->assertSame([], $read([$row]));
+        $this->assertSame(['selected' => 0, 'video' => 0, 'other' => 1, 'subtotal' => null], $read([$other])['2026-09-01']);
+        $this->assertNull($read([$row, $row])['2026-09-01']['subtotal']);
+        $this->assertSame(['gross_minor' => 123, 'impressions' => 25], $read([$other, $row])['2026-09-01']['subtotal']);
+        $external = json_decode($row['dimension']['external_dimensions'], true);
+        foreach ([
+            ['dimension.external_dimensions', 'malformed'],
+            ['dimension.external_dimensions', json_encode(['gam_ad_unit_id' => '456'])],
+            ['dimension.external_dimensions', json_encode(['gam_report_site' => 'other.example'] + $external)],
+            ['dimension.external_dimensions', json_encode(['gam_report_scope' => 'different'] + $external)],
+            ['dimension.external_dimensions', json_encode(['gam_ad_unit_id' => '789'] + $external)],
+            ['dimension.publisher_id', (string) Str::ulid()], ['dimension.mobile_app_id', (string) Str::ulid()],
+            ['fact.currency', 'AED'], ['fact.gross_revenue_minor', '123.45'], ['fact.impressions', -1],
+            ['fact.report_import_job_id', (string) Str::ulid()], ['fact.finality', 'ESTIMATED'],
+        ] as [$key, $value]) {
+            $changed = $row;
+            data_set($changed, $key, $value);
+            $this->assertNull($read([$changed, $other])['2026-09-01']['subtotal'], $key);
+        }
+        ReportImportJob::withoutGlobalScopes()->whereKey($row['fact']['report_import_job_id'])->update(['status' => 'FAILED']);
+        $this->assertNull($read([$row, $other])['2026-09-01']['subtotal']);
     }
 
     private function fixture(string $name, \Illuminate\Testing\TestResponse $response): void

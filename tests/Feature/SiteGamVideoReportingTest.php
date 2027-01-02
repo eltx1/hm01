@@ -48,6 +48,7 @@ use App\Services\Reporting\SiteGamReportSynchronizer;
 use App\Services\Reporting\SiteGamReportMetrics;
 use App\Services\Reporting\SiteGamTodayReport;
 use App\Services\Reporting\SiteGamVideoTodayReport;
+use App\Services\Reporting\SiteReportSourcePolicy;
 use App\Services\Reporting\AdminWebsitePerformanceService;
 use App\Services\Reporting\PublisherPerformanceService;
 use App\Services\Reporting\UnifiedReportService;
@@ -804,6 +805,80 @@ class SiteGamVideoReportingTest extends TestCase
         $this->assertSame(ReportImportStatus::Duplicate, $this->import($video)->status);
         $this->assertDatabaseCount('daily_reports', 1);
         $this->assertSame(1000, (int) DailyReport::withoutGlobalScopes()->sum('gross_revenue_minor'));
+    }
+
+    public function test_distinct_units_do_not_add_per_fact_queries_to_the_video_ownership_check(): void
+    {
+        [$admin, $publisher, , $site, $gam] = $context = $this->context();
+        $primary = $this->bind($context);
+        $video = $this->video($context);
+        $duplicate = $this->makeGamConnection($admin->organization, $admin, ['network_code' => $gam->network_code]);
+        $network = app(ReportingBridge::class)->connectionForGam($duplicate, $admin);
+        $this->finalizeClock();
+        $day = CarbonImmutable::parse('2026-09-21');
+        $seed = function (array $units) use ($network, $duplicate, $admin, $day): void {
+            $rows = array_map(fn ($unit) => [
+                'date' => $day->toDateString(), 'ad_unit_id' => (string) $unit,
+                'gam_connection_id' => $duplicate->id, 'gross_revenue_minor' => 100, 'currency' => 'USD',
+            ], $units);
+            $this->assertCompleted(app(ReportImportService::class)->importRows($network, $rows,
+                ReportGranularity::Daily, ReportFinality::Finalized, $day, $day, $admin, importType: 'API'));
+        };
+        $scope = $video->connection->fresh()->configuration['site_report_scope'];
+        $row = [
+            'date' => $day->toDateString(), 'organization_id' => $site->organization_id,
+            'site_id' => $site->id, 'publisher_id' => $publisher->id, 'gam_connection_id' => $gam->id,
+            'gam_ad_unit_id' => $video->ad_unit_id, 'gam_report_site' => $scope['hostname'],
+            'gam_report_scope' => $scope['fingerprint'], 'gam_report_basis' => SiteGamReportMetrics::BASIS,
+        ];
+        $policy = app(SiteReportSourcePolicy::class);
+        $countQueries = function () use ($policy, $video, $row): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $this->assertTrue(DB::transaction(fn () => $policy->accepts($video->connection, $row, 'API')));
+
+                return count(DB::getQueryLog());
+            } finally {
+                DB::disableQueryLog();
+            }
+        };
+        $seed([81001]);
+        $one = $countQueries();
+        $this->assertGreaterThan(0, $one);
+        $seed(range(81002, 81008));
+        Http::fake(['storage.googleapis.com/*' => fn () => Http::response($this->csv([
+            ['2026-09-21', '12345', 120, 100, 95, 3, 'US$ 1000000'],
+        ]))]);
+        $this->assertCompleted($this->import($primary));
+        $this->assertDatabaseCount('daily_reports', 9);
+        $this->assertSame($one, $countQueries(), 'Adding distinct network and website units must not add per-fact queries.');
+    }
+
+    public function test_video_import_still_blocks_facts_with_unverified_unit_or_network(): void
+    {
+        [$admin, , , , $gam] = $context = $this->context();
+        $video = $this->video($context);
+        $this->finalizeClock();
+        $network = app(ReportingBridge::class)->connectionForGam($gam, $admin);
+        $day = CarbonImmutable::parse('2026-09-21');
+        $this->assertCompleted(app(ReportImportService::class)->importRows($network, [[
+            'date' => '2026-09-21', 'ad_unit_id' => '99999', 'gam_connection_id' => $gam->id,
+            'gross_revenue_minor' => 1000, 'currency' => 'USD',
+        ]], ReportGranularity::Daily, ReportFinality::Finalized, $day, $day, $admin, importType: 'API'));
+        $dimension = DailyReport::withoutGlobalScopes()->sole()->dimension;
+        $unknown = $this->makeGamConnection($admin->organization, $admin, ['network_code' => null]);
+        Http::fake(['storage.googleapis.com/*' => fn () => Http::response($this->csv())]);
+        $before = DB::table('daily_reports')->get()->toJson();
+        // Simulate incomplete legacy facts. A missing dimension credential may not
+        // be inferred from the selected network when its own ID has no network code.
+        foreach ([[$gam->id, []], [$unknown->id, ['ad_unit_id' => '99999']]] as [$id, $external]) {
+            $dimension->update(['gam_connection_id' => $id, 'external_dimensions' => $external]);
+            $job = $this->import($video);
+            $this->assertSame(ReportImportStatus::Failed, $job->status);
+            $this->assertStringContainsString('Existing source facts may already include Video revenue', $job->error_message);
+            $this->assertSame($before, DB::table('daily_reports')->get()->toJson());
+        }
     }
 
     public function test_existing_unassigned_same_network_unit_fact_blocks_overlapping_video_import(): void

@@ -89,6 +89,29 @@ class ReportEstimateVisibilityTest extends TestCase
         ]);
     }
 
+    public function test_gap_diagnostics_are_scoped_to_admin_source_and_day_and_never_fill_a_gap(): void
+    {
+        $context = $this->context();
+        $binding = $this->binding($context, true);
+        $fact = $this->fact($context, $binding, '2026-10-08', status: ReportImportStatus::Failed);
+        $fact->import->update(['error_message' => 'PRIVATE_PROVIDER_TEXT']);
+        $this->fact($context, $binding, '2026-10-09', status: ReportImportStatus::Pending);
+        $service = app(ReportCoverageService::class);
+        $get = fn ($day) => $service->forPeriod($day, $day, 'USD', $context['site'])['video'];
+        $this->actingAs($context['admin'])->withSession(['two_factor_passed_at' => now()->timestamp]);
+        $this->assertSame('Google report pending', $get('2026-10-09')['pending_sites'][0]['diagnostic']);
+        $this->assertSame('Latest daily import failed', $get('2026-10-08')['pending_sites'][0]['diagnostic']);
+        $this->assertSame('No current daily API import found for this day', $get('2026-10-07')['pending_sites'][0]['diagnostic']);
+        $this->assertSame(0, $get('2026-10-08')['reported_count']);
+        $period = ['from' => '2026-10-08', 'to' => '2026-10-08'];
+        $this->get(route('admin.reporting.index', $period))->assertOk()->assertSee('Latest daily import failed')
+            ->assertDontSee('PRIVATE_PROVIDER_TEXT')->assertDontSee('Google report pending');
+        $this->actingAs($context['user']);
+        $this->assertArrayNotHasKey('diagnostic', $get('2026-10-08')['pending_sites'][0]);
+        $this->get(route('publisher.reporting.index', $period))->assertOk()
+            ->assertDontSee('Latest daily import failed')->assertDontSee('PRIVATE_PROVIDER_TEXT');
+    }
+
     public function test_financial_service_defaults_stay_finalized_only_while_reports_can_opt_in(): void
     {
         $context = $this->context();
